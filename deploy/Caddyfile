@@ -1,0 +1,50 @@
+# ══════════════════════════════════════════════════════════════════════
+#  یک دامنه برای فرانت و API. پس CORS لازم نیست و کوکی Sanctum کار می‌کند.
+#
+#  CADDY_SITE_ADDRESS و ACME_EMAIL از .env می‌آیند:
+#    • لوکال:      http://localhost  → فقط HTTP، بدون گواهی و بدون ریدایرکت
+#    • production: shop.example.ir   → HTTPS خودکار با Let's Encrypt
+# ══════════════════════════════════════════════════════════════════════
+{
+	email {$ACME_EMAIL}
+	# سرور به بیرون گزارش نمی‌دهد
+	admin off
+}
+
+{$CADDY_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# ─── هدرهای امنیتی ───────────────────────────────────────────────
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		# هیچ منبع خارجی (فونت، CDN، آنالیتیکس) بارگذاری نمی‌شود
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'"
+		-Server
+	}
+
+	# ─── تصاویر عمومی محصولات ────────────────────────────────────────
+	handle_path /files/* {
+		root * /srv/files
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	# ─── API لاراول (شامل /api/docs) ─────────────────────────────────
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# ─── بقیه: فروشگاه و پنل‌ها (Next.js) ────────────────────────────
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

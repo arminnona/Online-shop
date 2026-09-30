@@ -1,0 +1,72 @@
+# ══════════════════════════════════════════════════════════════════════
+#  override برای اجرای لوکال:
+#    docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#  یا کوتاه‌تر:  make up
+#
+#  کارش: hot reload برای web و api، و باز کردن پورت‌های سرویس‌ها روی
+#  هاست تا بتوانید با ابزارهای بیرونی (pgAdmin، redis-cli) وصل شوید.
+# ══════════════════════════════════════════════════════════════════════
+
+services:
+  web:
+    build:
+      target: dev
+    command: ["npm", "run", "dev"]
+    environment:
+      NODE_ENV: development
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "${WEB_PORT:-58130}:3000"
+    volumes:
+      - ./web:/app
+      - web_node_modules:/app/node_modules
+      - /app/.next
+
+  api:
+    build:
+      target: dev
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      LOG_LEVEL: debug
+    ports:
+      - "${API_PORT:-58100}:8080"
+    volumes:
+      - ./api:/app
+      - api_vendor:/app/vendor
+
+  worker:
+    build:
+      target: dev
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./api:/app
+      - api_vendor:/app/vendor
+
+  scheduler:
+    build:
+      target: dev
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./api:/app
+      - api_vendor:/app/vendor
+
+  postgres:
+    ports:
+      - "${POSTGRES_PORT:-58132}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_PORT:-58179}:6379"
+
+  # در لوکال پشتیبان خودکار لازم نیست؛ با ./backup.sh دستی بگیرید.
+  backup:
+    profiles: ["backup"]
+
+volumes:
+  web_node_modules:
+  api_vendor:

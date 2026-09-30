@@ -1,0 +1,191 @@
+# ══════════════════════════════════════════════════════════════════════
+#  حالت production. برای اجرای لوکال با hot reload:
+#    docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+#  همه پورت‌ها، نام پروژه و نسخه ایمیج‌ها از .env خوانده می‌شوند.
+#  در این حالت فقط caddy روی هاست پورت باز می‌کند.
+# ══════════════════════════════════════════════════════════════════════
+
+x-api-env: &api-env
+  APP_ENV: ${APP_ENV:-production}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_KEY: ${APP_KEY}
+  APP_URL: ${APP_URL}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Tehran}
+  LOG_LEVEL: ${LOG_LEVEL:-warning}
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: ${POSTGRES_DB:-medshop}
+  DB_USERNAME: ${POSTGRES_USER:-medshop}
+  DB_PASSWORD: ${POSTGRES_PASSWORD}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  CACHE_STORE: redis
+  QUEUE_CONNECTION: redis
+  SESSION_DRIVER: redis
+  SANCTUM_STATEFUL_DOMAINS: ${APP_DOMAIN}
+  SESSION_DOMAIN: ${APP_DOMAIN}
+  SMS_DRIVER: ${SMS_DRIVER:-log}
+
+x-api-base: &api-base
+  build:
+    context: ./api
+    dockerfile: Dockerfile
+    args:
+      COMPOSER_REPO_PACKAGIST: ${COMPOSER_REPO_PACKAGIST:-}
+  image: ${COMPOSE_PROJECT_NAME:-medshop}-api:latest
+  restart: unless-stopped
+  environment: *api-env
+  volumes:
+    - api_storage:/app/storage/app
+    - api_logs:/app/storage/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+  # ─── ورودی، SSL خودکار، مسیر‌دهی ────────────────────────────────────
+  caddy:
+    image: ${DOCKER_REGISTRY_MIRROR:-}caddy:2-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-caddy
+    restart: unless-stopped
+    ports:
+      - "${CADDY_HTTP_PORT:-58180}:80"
+      - "${CADDY_HTTPS_PORT:-58143}:443"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-http://localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - api_public:/srv/files:ro
+    depends_on: [web, api]
+    networks: [internal]
+
+  # ─── Next.js: فروشگاه و پنل‌ها ──────────────────────────────────────
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    image: ${COMPOSE_PROJECT_NAME:-medshop}-web:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:8080/api/v1}
+    networks: [internal]
+
+  # ─── Laravel: فقط JSON API ─────────────────────────────────────────
+  api:
+    <<: *api-base
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-api
+    volumes:
+      - api_storage:/app/storage/app
+      - api_logs:/app/storage/logs
+      - api_public:/app/public/files
+
+  # ─── صف: پیامک، اکسل، PDF ──────────────────────────────────────────
+  worker:
+    <<: *api-base
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-worker
+    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+    depends_on:
+      api:
+        condition: service_started
+
+  # ─── کارهای زمان‌بندی‌شده ───────────────────────────────────────────
+  scheduler:
+    <<: *api-base
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-scheduler
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      api:
+        condition: service_started
+
+  # ─── دیتابیس ───────────────────────────────────────────────────────
+  postgres:
+    image: ${DOCKER_REGISTRY_MIRROR:-}postgres:${POSTGRES_VERSION:-16-alpine}
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-medshop}
+      POSTGRES_USER: ${POSTGRES_USER:-medshop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # ترتیب حروف فارسی و تاریخ درست
+      LANG: fa_IR.utf8
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medshop} -d ${POSTGRES_DB:-medshop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  # ─── کش، صف، محدودیت نرخ ───────────────────────────────────────────
+  redis:
+    image: ${DOCKER_REGISTRY_MIRROR:-}redis:${REDIS_VERSION:-7-alpine}
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-redis
+    restart: unless-stopped
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ];
+             then exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
+             else exec redis-server --appendonly yes; fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  # ─── پشتیبان شبانه: pg_dump + فایل‌های آپلودی ──────────────────────
+  backup:
+    image: ${DOCKER_REGISTRY_MIRROR:-}postgres:${POSTGRES_VERSION:-16-alpine}
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-backup
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup-loop.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-medshop}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-medshop}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup-loop.sh:/usr/local/bin/backup-loop.sh:ro
+      - ./backups:/backups
+      - api_storage:/data/storage:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+networks:
+  internal:
+    name: ${COMPOSE_PROJECT_NAME:-medshop}-internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+  api_storage:
+  api_logs:
+  api_public:
