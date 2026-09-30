@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
+use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
 use Illuminate\Support\Facades\Route;
@@ -79,6 +83,102 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('admin')->name('admin.')
         ->middleware(['auth:sanctum'])
         ->group(function (): void {
-            // فاز ۱: کاتالوگ، قیمت‌ها، انبار، سفارش‌ها، پرداخت‌ها، تنظیمات
+
+            // ─── دسته‌بندی و مشخصات ─────────────────────────────────
+            Route::prefix('categories')->name('categories.')->group(function (): void {
+                Route::get('/', [CategoryController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::post('reorder', [CategoryController::class, 'reorder'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('reorder');
+
+                Route::get('{category}', [CategoryController::class, 'show'])
+                    ->middleware('permission:catalog.view')
+                    ->name('show');
+
+                Route::post('/', [CategoryController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::put('{category}', [CategoryController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                Route::delete('{category}', [CategoryController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('destroy');
+
+                // مشخصه‌های یک دسته
+                Route::get('{category}/attributes', [AttributeDefinitionController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('attributes.index');
+
+                Route::post('{category}/attributes', [AttributeDefinitionController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('attributes.store');
+
+                Route::put('{category}/attributes/{attribute}', [AttributeDefinitionController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('attributes.update');
+
+                Route::delete('{category}/attributes/{attribute}', [AttributeDefinitionController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('attributes.destroy');
+            });
+
+            Route::get('attribute-types', [AttributeDefinitionController::class, 'types'])
+                ->middleware('permission:catalog.view')
+                ->name('attribute-types');
+
+            // ─── محصول ──────────────────────────────────────────────
+            Route::prefix('products')->name('products.')->group(function (): void {
+                Route::get('/', [ProductController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::get('form-options', [ProductController::class, 'formOptions'])
+                    ->middleware('permission:catalog.view')
+                    ->name('form-options');
+
+                Route::get('{product}', [ProductController::class, 'show'])
+                    ->middleware('permission:catalog.view')
+                    ->name('show');
+
+                Route::post('/', [ProductController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::put('{product}', [ProductController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                // بایگانی، نه حذف: فاکتورهای قبلی به محصول ارجاع دارند.
+                Route::delete('{product}', [ProductController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('archive');
+            });
+
+            // ─── واحدهای فروش ───────────────────────────────────────
+            Route::prefix('units')->name('units.')->group(function (): void {
+                Route::get('/', [UnitController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::post('/', [UnitController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::put('{unit}', [UnitController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                Route::delete('{unit}', [UnitController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('destroy');
+            });
+
+            // فاز ۱: قیمت‌ها، انبار، سفارش‌ها، پرداخت‌ها، تنظیمات
         });
 });
