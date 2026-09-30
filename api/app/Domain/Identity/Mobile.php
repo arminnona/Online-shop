@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Identity;
 
+use App\Support\Digits;
+
 /**
  * یکسان‌سازی شماره موبایل.
  *
@@ -17,14 +19,6 @@ namespace App\Domain\Identity;
  */
 final class Mobile
 {
-    /** ارقام فارسی و عربی، به ترتیب صفر تا نه. */
-    private const NON_LATIN_DIGITS = [
-        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-    ];
-
     /**
      * شماره را به شکل یکسان ۱۱ رقمی برمی‌گرداند، یا null اگر شماره موبایل
      * ایران نباشد.
@@ -35,7 +29,7 @@ final class Mobile
             return null;
         }
 
-        $digits = strtr(trim($input), self::NON_LATIN_DIGITS);
+        $digits = Digits::toLatin(trim($input));
 
         // جداکننده‌هایی که کاربر می‌گذارد: فاصله، خط تیره، پرانتز
         $digits = preg_replace('/[^0-9+]/', '', $digits) ?? '';

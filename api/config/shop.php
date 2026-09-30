@@ -79,10 +79,18 @@ return [
     */
     'otp' => [
         'length' => 5,
+
+        // کد پس از ۲ دقیقه منقضی می‌شود
         'ttl_seconds' => 120,
+
+        // پس از ۵ تلاش اشتباه، کد سوخته است
         'max_attempts' => 5,
-        'lock_seconds' => 600,
-        'resend_after_seconds' => 60,
+
+        // حداکثر ۱ کد در هر ۲ دقیقه برای هر شماره
+        'resend_after_seconds' => 120,
+
+        // حداکثر ۵ کد در ساعت برای هر شماره
+        'max_per_hour' => 5,
     ],
 
     /*

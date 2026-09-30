@@ -6,12 +6,14 @@
 #    • production: shop.example.ir   → HTTPS خودکار با Let's Encrypt
 # ══════════════════════════════════════════════════════════════════════
 {
-	email {$ACME_EMAIL}
+	# مقدار پیش‌فرض لازم است: اگر ACME_EMAIL در .env خالی بماند، دستور
+	# email بدون آرگومان می‌شود و Caddy بالا نمی‌آید.
+	email {$ACME_EMAIL:admin@localhost}
 	# سرور به بیرون گزارش نمی‌دهد
 	admin off
 }
 
-{$CADDY_SITE_ADDRESS} {
+{$CADDY_SITE_ADDRESS:http://localhost} {
 	encode zstd gzip
 
 	# ─── هدرهای امنیتی ───────────────────────────────────────────────
@@ -35,6 +37,13 @@
 
 	# ─── API لاراول (شامل /api/docs) ─────────────────────────────────
 	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# احراز هویت با کوکی Sanctum: فرانت اول این را می‌زند تا کوکی CSRF
+	# بگیرد. این مسیر زیر /api نیست، پس باید جدا به API برود — وگرنه به
+	# Next.js می‌رفت و ورود از مرورگر کار نمی‌کرد.
+	handle /sanctum/* {
 		reverse_proxy api:8080
 	}
 

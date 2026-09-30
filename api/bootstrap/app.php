@@ -12,7 +12,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
@@ -31,14 +31,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // احراز هویت با کوکی Sanctum. فرانت و API روی یک دامنه‌اند، پس
-        // نه CORS لازم است و نه توکن در localStorage.
+        /*
+         | احراز هویت با کوکی Sanctum. فرانت و API روی یک دامنه‌اند، پس
+         | نه CORS لازم است و نه توکن در localStorage.
+         |
+         | statefulApi خودش پشته کوکی، نشست و CSRF را اجرا می‌کند — ولی
+         | فقط برای درخواستی که هدر Origin یا Referer آن با
+         | SANCTUM_STATEFUL_DOMAINS بخواند. پس StartSession را دستی اضافه
+         | نمی‌کنیم: این کار نشست را بی CSRF و بی کوکی‌های صف‌شده روشن
+         | می‌کرد و خروج کاربر درست عمل نمی‌کرد.
+         */
         $middleware->statefulApi();
-
-        // سشن برای جریان ورود و OTP لازم است.
-        $middleware->api(append: [
-            StartSession::class,
-        ]);
 
         $middleware->alias([
             'abilities' => CheckAbilities::class,
@@ -85,6 +88,16 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (MethodNotAllowedHttpException $e) {
             return ApiResponse::error(ErrorCode::METHOD_NOT_ALLOWED, 'این روش برای این آدرس مجاز نیست.', 405);
+        });
+
+        $exceptions->render(function (TokenMismatchException $e) {
+            // فرانت با دیدن این کد، /sanctum/csrf-cookie را می‌زند و
+            // درخواست را یک بار دوباره می‌فرستد.
+            return ApiResponse::error(
+                ErrorCode::CSRF_TOKEN_MISMATCH,
+                'نشست شما تازه‌سازی لازم دارد. صفحه را دوباره باز کنید.',
+                419,
+            );
         });
 
         $exceptions->render(function (TooManyRequestsHttpException $e) {

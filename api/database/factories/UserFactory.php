@@ -34,6 +34,9 @@ class UserFactory extends Factory
             'password' => Hash::make('password'),
             'type' => UserType::Customer,
             'is_active' => true,
+            // ردیف واقعی این ستون را دارد (null). بی آن، مدل ساخته‌شده
+            // صفت را ندارد و حالت سخت‌گیر مدل‌ها روی خواندنش خطا می‌دهد.
+            'remember_token' => null,
         ];
     }
 

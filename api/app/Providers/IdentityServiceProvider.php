@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers;
+
+use App\Domain\Identity\Sms\FakeSmsDriver;
+use App\Domain\Identity\Sms\LogSmsDriver;
+use App\Domain\Identity\Sms\SmsDriver;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
+
+/**
+ * اتصال درایور پیامک.
+ *
+ * درایور از `config('shop.sms.driver')` انتخاب می‌شود تا کد جای دیگری
+ * نداند پیامک با چه سرویسی می‌رود. سرویس واقعی در فاز ۲ اضافه می‌شود و
+ * فقط یک شرط به این فهرست اضافه خواهد شد.
+ *
+ * @see docs/DECISIONS.md تصمیم ۲۸
+ */
+class IdentityServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(SmsDriver::class, function (Application $app): SmsDriver {
+            $driver = (string) config('shop.sms.driver');
+
+            return match ($driver) {
+                'log' => new LogSmsDriver($app->make('log')),
+                'fake' => new FakeSmsDriver,
+                default => throw new InvalidArgumentException(
+                    sprintf('درایور پیامک «%s» شناخته نشد.', $driver)
+                ),
+            };
+        });
+    }
+}

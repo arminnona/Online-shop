@@ -27,6 +27,12 @@ final class ErrorCode
 
     public const TOO_MANY_REQUESTS = 'TOO_MANY_REQUESTS';
 
+    /**
+     * توکن CSRF نداشت یا منقضی شده بود. فرانت باید
+     * GET /sanctum/csrf-cookie را بزند و درخواست را دوباره بفرستد.
+     */
+    public const CSRF_TOKEN_MISMATCH = 'CSRF_TOKEN_MISMATCH';
+
     public const CONFLICT = 'CONFLICT';
 
     public const SERVER_ERROR = 'SERVER_ERROR';

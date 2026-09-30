@@ -41,6 +41,11 @@ export class ApiError extends Error {
     return this.status === 401;
   }
 
+  /** توکن CSRF کهنه بود؛ با گرفتن کوکی تازه یک بار قابل تکرار است. */
+  get isCsrfMismatch(): boolean {
+    return this.status === 419 || this.code === "CSRF_TOKEN_MISMATCH";
+  }
+
   /** پیام آماده نمایش: ترجیح فارسیِ نگاشت‌شده بر متن سرور. */
   get displayMessage(): string {
     return ERROR_MESSAGES[this.code] ?? this.message ?? FALLBACK_MESSAGE;
@@ -57,6 +62,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   NOT_FOUND: "موردی که خواستید پیدا نشد.",
   METHOD_NOT_ALLOWED: "این درخواست مجاز نیست.",
   TOO_MANY_REQUESTS: "تعداد درخواست‌ها زیاد بود. کمی بعد دوباره تلاش کنید.",
+  CSRF_TOKEN_MISMATCH: "نشست شما تازه‌سازی لازم داشت. دوباره تلاش کنید.",
   CONFLICT: "این کار با وضعیت فعلی سازگار نیست.",
   SERVER_ERROR: "خطای غیرمنتظره در سرور. اگر تکرار شد به پشتیبانی خبر دهید.",
   SERVICE_UNAVAILABLE: "سرویس موقتاً در دسترس نیست.",

@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Identity;
+
+use App\Exceptions\ApiException;
+use App\Models\Customer;
+use App\Models\CustomerGroup;
+use App\Models\User;
+use App\Support\ErrorCode;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+/**
+ * ورود و خروج.
+ *
+ * دو راه ورود وجود دارد و هر دو به همین‌جا می‌رسند، تا قاعده «کاربر
+ * مسدود وارد نمی‌شود» و ثبت زمان آخرین ورود یک جا باشد.
+ *
+ * @see docs/SPEC.md بخش ۱
+ */
+final readonly class AuthService
+{
+    public function __construct(private OtpService $otp) {}
+
+    /**
+     * ورود با کد یک‌بارمصرف.
+     *
+     * اگر شماره حساب نداشته باشد، حساب خودکار در گروه «عمومی» ساخته
+     * می‌شود — همان چیزی که برای خرید مهمان لازم است.
+     *
+     * @see docs/DECISIONS.md تصمیم ۳۳
+     *
+     * @throws ApiException
+     */
+    public function loginWithOtp(string $mobile, string $code): User
+    {
+        $this->otp->verify($mobile, $code);
+
+        $user = DB::transaction(function () use ($mobile): User {
+            $user = User::query()->where('mobile', $mobile)->first();
+
+            if ($user !== null) {
+                return $user;
+            }
+
+            return $this->registerCustomer($mobile);
+        });
+
+        $this->guardActive($user);
+        $this->completeLogin($user);
+
+        return $user;
+    }
+
+    /**
+     * ورود با نام کاربری (یا موبایل) و رمز.
+     *
+     * @throws ApiException
+     */
+    public function loginWithPassword(string $identifier, string $password): User
+    {
+        $user = $this->findByIdentifier($identifier);
+
+        // پیام خطا برای «کاربر نیست» و «رمز غلط» یکی است، تا نتوان با
+        // آزمون‌وخطا فهمید کدام شماره در سیستم حساب دارد.
+        $genericFailure = new ApiException(
+            ErrorCode::INVALID_CREDENTIALS,
+            'شماره موبایل، نام کاربری یا رمز درست نیست.',
+            422,
+        );
+
+        if ($user === null || ! $user->canLoginWithPassword()) {
+            // زمان پاسخ را با یک هش الکی نزدیک حالت موفق نگه می‌داریم.
+            Hash::check($password, '$2y$10$'.str_repeat('0', 53));
+
+            throw $genericFailure;
+        }
+
+        if (! Hash::check($password, (string) $user->password)) {
+            throw $genericFailure;
+        }
+
+        $this->guardActive($user);
+        $this->completeLogin($user);
+
+        return $user;
+    }
+
+    public function logout(): void
+    {
+        Auth::guard('web')->logout();
+
+        // نشست باید باطل و توکن تازه شود، وگرنه کوکی قدیمی دوباره
+        // قابل استفاده می‌ماند.
+        request()->session()->invalidate();
+        request()->session()->regenerateToken();
+
+        /*
+         | نگهبان sanctum کاربر را در حافظه خودش کش می‌کند و با خروج از
+         | نگهبان web پاک نمی‌شود. در حالت معمولی هر درخواست پروسه تازه
+         | دارد و اهمیتی ندارد، ولی FrankenPHP می‌تواند در حالت worker
+         | برنامه را بین درخواست‌ها در حافظه نگه دارد — و آن وقت کاربر
+         | خارج‌شده در درخواست بعدی هنوز وارد به نظر می‌رسید.
+         */
+        Auth::forgetGuards();
+    }
+
+    /**
+     * مشتری تازه در گروه عمومی. رمز ندارد: فقط با کد پیامکی وارد می‌شود.
+     */
+    public function registerCustomer(string $mobile, ?string $name = null): User
+    {
+        $user = User::query()->create([
+            'name' => $name ?? 'مشتری '.Mobile::mask($mobile),
+            'mobile' => $mobile,
+            'password' => null,
+            'type' => UserType::Customer,
+            'is_active' => true,
+        ]);
+
+        Customer::query()->create([
+            'user_id' => $user->id,
+            'group_id' => CustomerGroup::default()->id,
+            'credit_rate_bp' => 0,
+        ]);
+
+        $user->assignRole(Roles::CUSTOMER);
+
+        return $user;
+    }
+
+    private function findByIdentifier(string $identifier): ?User
+    {
+        $mobile = Mobile::normalize($identifier);
+
+        if ($mobile !== null) {
+            return User::query()->where('mobile', $mobile)->first();
+        }
+
+        return User::query()->where('username', trim($identifier))->first();
+    }
+
+    /**
+     * @throws ApiException
+     */
+    private function guardActive(User $user): void
+    {
+        if (! $user->is_active) {
+            throw new ApiException(
+                ErrorCode::ACCOUNT_INACTIVE,
+                'این حساب غیرفعال است. با پشتیبانی تماس بگیرید.',
+                403,
+            );
+        }
+    }
+
+    private function completeLogin(User $user): void
+    {
+        /*
+         | بدون «مرا به خاطر بسپار».
+         |
+         | آن گزینه یک کوکی بلندمدت می‌سازد که مستقل از نشست، کاربر را
+         | وارد نگه می‌دارد. برای حسابی که می‌تواند سفارش اعتباری و چکی
+         | ثبت کند، نشست ۱۲۰ دقیقه‌ای (config/session.php) امن‌تر است و
+         | SPEC هم چنین چیزی نخواسته. نتیجه این انتخاب: خروج کاربر فقط
+         | نشست را باطل می‌کند و چیزی برای جا ماندن نمی‌گذارد.
+         */
+        Auth::guard('web')->login($user);
+
+        // نشست تازه پس از ورود، جلوی session fixation را می‌گیرد.
+        request()->session()->regenerate();
+
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
+    }
+}

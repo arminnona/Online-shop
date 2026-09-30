@@ -19,27 +19,40 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
-        <env name="APP_KEY" value="base64:Tm90QVJlYWxLZXlKdXN0Rm9yVGVzdHNPbmx5QUFBQUE="/>
-        <env name="APP_DEBUG" value="true"/>
-        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
-        <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <server name="APP_KEY" value="base64:Tm90QVJlYWxLZXlKdXN0Rm9yVGVzdHNPbmx5QUFBQUE=" force="true"/>
+        <server name="APP_DEBUG" value="true" force="true"/>
+        <server name="APP_URL" value="http://localhost" force="true"/>
+
+        <!-- تست باید مثل مرورگر واقعی «فرانت خودی» شمرده شود، وگرنه
+             Sanctum پشته کوکی و نشست را اجرا نمی‌کند. هدر Origin در
+             Tests\TestCase فرستاده می‌شود. -->
+        <server name="SANCTUM_STATEFUL_DOMAINS" value="localhost" force="true"/>
+        <server name="SESSION_DOMAIN" value="localhost" force="true"/>
+        <server name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
+        <server name="BCRYPT_ROUNDS" value="4" force="true"/>
+        <server name="BROADCAST_CONNECTION" value="null" force="true"/>
 
         <!-- تست روی PostgreSQL اجرا می‌شود، نه sqlite: محدودیت‌ها،
              تریگرها و قفل ردیف بخش ۶ ARCHITECTURE فقط اینجا واقعی‌اند.
-             دیتابیس medshop_test را اسکریپت راه‌اندازی postgres می‌سازد. -->
-        <env name="DB_CONNECTION" value="pgsql"/>
-        <env name="DB_DATABASE" value="medshop_test"/>
+             دیتابیس medshop_test را اسکریپت راه‌اندازی postgres می‌سازد.
 
-        <env name="CACHE_STORE" value="array"/>
-        <env name="SESSION_DRIVER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="FILESYSTEM_DISK" value="private"/>
-        <env name="SMS_DRIVER" value="log"/>
-        <env name="PULSE_ENABLED" value="false"/>
-        <env name="TELESCOPE_ENABLED" value="false"/>
-        <env name="NIGHTWATCH_ENABLED" value="false"/>
+             این‌ها <server> هستند و نه <env>، با force="true":
+             لاراول متغیرها را اول از $_SERVER می‌خواند و متغیرهای محیطی
+             کانتینر همان‌جا هستند. <env> فقط $_ENV را می‌نویسد، پس
+             بازنویسی نمی‌شد و تست‌ها روی دیتابیس و Redis توسعه اجرا
+             می‌شدند — و RefreshDatabase داده توسعه را پاک می‌کرد. -->
+        <server name="DB_CONNECTION" value="pgsql" force="true"/>
+        <server name="DB_DATABASE" value="medshop_test" force="true"/>
+
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <server name="SESSION_DRIVER" value="array" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="MAIL_MAILER" value="array" force="true"/>
+        <server name="FILESYSTEM_DISK" value="private" force="true"/>
+        <server name="SMS_DRIVER" value="log" force="true"/>
+        <server name="PULSE_ENABLED" value="false" force="true"/>
+        <server name="TELESCOPE_ENABLED" value="false" force="true"/>
+        <server name="NIGHTWATCH_ENABLED" value="false" force="true"/>
     </php>
 </phpunit>

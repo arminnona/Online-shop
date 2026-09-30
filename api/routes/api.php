@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Shop\AuthController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,7 +30,35 @@ Route::prefix('v1')->group(function (): void {
 
     // ─── عمومی ──────────────────────────────────────────────────────
     Route::prefix('shop')->name('shop.')->group(function (): void {
-        // فاز ۱: دسته‌ها، محصول، پکیج، جستجو، سبد، ورود و ثبت سفارش
+
+        Route::prefix('auth')->name('auth.')->group(function (): void {
+            /*
+             | محدودیت نرخ دو لایه دارد: اینجا روی IP، تا یک ربات نتواند
+             | صدها شماره را امتحان کند؛ و در OtpService روی شماره، طبق
+             | SPEC بخش ۱.
+             */
+            Route::post('otp/request', [AuthController::class, 'requestOtp'])
+                ->middleware('throttle:10,1')
+                ->name('otp.request');
+
+            Route::post('otp/verify', [AuthController::class, 'verifyOtp'])
+                ->middleware('throttle:20,1')
+                ->name('otp.verify');
+
+            Route::post('login', [AuthController::class, 'login'])
+                ->middleware('throttle:10,1')
+                ->name('login');
+
+            Route::post('logout', [AuthController::class, 'logout'])
+                ->middleware('auth:sanctum')
+                ->name('logout');
+
+            Route::get('me', [AuthController::class, 'me'])
+                ->middleware('auth:sanctum')
+                ->name('me');
+        });
+
+        // فاز ۱: دسته‌ها، محصول، پکیج، جستجو، سبد و ثبت سفارش
     });
 
     // ─── پنل مشتری ──────────────────────────────────────────────────

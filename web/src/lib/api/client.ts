@@ -72,7 +72,51 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   return url;
 }
 
+/** مسیر گرفتن کوکی CSRF. زیر /api نیست، پس آدرسش را جدا می‌سازیم. */
+const CSRF_COOKIE_PATH = "/sanctum/csrf-cookie";
+
+function readCookie(name: string): string | undefined {
+  if (isServer) return undefined;
+
+  const match = document.cookie.match(new RegExp(`(^|;\\s*)${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[2]) : undefined;
+}
+
+/**
+ * کوکی CSRF را از سرور می‌گیرد.
+ *
+ * جریان استاندارد Sanctum برای SPA: قبل از اولین درخواست تغییردهنده،
+ * مرورگر این را می‌زند و بعد مقدار کوکی XSRF-TOKEN را در هدر می‌فرستد.
+ */
+async function fetchCsrfCookie(): Promise<void> {
+  if (isServer) return;
+
+  await fetch(CSRF_COOKIE_PATH, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+}
+
 export async function apiFetch<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiResult<T>> {
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    // توکن CSRF کهنه شده بود (مثلاً تب مدت‌ها باز مانده). یک بار کوکی
+    // تازه می‌گیریم و دوباره می‌فرستیم؛ اگر باز هم نشد، خطا را می‌دهیم.
+    if (error instanceof ApiError && error.isCsrfMismatch && !isServer) {
+      await fetchCsrfCookie();
+
+      return sendRequest<T>(path, options);
+    }
+
+    throw error;
+  }
+}
+
+async function sendRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResult<T>> {
@@ -91,6 +135,12 @@ export async function apiFetch<T>(
 
   if (idempotencyKey) {
     requestHeaders.set("Idempotency-Key", idempotencyKey);
+  }
+
+  // لاراول توکن CSRF را از این هدر می‌خواند و با کوکی مقایسه می‌کند.
+  const xsrfToken = readCookie("XSRF-TOKEN");
+  if (xsrfToken !== undefined) {
+    requestHeaders.set("X-XSRF-TOKEN", xsrfToken);
   }
 
   const response = await fetch(buildUrl(path, query), {
