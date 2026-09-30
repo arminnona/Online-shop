@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Money;
+
+it('splits evenly when it divides exactly', function (): void {
+    expect(Money::split(300, [1, 1, 1]))->toBe([100, 100, 100]);
+});
+
+it('never loses or invents a rial', function (array $weights, int $total): void {
+    // جمع سهم‌ها همیشه دقیقاً برابر کل است — همین قاعده کل روش است.
+    expect(array_sum(Money::split($total, $weights)))->toBe($total);
+})->with([
+    [[1, 1, 1], 100],
+    [[1, 1, 1], 1],
+    [[1, 1, 1], 2],
+    [[2, 3, 5], 999],
+    [[7, 11, 13, 17], 1_000_003],
+    [[1], 12_345_679],
+    [[1, 0, 1], 7],
+    [[5, 5, 5, 5, 5, 5, 5], 123_456_789],
+]);
+
+it('gives the leftover rials to the largest fractions first', function (): void {
+    // 100 بر 3 → هر کدام 33 و یک ریال باقی؛ کسرها برابرند پس اولی
+    // می‌گیرد.
+    expect(Money::split(100, [1, 1, 1]))->toBe([34, 33, 33]);
+});
+
+it('prefers the larger fraction over the earlier position', function (): void {
+    // وزن‌ها 1 و 2: سهم دقیق 3.33 و 6.66 → کسر دومی بزرگ‌تر است، پس
+    // ریال باقیمانده به او می‌رسد، نه به اولی.
+    expect(Money::split(10, [1, 2]))->toBe([3, 7]);
+});
+
+it('gives nothing to a zero weight', function (): void {
+    expect(Money::split(100, [1, 0, 1]))->toBe([50, 0, 50]);
+});
+
+it('returns all zeros when every weight is zero', function (): void {
+    // مبلغ جایی برای رفتن ندارد؛ در گزارش باید دیده شود که تقسیم نشده.
+    expect(Money::split(100, [0, 0]))->toBe([0, 0]);
+});
+
+it('handles a negative total the same way, for returns', function (): void {
+    $shares = Money::split(-100, [1, 1, 1]);
+
+    expect($shares)->toBe([-34, -33, -33]);
+    expect(array_sum($shares))->toBe(-100);
+});
+
+it('returns an empty list for no weights', function (): void {
+    expect(Money::split(100, []))->toBe([]);
+});
+
+it('refuses a negative weight', function (): void {
+    expect(fn () => Money::split(100, [1, -1]))
+        ->toThrow(InvalidArgumentException::class);
+});
+
+it('splits a tax-inclusive price into net and vat', function (): void {
+    // نرخ ۱۰٪: 1,100,000 شامل مالیات → 1,000,000 + 100,000
+    expect(Money::splitVat(1_100_000, 1000))
+        ->toBe(['net' => 1_000_000, 'vat' => 100_000]);
+});
+
+it('keeps net plus vat exactly equal to gross', function (int $gross, int $rateBp): void {
+    $parts = Money::splitVat($gross, $rateBp);
+
+    expect($parts['net'] + $parts['vat'])->toBe($gross);
+})->with([
+    [1_100_000, 1000],
+    [1, 1000],
+    [3, 900],
+    [999_999, 900],
+    [12_345_679, 1000],
+    [7, 1],
+]);
+
+it('charges no tax on an exempt item', function (): void {
+    expect(Money::splitVat(1_100_000, 1000, isExempt: true))
+        ->toBe(['net' => 1_100_000, 'vat' => 0]);
+});
+
+it('charges no tax when the rate is zero', function (): void {
+    expect(Money::splitVat(1_100_000, 0))
+        ->toBe(['net' => 1_100_000, 'vat' => 0]);
+});

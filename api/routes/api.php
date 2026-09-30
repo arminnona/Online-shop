@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\PackageController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -156,6 +157,33 @@ Route::prefix('v1')->group(function (): void {
 
                 // بایگانی، نه حذف: فاکتورهای قبلی به محصول ارجاع دارند.
                 Route::delete('{product}', [ProductController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('archive');
+            });
+
+            // ─── پکیج ───────────────────────────────────────────────
+            Route::prefix('packages')->name('packages.')->group(function (): void {
+                Route::get('/', [PackageController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::get('form-options', [PackageController::class, 'formOptions'])
+                    ->middleware('permission:catalog.view')
+                    ->name('form-options');
+
+                Route::get('{package}', [PackageController::class, 'show'])
+                    ->middleware('permission:catalog.view')
+                    ->name('show');
+
+                Route::post('/', [PackageController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::put('{package}', [PackageController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                Route::delete('{package}', [PackageController::class, 'destroy'])
                     ->middleware('permission:catalog.delete')
                     ->name('archive');
             });

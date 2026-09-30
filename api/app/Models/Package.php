@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Domain\Catalog\OutOfStockBehavior;
+use App\Domain\Catalog\PackageShareMode;
+use App\Domain\Catalog\ProductStatus;
+use App\Support\Slug;
+use Database\Factories\PackageFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
+
+/**
+ * پکیج: مجموعه‌ای از محصولات با یک قیمت.
+ *
+ * ظرفیت صفتی روی این مدل نیست، چون ذخیره نمی‌شود:
+ * `App\Domain\Catalog\PackageCapacity` هر بار حسابش می‌کند.
+ *
+ * @see docs/SPEC.md بخش ۵
+ *
+ * @property int $id
+ * @property string $sku
+ * @property string $name
+ * @property string $slug
+ * @property string|null $description
+ * @property ProductStatus $status
+ * @property OutOfStockBehavior $out_of_stock_behavior
+ * @property int $base_price_rial
+ * @property int|null $credit_cap_per_unit_rial
+ * @property PackageShareMode $share_mode
+ * @property-read Collection<int, PackageItem> $items
+ */
+class Package extends Model
+{
+    /** @use HasFactory<PackageFactory> */
+    use HasFactory, LogsActivity;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'status' => 'draft',
+        'out_of_stock_behavior' => 'show_label',
+        'base_price_rial' => 0,
+        'share_mode' => 'auto',
+    ];
+
+    /** @var list<string> */
+    protected $fillable = [
+        'sku',
+        'name',
+        'slug',
+        'description',
+        'status',
+        'out_of_stock_behavior',
+        'base_price_rial',
+        'credit_cap_per_unit_rial',
+        'share_mode',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => ProductStatus::class,
+            'out_of_stock_behavior' => OutOfStockBehavior::class,
+            'share_mode' => PackageShareMode::class,
+            'base_price_rial' => 'integer',
+            'credit_cap_per_unit_rial' => 'integer',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $package): void {
+            if (($package->slug ?? '') === '') {
+                $package->slug = Slug::unique(
+                    $package->name,
+                    fn (string $slug): bool => self::query()->where('slug', $slug)->exists(),
+                );
+            }
+
+            if (($package->sku ?? '') === '') {
+                $package->sku = self::nextSku();
+            }
+        });
+    }
+
+    /**
+     * کد پکیج خودکار. پیشوند «PK-» تا در فاکتور و اکسل از محصول («P-»)
+     * قابل تشخیص باشد.
+     */
+    private static function nextSku(): string
+    {
+        $next = (int) self::query()->max('id') + 1;
+
+        do {
+            $candidate = sprintf('PK-%06d', $next);
+            $next++;
+        } while (self::query()->where('sku', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    /**
+     * @return HasMany<PackageItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(PackageItem::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /**
+     * @return MorphMany<Media, $this>
+     */
+    public function media(): MorphMany
+    {
+        return $this->morphMany(Media::class, 'mediable')->orderBy('sort')->orderBy('id');
+    }
+
+    /**
+     * @return MorphMany<VisibilityRule, $this>
+     */
+    public function visibilityRules(): MorphMany
+    {
+        return $this->morphMany(VisibilityRule::class, 'priceable');
+    }
+
+    /** @param  Builder<Package>  $query */
+    public function scopeVisibleInShop(Builder $query): void
+    {
+        $query->where('status', ProductStatus::Active);
+    }
+
+    /** @param  Builder<Package>  $query */
+    public function scopeNotArchived(Builder $query): void
+    {
+        $query->where('status', '!=', ProductStatus::Archived);
+    }
+
+    /** گروه‌های مجاز برای دیدن این پکیج؛ فهرست خالی یعنی همه. */
+    public function isVisibleToGroup(?int $groupId): bool
+    {
+        $allowed = $this->visibilityRules()->pluck('group_id');
+
+        if ($allowed->isEmpty()) {
+            return true;
+        }
+
+        return $groupId !== null && $allowed->contains($groupId);
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['sku', 'name', 'status', 'base_price_rial', 'share_mode', 'credit_cap_per_unit_rial'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('package');
+    }
+}

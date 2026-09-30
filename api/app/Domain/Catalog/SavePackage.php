@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Catalog;
+
+use App\Models\Package;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * ذخیره پکیج به‌همراه اجزا و گروه‌های مجاز، در یک تراکنش.
+ *
+ * پکیجی که اجزایش نیمه‌ذخیره شده باشد، ظرفیت و سهم را اشتباه حساب
+ * می‌کند.
+ *
+ * @see docs/SPEC.md بخش ۵
+ */
+final class SavePackage
+{
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<array{product_id: int, qty: int, manual_share_bp: int|null}>|null  $items
+     * @param  list<int>|null  $visibleGroupIds
+     */
+    public function create(array $data, ?array $items = null, ?array $visibleGroupIds = null): Package
+    {
+        return DB::transaction(function () use ($data, $items, $visibleGroupIds): Package {
+            $package = Package::query()->create($data);
+
+            $this->syncItems($package, $items);
+            $this->syncVisibility($package, $visibleGroupIds);
+
+            return $package;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<array{product_id: int, qty: int, manual_share_bp: int|null}>|null  $items
+     * @param  list<int>|null  $visibleGroupIds
+     */
+    public function update(
+        Package $package,
+        array $data,
+        ?array $items = null,
+        ?array $visibleGroupIds = null,
+    ): Package {
+        return DB::transaction(function () use ($package, $data, $items, $visibleGroupIds): Package {
+            $package->update($data);
+
+            $this->syncItems($package, $items);
+            $this->syncVisibility($package, $visibleGroupIds);
+
+            return $package->fresh() ?? $package;
+        });
+    }
+
+    /**
+     * @param  list<array{product_id: int, qty: int, manual_share_bp: int|null}>|null  $items
+     */
+    private function syncItems(Package $package, ?array $items): void
+    {
+        // null یعنی «این بخش از فرم فرستاده نشده»، پس اجزا دست نمی‌خورند.
+        if ($items === null) {
+            return;
+        }
+
+        $package->items()->delete();
+
+        foreach ($items as $sort => $item) {
+            $package->items()->create([
+                'product_id' => $item['product_id'],
+                'qty' => $item['qty'],
+                // سهم دستی در روش خودکار ذخیره نمی‌شود: عددی که در
+                // محاسبه نقشی ندارد و در فرم گمراه‌کننده است.
+                'manual_share_bp' => $package->share_mode === PackageShareMode::Manual
+                    ? $item['manual_share_bp']
+                    : null,
+                'sort' => $sort,
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<int>|null  $groupIds
+     */
+    private function syncVisibility(Package $package, ?array $groupIds): void
+    {
+        if ($groupIds === null) {
+            return;
+        }
+
+        $package->visibilityRules()->delete();
+
+        foreach (array_unique($groupIds) as $groupId) {
+            $package->visibilityRules()->create(['group_id' => $groupId]);
+        }
+    }
+}

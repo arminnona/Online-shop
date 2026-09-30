@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Admin;
+
+use App\Domain\Catalog\OutOfStockBehavior;
+use App\Domain\Catalog\PackageShareMode;
+use App\Domain\Catalog\ProductStatus;
+use App\Models\Package;
+use App\Support\Digits;
+use App\Support\Slug;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * اعتبارسنجی فرم پکیج.
+ *
+ * @see docs/SPEC.md بخش ۵ — docs/ACCOUNTING.md بخش ۳
+ */
+class PackageRequest extends FormRequest
+{
+    /** جمع سهم‌های دستی باید دقیقاً ۱۰۰٪ باشد. */
+    private const FULL_SHARE_BP = 10_000;
+
+    protected function prepareForValidation(): void
+    {
+        $clean = [];
+
+        foreach (['base_price_rial', 'credit_cap_per_unit_rial'] as $field) {
+            if (! $this->has($field)) {
+                continue;
+            }
+
+            $value = $this->input($field);
+
+            $clean[$field] = ($value === null || $value === '')
+                ? null
+                : preg_replace('/[^0-9-]/', '', Digits::toLatin((string) $value));
+        }
+
+        if ($clean !== []) {
+            $this->merge($clean);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $package = $this->route('package');
+        $id = $package instanceof Package ? $package->id : null;
+
+        $required = $this->isDraft() ? 'nullable' : 'required';
+
+        return [
+            'name' => ['required', 'string', 'max:200'],
+            'sku' => ['nullable', 'string', 'max:64', Rule::unique('packages', 'sku')->ignore($id)],
+            'slug' => ['nullable', 'string', 'max:220', Rule::unique('packages', 'slug')->ignore($id)],
+            'description' => ['nullable', 'string', 'max:20000'],
+
+            'status' => ['required', Rule::enum(ProductStatus::class)],
+            'out_of_stock_behavior' => ['nullable', Rule::enum(OutOfStockBehavior::class)],
+
+            'base_price_rial' => [$required, 'integer', 'min:0', 'max:999999999999'],
+            'credit_cap_per_unit_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+
+            'share_mode' => ['nullable', Rule::enum(PackageShareMode::class)],
+
+            // پکیج بدون جزء قابل فروش نیست، ولی پیش‌نویس می‌تواند خالی
+            // بماند تا فرم نیمه‌تمام ذخیره شود.
+            'items' => [$this->isDraft() ? 'nullable' : 'required', 'array', 'max:100'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:999999'],
+            'items.*.manual_share_bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
+
+            'visible_group_ids' => ['nullable', 'array'],
+            'visible_group_ids.*' => ['integer', 'exists:customer_groups,id'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'نام پکیج را وارد کنید.',
+            'sku.unique' => 'این کد پکیج قبلاً استفاده شده است.',
+            'base_price_rial.required' => 'قیمت پکیج را وارد کنید.',
+            'items.required' => 'پکیج باید حداقل یک جزء داشته باشد.',
+            'items.*.product_id.exists' => 'یکی از محصول‌های انتخاب‌شده پیدا نشد.',
+            'items.*.qty.min' => 'تعداد هر جزء باید حداقل ۱ باشد.',
+        ];
+    }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $items = $this->input('items');
+
+                if (! is_array($items) || $items === []) {
+                    return;
+                }
+
+                $this->checkDuplicateProducts($validator, $items);
+                $this->checkManualShares($validator, $items);
+            },
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function checkDuplicateProducts(Validator $validator, array $items): void
+    {
+        $productIds = array_column($items, 'product_id');
+
+        // یک محصول دو بار در یک پکیج نمی‌آید؛ تعدادش زیاد می‌شود.
+        if (count($productIds) !== count(array_unique($productIds))) {
+            $validator->errors()->add(
+                'items',
+                'هر محصول فقط یک بار می‌تواند در پکیج بیاید. برای تعداد بیشتر، عدد تعداد را زیاد کنید.'
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function checkManualShares(Validator $validator, array $items): void
+    {
+        if ($this->input('share_mode') !== PackageShareMode::Manual->value) {
+            return;
+        }
+
+        // پیش‌نویس می‌تواند سهم‌های نیمه‌تمام داشته باشد.
+        if ($this->isDraft()) {
+            return;
+        }
+
+        $sum = 0;
+
+        foreach ($items as $index => $item) {
+            $share = $item['manual_share_bp'] ?? null;
+
+            if ($share === null) {
+                $validator->errors()->add(
+                    "items.{$index}.manual_share_bp",
+                    'در روش دستی، سهم همه اجزا باید تعیین شود.'
+                );
+
+                continue;
+            }
+
+            $sum += (int) $share;
+        }
+
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        /*
+         | جمع سهم‌ها باید دقیقاً ۱۰۰٪ باشد. اگر کمتر یا بیشتر باشد،
+         | تقسیم مبلغ ردیف بین اجزا با کل ردیف نمی‌خواند و سود شرکا
+         | اشتباه حساب می‌شود.
+         */
+        if ($sum !== self::FULL_SHARE_BP) {
+            $validator->errors()->add(
+                'items',
+                sprintf(
+                    'جمع سهم اجزا باید ۱۰۰ درصد باشد؛ الان %s درصد است.',
+                    rtrim(rtrim(number_format($sum / 100, 2), '0'), '.'),
+                ),
+            );
+        }
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->input('status') === ProductStatus::Draft->value;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function packageAttributes(): array
+    {
+        $data = $this->safe()->except(['items', 'visible_group_ids']);
+
+        if (($data['sku'] ?? null) === null || $data['sku'] === '') {
+            unset($data['sku']);
+        }
+
+        if (($data['slug'] ?? null) === null || $data['slug'] === '') {
+            unset($data['slug']);
+        } else {
+            $data['slug'] = Slug::make($data['slug']);
+        }
+
+        return array_filter(
+            $data,
+            fn (string $key): bool => $this->has($key) || $key === 'slug',
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @return list<array{product_id: int, qty: int, manual_share_bp: int|null}>|null
+     */
+    public function packageItems(): ?array
+    {
+        if (! $this->has('items')) {
+            return null;
+        }
+
+        $items = $this->input('items') ?? [];
+
+        return array_values(array_map(
+            static fn (array $item): array => [
+                'product_id' => (int) $item['product_id'],
+                'qty' => (int) $item['qty'],
+                'manual_share_bp' => isset($item['manual_share_bp'])
+                    ? (int) $item['manual_share_bp']
+                    : null,
+            ],
+            $items,
+        ));
+    }
+}
