@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Domain\Identity\Roles;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -23,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureModels();
         $this->configureDates();
         $this->configureUrls();
+        $this->configureAuthorization();
     }
 
     /**
@@ -60,5 +64,25 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             URL::forceScheme('https');
         }
+    }
+
+    /**
+     * «مدیر کل» همه دسترسی‌ها را دارد، بدون اینکه فهرستش نگه داشته شود.
+     *
+     * این‌طوری دسترسی تازه‌ای که در فازهای بعد اضافه می‌شود هم خودکار
+     * شامل او می‌شود و جا نمی‌ماند.
+     *
+     * @see docs/SPEC.md بخش ۱۷
+     */
+    private function configureAuthorization(): void
+    {
+        Gate::before(function (User $user, string $ability): ?bool {
+            // کاربر مسدود هیچ دسترسی‌ای ندارد، حتی اگر نقشش مدیر کل باشد.
+            if (! $user->is_active) {
+                return false;
+            }
+
+            return $user->hasRole(Roles::SUPER_ADMIN) ? true : null;
+        });
     }
 }

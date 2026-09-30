@@ -17,6 +17,7 @@ mkdir -p \
 	storage/framework/cache/data \
 	storage/framework/sessions \
 	storage/framework/views \
+	storage/framework/testing/cache \
 	storage/logs \
 	storage/app/private/exports \
 	public/files \

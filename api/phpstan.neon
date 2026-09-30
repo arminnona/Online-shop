@@ -15,3 +15,11 @@ parameters:
     # سطح ۶ نقطه شروع منطقی است: نوع‌های گمشده را می‌گیرد ولی هنوز
     # سخت‌گیری کامل ندارد. با پیش رفتن فازها بالا می‌رود.
     level: 6
+
+    ignoreErrors:
+        # docblock لاراول `Seeder::$command` را غیرnullable نشان می‌دهد،
+        # ولی وقتی seeder از تست یا کد صدا زده شود واقعاً null است.
+        # پس `?->` لازم است، نه اضافی.
+        -
+            identifier: nullsafe.neverNull
+            path: database/seeders/*

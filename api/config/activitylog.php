@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Spatie\Activitylog\Models\Activity;
+use App\Models\Activity;
 
 return [
 

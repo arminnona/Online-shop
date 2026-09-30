@@ -4,44 +4,60 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Domain\Identity\UserType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    protected $model = User::class;
+
+    /** شماره‌های ساخته‌شده باید یکتا باشند، پس شمارنده نگه می‌داریم. */
+    private static int $mobileCounter = 0;
 
     /**
-     * Define the model's default state.
-     *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
+        self::$mobileCounter++;
+
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'name' => fake('fa_IR')->name(),
+            // بازه 0912 0000 000 به بالا؛ یکتا و شکل درست
+            'mobile' => sprintf('0912%07d', self::$mobileCounter),
+            'username' => null,
+            'password' => Hash::make('password'),
+            'type' => UserType::Customer,
+            'is_active' => true,
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    /** کاربری که فقط با کد پیامکی وارد می‌شود. */
+    public function withoutPassword(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+        return $this->state(fn (): array => ['password' => null]);
+    }
+
+    public function staff(?string $username = null): static
+    {
+        return $this->state(fn (): array => [
+            'type' => UserType::Staff,
+            'username' => $username ?? 'staff'.self::$mobileCounter,
         ]);
+    }
+
+    public function partner(): static
+    {
+        return $this->state(fn (): array => ['type' => UserType::Partner]);
+    }
+
+    public function blocked(): static
+    {
+        return $this->state(fn (): array => ['is_active' => false]);
     }
 }
