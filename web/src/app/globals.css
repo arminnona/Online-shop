@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+/* ══════════════════════════════════════════════════════════════════════
+   سبک شیشه‌ای ساده با رنگ اصلی سرمه‌ای.
+   افکت شیشه فقط روی کارت‌ها، هدر و منوها است. جدول‌ها و فرم‌های
+   پرجزئیات زمینه ساده دارند تا خوانا بمانند.
+
+   نام فروشگاه، لوگو و رنگ اصلی از تنظیمات قابل تغییرند: ادمین که رنگ
+   را عوض کند، متغیر --brand روی <html> بازنویسی می‌شود و بقیه رنگ‌ها
+   از همان مشتق می‌شوند.
+
+   @see docs/SPEC.md بخش ۲۰
+   ══════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* ─── رنگ برند (سرمه‌ای) ─────────────────────────────────────────── */
+  --color-brand-50: #eff4fb;
+  --color-brand-100: #dbe6f5;
+  --color-brand-200: #bcd0ea;
+  --color-brand-300: #8fb0da;
+  --color-brand-400: #5b87c5;
+  --color-brand-500: #3a68ae;
+  --color-brand-600: #1e3a8a;
+  --color-brand-700: #1a316f;
+  --color-brand-800: #14264f;
+  --color-brand-900: #0b1f3a;
+  --color-brand-950: #07142a;
+
+  /* آبی روشن برای تأکید */
+  --color-accent-400: #38bdf8;
+  --color-accent-500: #0ea5e9;
+  --color-accent-600: #0284c7;
+
+  /* ─── فونت ───────────────────────────────────────────────────────── */
+  --font-sans: var(--font-vazirmatn), system-ui, sans-serif;
+
+  /* عدد فارسی در متن، عدد انگلیسی در جدول و فرم */
+  --font-numeric: var(--font-vazirmatn), system-ui, sans-serif;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   توکن‌های سطح صفحه. هر دو حالت روشن و تاریک تعریف می‌شوند.
+   ══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --page: #f4f6fb;
+  --page-tint: #e7ecf6;
+  --surface: #ffffff;
+  --ink: #0b1f3a;
+  --ink-muted: #56617a;
+  --line: #d7deec;
+
+  /* شیشه: پس‌زمینه نیمه‌شفاف با blur */
+  --glass-bg: rgb(255 255 255 / 0.68);
+  --glass-border: rgb(255 255 255 / 0.75);
+  --glass-blur: 16px;
+
+  /* رنگ برند قابل بازنویسی از تنظیمات */
+  --brand: var(--color-brand-900);
+  --brand-soft: var(--color-brand-600);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #07142a;
+    --page-tint: #0b1f3a;
+    --surface: #10203c;
+    --ink: #e8eefb;
+    --ink-muted: #94a3c4;
+    --line: #1f3358;
+
+    --glass-bg: rgb(16 32 60 / 0.62);
+    --glass-border: rgb(148 163 196 / 0.22);
+  }
+}
+
+:root[data-theme="dark"] {
+  --page: #07142a;
+  --page-tint: #0b1f3a;
+  --surface: #10203c;
+  --ink: #e8eefb;
+  --ink-muted: #94a3c4;
+  --line: #1f3358;
+
+  --glass-bg: rgb(16 32 60 / 0.62);
+  --glass-border: rgb(148 163 196 / 0.22);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-page-tint: var(--page-tint);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   پایه
+   ══════════════════════════════════════════════════════════════════════ */
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background:
+      radial-gradient(1200px 600px at 100% -10%, var(--page-tint) 0%, transparent 60%),
+      var(--page);
+    color: var(--ink);
+  }
+
+  /* اعداد در جدول و مبالغ باید هم‌عرض باشند تا ستون‌ها نلرزند */
+  table,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* در راست‌به‌چپ، شکل پیش‌فرض اسکرول‌بار نازک خواناتر است */
+  * {
+    scrollbar-width: thin;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   ابزارهای سبک شیشه‌ای
+   ══════════════════════════════════════════════════════════════════════ */
+
+@utility glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+
+/* برای جدول‌ها و فرم‌های پرجزئیات: زمینه ساده و خوانا */
+@utility plain-surface {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+/* مرورگری که blur را پشتیبانی نمی‌کند، زمینه مات می‌گیرد */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass {
+    background: var(--surface);
+  }
+}
