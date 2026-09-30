@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# ══════════════════════════════════════════════════════════════════════
+#  نصب اولیه روی سرور.
+#  دامنه، ایمیل و رمز مدیر را می‌پرسد، .env را می‌سازد، سرویس‌ها را بالا
+#  می‌آورد و داده اولیه را می‌سازد.
+#
+#  اجرا:  ./install.sh
+# ══════════════════════════════════════════════════════════════════════
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+# shellcheck source=deploy/lib.sh
+. deploy/lib.sh
+
+require_docker
+
+if [ -f .env ]; then
+	warn "فایل .env از قبل وجود دارد."
+	if ! confirm "می‌خواهید با همان ادامه دهم؟"; then
+		die "برای نصب تازه، اول .env را جابجا یا حذف کنید."
+	fi
+else
+	step "ساخت فایل تنظیمات"
+
+	cp .env.example .env
+
+	domain="$(ask 'دامنه سایت (مثلاً shop.example.ir)' 'localhost')"
+	set_env APP_DOMAIN "$domain"
+
+	if [ "$domain" = "localhost" ]; then
+		# در لوکال گواهی نمی‌گیریم و پورت‌های بالا را نگه می‌داریم
+		set_env CADDY_SITE_ADDRESS "http://localhost"
+		set_env APP_URL "http://localhost:$(get_env CADDY_HTTP_PORT)"
+	else
+		set_env CADDY_SITE_ADDRESS "$domain"
+		set_env APP_URL "https://$domain"
+		# روی سرور واقعی باید پورت‌های استاندارد باز باشند
+		if confirm "پورت‌های ۸۰ و ۴۴۳ را برای این سایت استفاده کنم؟"; then
+			set_env CADDY_HTTP_PORT 80
+			set_env CADDY_HTTPS_PORT 443
+		fi
+	fi
+
+	email="$(ask 'ایمیل برای گواهی SSL' 'admin@'"${domain#*.}")"
+	set_env ACME_EMAIL "$email"
+
+	project="$(ask 'نام پروژه داکر (پیشوند نام کانتینرها)' 'medshop')"
+	set_env COMPOSE_PROJECT_NAME "$project"
+
+	step "ساخت رمزهای تصادفی"
+	set_env POSTGRES_PASSWORD "$(random_secret 32)"
+	set_env REDIS_PASSWORD "$(random_secret 32)"
+
+	set_env APP_ENV production
+	set_env APP_DEBUG false
+	set_env NODE_ENV production
+	set_env LOG_LEVEL warning
+
+	info "فایل .env ساخته شد."
+fi
+
+step "ساخت کلید برنامه"
+if [ -z "$(get_env APP_KEY)" ]; then
+	set_env APP_KEY "base64:$(random_base64_32)"
+	info "APP_KEY ساخته شد."
+else
+	info "APP_KEY از قبل وجود دارد."
+fi
+
+step "ساخت ایمیج‌ها (چند دقیقه طول می‌کشد)"
+compose_prod build
+
+step "بالا آوردن سرویس‌ها"
+compose_prod up -d
+
+step "انتظار برای آماده شدن API"
+wait_for_api
+
+step "ساخت داده اولیه"
+# نقش‌ها، دسترسی‌ها، گروه عمومی، واحدها و تنظیمات پیش‌فرض
+compose_prod exec -T api php artisan db:seed --force --no-interaction
+
+step "ساخت حساب مدیر"
+admin_mobile="$(ask 'شماره موبایل مدیر' '')"
+while [ -z "$admin_mobile" ]; do
+	admin_mobile="$(ask 'شماره موبایل مدیر (اجباری)' '')"
+done
+admin_password="$(ask_secret 'رمز مدیر')"
+
+compose_prod exec -T \
+	-e ADMIN_MOBILE="$admin_mobile" \
+	-e ADMIN_PASSWORD="$admin_password" \
+	api php artisan shop:create-admin --no-interaction
+
+step "پایان"
+url="$(get_env APP_URL)"
+info "نصب تمام شد."
+info "سایت:      $url"
+info "پنل ادمین: $url/admin"
+info "پشتیبان:   ./backup.sh"

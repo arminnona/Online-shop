@@ -5,9 +5,11 @@
 ## فاز ۱: فروشگاه قابل استفاده
 
 **زیرساخت**
-- [ ] Docker Compose (caddy, web, api, worker, scheduler, postgres, redis, backup)
-- [ ] اسکریپت‌های install / update / backup / restore و تنظیمات mirror
-- [ ] CI: lint و تست بک‌اند و فرانت
+- [x] Docker Compose (caddy, web, api, worker, scheduler, postgres, redis, backup)
+- [x] اسکریپت‌های install / update / backup / restore و تنظیمات mirror
+- [x] CI: lint و تست بک‌اند و فرانت
+- [x] اسکلت Laravel: حوزه‌ها، قالب پاسخ و کد خطا، endpoint سلامت
+- [x] اسکلت Next.js: راست‌به‌چپ، فونت محلی، تم شیشه‌ای، کلاینت API
 
 **هویت و دسترسی**
 - [ ] ورود با رمز و OTP (درایور پیامک «لاگ»)
