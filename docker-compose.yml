@@ -11,7 +11,12 @@ x-api-env: &api-env
   APP_DEBUG: ${APP_DEBUG:-false}
   APP_KEY: ${APP_KEY}
   APP_URL: ${APP_URL}
-  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Tehran}
+  # تاریخ‌ها در دیتابیس و API همیشه UTC هستند؛ نمایش و مرز ماه شمسی
+  # با SHOP_TIMEZONE حساب می‌شود.
+  APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
+  SHOP_TIMEZONE: ${SHOP_TIMEZONE:-Asia/Tehran}
+  APP_VERSION: ${APP_VERSION:-dev}
+  FILESYSTEM_DISK: private
   LOG_LEVEL: ${LOG_LEVEL:-warning}
   DB_CONNECTION: pgsql
   DB_HOST: postgres
@@ -33,6 +38,7 @@ x-api-base: &api-base
   build:
     context: ./api
     dockerfile: Dockerfile
+    target: prod
     args:
       COMPOSER_REPO_PACKAGIST: ${COMPOSER_REPO_PACKAGIST:-}
   image: ${COMPOSE_PROJECT_NAME:-medshop}-api:latest
@@ -91,6 +97,11 @@ services:
   api:
     <<: *api-base
     container_name: ${COMPOSE_PROJECT_NAME:-medshop}-api
+    environment:
+      <<: *api-env
+      # فقط این سرویس migration می‌زند، وگرنه worker و scheduler هم‌زمان
+      # همان جدول‌ها را می‌سازند.
+      RUN_MIGRATIONS: "true"
     volumes:
       - api_storage:/app/storage/app
       - api_logs:/app/storage/logs
@@ -128,6 +139,7 @@ services:
       POSTGRES_INITDB_ARGS: "--encoding=UTF8"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medshop} -d ${POSTGRES_DB:-medshop}"]
       interval: 5s

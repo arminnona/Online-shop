@@ -1,0 +1,24 @@
+# وابستگی‌ها و فایل‌های موقت که در ایمیج ساخته می‌شوند
+vendor/
+node_modules/
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/private/*
+public/files/*
+bootstrap/cache/*
+
+# تنظیمات محلی
+.env
+.env.*
+!.env.example
+
+# ابزارها
+.git/
+.gitignore
+.phpunit.result.cache
+.phpunit.cache/
+.php-cs-fixer.cache
+.idea/
+.vscode/

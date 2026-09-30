@@ -1,0 +1,17 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app
+        - config
+        - database
+        - routes
+
+    # تست‌ها تحلیل نمی‌شوند: سبک تابعی Pest (it/expect/$this) برای
+    # larastan قابل فهم نیست و خطاهای کاذب می‌سازد. درستی تست‌ها با
+    # اجرای خودشان بررسی می‌شود.
+
+    # سطح ۶ نقطه شروع منطقی است: نوع‌های گمشده را می‌گیرد ولی هنوز
+    # سخت‌گیری کامل ندارد. با پیش رفتن فازها بالا می‌رود.
+    level: 6
