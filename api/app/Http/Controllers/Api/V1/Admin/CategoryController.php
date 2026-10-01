@@ -38,6 +38,9 @@ class CategoryController extends Controller
 
         $categories = Category::query()
             ->withCount('products')
+            // تصویر دسته در فهرست هم دیده می‌شود؛ بدون این، هر ردیف
+            // یک پرسش اضافه می‌زد.
+            ->with('media')
             ->when(
                 $request->boolean('only_active'),
                 fn ($query) => $query->where('is_active', true),
@@ -56,6 +59,7 @@ class CategoryController extends Controller
     {
 
         $category->loadCount('products');
+        $category->load('media');
 
         return ApiResponse::ok([
             'category' => new CategoryResource($category),

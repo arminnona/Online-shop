@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 
+import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
+import { VisibleGroups } from "@/components/admin/visible-groups";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +97,9 @@ function PackageFormFields({
   const [shareMode, setShareMode] = useState<"auto" | "manual">(
     row?.share_mode ?? "auto",
   );
+  const [visibleGroupIds, setVisibleGroupIds] = useState<number[]>(
+    row?.visible_group_ids ?? [],
+  );
   const [items, setItems] = useState<ItemRow[]>(
     (row?.items ?? []).map((item) => ({
       product_id: item.product_id,
@@ -131,6 +136,9 @@ function PackageFormFields({
         base_price_rial: basePriceRial,
         share_mode: shareMode,
         notes: notes.filter((note) => note.title.trim() !== ""),
+
+        // فهرست خالی یعنی «همه گروه‌ها».
+        visible_group_ids: visibleGroupIds,
 
         // کد پکیج خودکار ساخته می‌شود و سقف اعتبار در «قیمت‌ها و
         // سقف‌ها» تنظیم می‌شود — فرم هیچ‌کدام را نمی‌پرسد.
@@ -251,6 +259,14 @@ function PackageFormFields({
         />
 
         <NotesEditor notes={notes} error={save.error} onChange={setNotes} />
+
+        <VisibleGroups
+          groups={options.data?.customer_groups ?? []}
+          selected={visibleGroupIds}
+          onChange={setVisibleGroupIds}
+        />
+
+        <MediaManager type="package" itemId={packageId} />
 
         {loaded !== undefined && (
           <CapacityAndPreview

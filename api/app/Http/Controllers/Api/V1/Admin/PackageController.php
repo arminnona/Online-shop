@@ -13,6 +13,7 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PackageRequest;
 use App\Http\Resources\PackageResource;
+use App\Models\CustomerGroup;
 use App\Models\Package;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
@@ -144,6 +145,23 @@ class PackageController extends Controller
                 ],
                 PackageShareMode::cases(),
             ),
+
+            /*
+             | گروه‌های مشتری، برای فیلد «گروه‌های مجاز برای دیدن».
+             |
+             | فهرست **خالی** در آن فیلد یعنی «همه گروه‌ها»، نه «هیچ
+             | گروه» (SPEC بخش ۴). همین معنا در فرم هم نوشته می‌شود،
+             | وگرنه ادمین فکر می‌کند کالا را مخفی کرده است.
+             */
+            'customer_groups' => CustomerGroup::query()
+                ->orderBy('sort')
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (CustomerGroup $group): array => [
+                    'id' => $group->id,
+                    'name' => $group->name,
+                ])
+                ->all(),
         ]);
     }
 

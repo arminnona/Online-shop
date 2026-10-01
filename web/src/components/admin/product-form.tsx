@@ -3,7 +3,9 @@
 import { useState } from "react";
 
 import { AttributeFields } from "@/components/admin/attribute-fields";
+import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
+import { VisibleGroups } from "@/components/admin/visible-groups";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -50,6 +52,7 @@ interface FormState {
   base_price_rial: number | null;
   attributes: Record<string, unknown>;
   notes: ItemNote[];
+  visible_group_ids: number[];
 }
 
 const EMPTY: FormState = {
@@ -61,6 +64,7 @@ const EMPTY: FormState = {
   base_price_rial: null,
   attributes: {},
   notes: [],
+  visible_group_ids: [],
 };
 
 /**
@@ -115,6 +119,7 @@ function toFormState(product: Product | undefined): FormState {
     base_price_rial: product.base_price_rial,
     attributes: product.attributes,
     notes: product.notes ?? [],
+    visible_group_ids: product.visible_group_ids ?? [],
   };
 }
 
@@ -156,6 +161,9 @@ function ProductFormFields({
         // یادداشت بی‌عنوان ارزشی ندارد و سرور هم ردش می‌کند؛ پیش از
         // فرستادن کنار گذاشته می‌شود تا ردیف نیمه‌پرشده خطا نسازد.
         notes: state.notes.filter((note) => note.title.trim() !== ""),
+
+        // فهرست خالی یعنی «همه گروه‌ها»؛ سرور هم همین را می‌فهمد.
+        visible_group_ids: state.visible_group_ids,
 
         // کد کالا و نامک فرستاده نمی‌شوند: نبودنشان یعنی «خودت بساز»،
         // و برای محصول موجود دست‌نخورده می‌مانند.
@@ -310,6 +318,14 @@ function ProductFormFields({
           error={save.error}
           onChange={(notes) => set("notes", notes)}
         />
+
+        <VisibleGroups
+          groups={options.data?.customer_groups ?? []}
+          selected={state.visible_group_ids}
+          onChange={(ids) => set("visible_group_ids", ids)}
+        />
+
+        <MediaManager type="product" itemId={productId} />
 
         <Alert tone="info">
           کد کالا و نامک خودکار ساخته می‌شوند. رفتار در ناموجودی، آستانه هشدار کمبود و روش

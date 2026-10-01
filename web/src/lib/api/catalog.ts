@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type ApiMeta } from "@/lib/api/client";
+import type { MediaItem } from "@/lib/api/media";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -23,10 +24,10 @@ export interface Category {
   name: string;
   slug: string;
   description: string | null;
-  image_path: string | null;
   sort: number;
   is_active: boolean;
   products_count?: number;
+  media?: MediaItem[];
 }
 
 export interface AttributeDefinition {
@@ -89,6 +90,7 @@ export interface Product {
   origin_country: string | null;
   visible_group_ids?: number[];
   sales_units?: SalesUnit[];
+  media?: MediaItem[];
 }
 
 export interface PackageItem {
@@ -117,6 +119,7 @@ export interface Package {
   notes: ItemNote[];
   items?: PackageItem[];
   visible_group_ids?: number[];
+  media?: MediaItem[];
   /** ظرفیت ستون دیتابیس نیست؛ سرور هر بار حسابش می‌کند. */
   capacity?: number;
 }
@@ -236,6 +239,7 @@ export function useProductFormOptions(categoryId?: number) {
           out_of_stock_behaviors: LabelledValue[];
           allocation_strategies: string[];
           attribute_definitions: AttributeDefinition[];
+          customer_groups: { id: number; name: string }[];
         }>("/admin/products/form-options", {
           query: categoryId === undefined ? undefined : { category_id: categoryId },
         })
@@ -292,9 +296,11 @@ export function usePackageFormOptions() {
     staleTime: Infinity,
     queryFn: async () =>
       (
-        await api.get<{ statuses: LabelledValue[]; share_modes: LabelledValue[] }>(
-          "/admin/packages/form-options",
-        )
+        await api.get<{
+          statuses: LabelledValue[];
+          share_modes: LabelledValue[];
+          customer_groups: { id: number; name: string }[];
+        }>("/admin/packages/form-options")
       ).data,
   });
 }

@@ -27,10 +27,12 @@ class CategoryResource extends JsonResource
             'name' => $category->name,
             'slug' => $category->slug,
             'description' => $category->description,
-            'image_path' => $category->image_path,
             'sort' => $category->sort,
             'is_active' => $category->is_active,
             'products_count' => $this->whenCounted('products'),
+
+            // تصویر دسته در جدول `media` است، مثل محصول و پکیج.
+            'media' => MediaResource::collection($this->whenLoaded('media')),
             'children' => self::collection($this->whenLoaded('children')),
         ];
     }

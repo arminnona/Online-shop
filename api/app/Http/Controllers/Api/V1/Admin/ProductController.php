@@ -14,6 +14,7 @@ use App\Http\Requests\Admin\ProductRequest;
 use App\Http\Resources\AttributeDefinitionResource;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
+use App\Models\CustomerGroup;
 use App\Models\Product;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
@@ -164,6 +165,23 @@ class ProductController extends Controller
             ),
             'allocation_strategies' => config('shop.allocation_strategies'),
             'attribute_definitions' => AttributeDefinitionResource::collection($definitions),
+
+            /*
+             | گروه‌های مشتری، برای فیلد «گروه‌های مجاز برای دیدن».
+             |
+             | فهرست **خالی** در آن فیلد یعنی «همه گروه‌ها»، نه «هیچ
+             | گروه» (SPEC بخش ۴). همین معنا در فرم هم نوشته می‌شود،
+             | وگرنه ادمین فکر می‌کند کالا را مخفی کرده است.
+             */
+            'customer_groups' => CustomerGroup::query()
+                ->orderBy('sort')
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (CustomerGroup $group): array => [
+                    'id' => $group->id,
+                    'name' => $group->name,
+                ])
+                ->all(),
         ]);
     }
 

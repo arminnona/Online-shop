@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderControlle
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
+use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OrderController;
 use App\Http\Controllers\Api\V1\Admin\OwnerController;
 use App\Http\Controllers\Api\V1\Admin\PackageController;
@@ -268,6 +269,38 @@ Route::prefix('v1')->group(function (): void {
                 Route::delete('{package}', [PackageController::class, 'destroy'])
                     ->middleware('permission:catalog.delete')
                     ->name('archive');
+            });
+
+            /*
+             | ─── تصویر محصول، پکیج و دسته ──────────────────────────
+             |
+             | نوع کالا در مسیر است (`product` / `package` / `category`)
+             | و جدول `media` چندریختی است، پس یک گروه مسیر برای هر سه
+             | کافی است.
+             |
+             | دسترسی آپلود همان `catalog.edit` است: تصویر بخشی از خود
+             | کالا است، نه چیزی جدا که نقش جدا بخواهد.
+             */
+            Route::prefix('media')->name('media.')->group(function (): void {
+                Route::get('{type}/{id}', [MediaController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::post('{type}/{id}', [MediaController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::post('{type}/{id}/reorder', [MediaController::class, 'reorder'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('reorder');
+
+                Route::patch('{media}', [MediaController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                Route::delete('{media}', [MediaController::class, 'destroy'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('destroy');
             });
 
             // ─── واحدهای فروش ───────────────────────────────────────

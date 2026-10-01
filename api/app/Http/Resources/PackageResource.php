@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
-use App\Models\Media;
 use App\Models\Package;
 use App\Models\PackageItem;
 use Illuminate\Http\Request;
@@ -67,14 +66,7 @@ class PackageResource extends JsonResource
                 fn (): array => $package->visibilityRules->pluck('group_id')->all(),
             ),
 
-            'media' => $this->whenLoaded('media', fn (): array => $package->media
-                ->map(fn (Media $item): array => [
-                    'id' => $item->id,
-                    'url' => $item->url(),
-                    'alt' => $item->alt,
-                    'is_primary' => $item->is_primary,
-                ])
-                ->all()),
+            'media' => MediaResource::collection($this->whenLoaded('media')),
 
             'created_at' => $package->created_at?->toIso8601String(),
             'updated_at' => $package->updated_at?->toIso8601String(),

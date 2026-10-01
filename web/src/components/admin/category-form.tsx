@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { MediaManager } from "@/components/admin/media-manager";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -224,6 +225,9 @@ export function CategoryForm({
             فعال
           </label>
         </div>
+
+        {/* تصویر دسته — بنر فهرست در فروشگاه. */}
+        <MediaManager type="category" itemId={categoryId} title="تصویر دسته" />
       </form>
     </Modal>
   );

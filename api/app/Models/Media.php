@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Media\ImageStore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\Storage;
@@ -64,11 +65,22 @@ class Media extends Model
         return Storage::disk('media')->url($this->path);
     }
 
+    /**
+     * آدرس بندانگشتی — برای کارت محصول و فهرست‌ها.
+     *
+     * مسیرش از نام فایل اصلی درمی‌آید و ستون جدا ندارد؛ دلیلش در
+     * `ImageStore::thumbPathFor` نوشته شده.
+     */
+    public function thumbUrl(): string
+    {
+        return Storage::disk('media')->url(ImageStore::thumbPathFor($this->path));
+    }
+
     protected static function booted(): void
     {
-        // فایل روی دیسک بی‌صاحب نماند.
+        // فایل روی دیسک بی‌صاحب نماند — تصویر اصلی و بندانگشتی هر دو.
         static::deleted(function (self $media): void {
-            Storage::disk('media')->delete($media->path);
+            app(ImageStore::class)->forget($media->path);
         });
     }
 }

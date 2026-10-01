@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
-use App\Models\Media;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use Illuminate\Http\Request;
@@ -81,18 +80,7 @@ class ProductResource extends JsonResource
                     ->all(),
             ),
 
-            'media' => $this->whenLoaded(
-                'media',
-                fn (): array => $product->media
-                    ->map(fn (Media $item): array => [
-                        'id' => $item->id,
-                        'url' => $item->url(),
-                        'alt' => $item->alt,
-                        'is_primary' => $item->is_primary,
-                        'sort' => $item->sort,
-                    ])
-                    ->all(),
-            ),
+            'media' => MediaResource::collection($this->whenLoaded('media')),
 
             'created_at' => $product->created_at?->toIso8601String(),
             'updated_at' => $product->updated_at?->toIso8601String(),

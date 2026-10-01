@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -26,12 +27,12 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string $name
  * @property string $slug
  * @property string|null $description
- * @property string|null $image_path
  * @property int $sort
  * @property bool $is_active
  * @property-read Category|null $parent
  * @property-read Collection<int, Category> $children
  * @property-read Collection<int, AttributeDefinition> $attributeDefinitions
+ * @property-read Collection<int, Media> $media
  */
 class Category extends Model
 {
@@ -56,7 +57,6 @@ class Category extends Model
         'name',
         'slug',
         'description',
-        'image_path',
         'sort',
         'is_active',
     ];
@@ -114,6 +114,18 @@ class Category extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * تصویرهای دسته — همان جدول `media` که محصول و پکیج از آن استفاده
+     * می‌کنند. دسته معمولاً یک تصویر دارد (بنر فهرست)، ولی ساختار
+     * محدودش نمی‌کند.
+     *
+     * @return MorphMany<Media, $this>
+     */
+    public function media(): MorphMany
+    {
+        return $this->morphMany(Media::class, 'mediable')->orderBy('sort')->orderBy('id');
     }
 
     /** @param  Builder<Category>  $query */

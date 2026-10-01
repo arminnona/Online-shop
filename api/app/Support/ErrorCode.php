@@ -86,6 +86,10 @@ final class ErrorCode
 
     public const CREDIT_NOT_SPENDABLE = 'CREDIT_NOT_SPENDABLE';
 
+    // ─── فایل و تصویر ───────────────────────────────────────────────
+    /** فایل تصویر نبود، خراب بود، یا قالبش پشتیبانی نمی‌شود. */
+    public const UPLOAD_INVALID = 'UPLOAD_INVALID';
+
     // ─── دفتر مالی ──────────────────────────────────────────────────
     /** تلاش برای UPDATE یا DELETE روی دفتری که فقط درج می‌پذیرد. */
     public const LEDGER_IMMUTABLE = 'LEDGER_IMMUTABLE';
