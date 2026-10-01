@@ -438,6 +438,41 @@ export function useSaveProduct(id: number | null) {
   });
 }
 
+/** ستون‌هایی که ویرایش گروهی عوض می‌کند؛ هر کلید نبودنش یعنی «دست نزن». */
+export interface BulkChanges {
+  status?: ItemStatus;
+  category_id?: number | null;
+  is_tax_exempt?: boolean;
+  out_of_stock_behavior?: OutOfStockBehavior;
+  low_stock_threshold?: number;
+  allocation_strategy?: string;
+  visible_group_ids?: number[];
+}
+
+export interface BulkResult {
+  changed: number[];
+  /** محصولی که تغییر ناقصش می‌کرد: رد شد و دلیلش اینجاست. */
+  skipped: { id: number; name: string; reason: string }[];
+}
+
+/**
+ * ویرایش گروهی.
+ *
+ * پاسخ هم تغییریافته‌ها را می‌دهد و هم رد‌شده‌ها را با دلیل، چون
+ * «انتشار گروهی» می‌تواند به پیش‌نویس ناقص بخورد و نیمه‌اعمال نمی‌شود.
+ */
+export function useBulkEditProducts() {
+  const queryClient = useQueryClient();
+
+  return useMutation<BulkResult, unknown, { ids: number[]; changes: BulkChanges }>({
+    mutationFn: async ({ ids, changes }) =>
+      (await api.post<BulkResult>("/admin/products/bulk", { ids, changes })).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    },
+  });
+}
+
 /**
  * تغییر وضعیت یک محصول، بدون باز کردن فرم.
  *

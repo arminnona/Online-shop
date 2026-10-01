@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { BulkEditForm } from "@/components/admin/bulk-edit-form";
 import { Thumb } from "@/components/admin/thumb";
 import { ProductForm } from "@/components/admin/product-form";
 import { Pagination } from "@/components/ui/pagination";
@@ -39,6 +40,20 @@ export default function ProductsPage() {
   const [searchText, setSearchText] = useState("");
   const [editingId, setEditingId] = useState<number | null | undefined>(undefined);
 
+  /*
+   | انتخاب برای ویرایش گروهی.
+   |
+   | با عوض شدن فیلتر یا صفحه پاک می‌شود: ردیفی که دیده نمی‌شود نباید
+   | در عملیات بعدی شرکت کند، و ادمین هم خبر ندارد که هنوز انتخاب است.
+   */
+  const [selected, setSelected] = useState<number[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+
+  const changeFilters = (next: (old: ProductFilters) => ProductFilters) => {
+    setSelected([]);
+    setFilters(next);
+  };
+
   const categories = useCategories();
   const products = useProducts(filters);
   const archive = useArchiveProduct();
@@ -61,7 +76,11 @@ export default function ProductsPage() {
         className="plain-surface grid gap-3 rounded-2xl p-4 sm:grid-cols-[minmax(0,1fr)_12rem_10rem_auto]"
         onSubmit={(event) => {
           event.preventDefault();
-          setFilters((old) => ({ ...old, q: searchText.trim() || undefined, page: 1 }));
+          changeFilters((old) => ({
+            ...old,
+            q: searchText.trim() || undefined,
+            page: 1,
+          }));
         }}
       >
         <input
@@ -76,7 +95,7 @@ export default function ProductsPage() {
           className={inputClass}
           value={filters.category_id ?? ""}
           onChange={(event) =>
-            setFilters((old) => ({
+            changeFilters((old) => ({
               ...old,
               category_id:
                 event.target.value === "" ? undefined : Number(event.target.value),
@@ -97,7 +116,7 @@ export default function ProductsPage() {
           className={inputClass}
           value={filters.status ?? ""}
           onChange={(event) =>
-            setFilters((old) => ({
+            changeFilters((old) => ({
               ...old,
               status:
                 event.target.value === ""
@@ -132,9 +151,27 @@ export default function ProductsPage() {
         <Alert tone="info">محصولی با این شرط پیدا نشد.</Alert>
       ) : (
         <>
+          {canEdit && selected.length > 0 && (
+            <div className="plain-surface flex flex-wrap items-center gap-3 rounded-2xl p-3">
+              <span className="text-sm font-medium">
+                {selected.length} محصول انتخاب شده
+              </span>
+
+              <Button size="sm" onClick={() => setBulkOpen(true)}>
+                ویرایش گروهی
+              </Button>
+
+              <Button variant="ghost" size="sm" onClick={() => setSelected([])}>
+                لغو انتخاب
+              </Button>
+            </div>
+          )}
+
           <ProductTable
             rows={products.data?.rows ?? []}
             canEdit={canEdit}
+            selected={selected}
+            onSelectedChange={setSelected}
             canDelete={can("catalog.delete")}
             archiving={archive.isPending}
             changingStatus={changeStatus.isPending}
@@ -147,13 +184,24 @@ export default function ProductsPage() {
             page={products.data?.meta.page ?? 1}
             lastPage={products.data?.meta.last_page ?? 1}
             total={products.data?.meta.total ?? 0}
-            onChange={(page) => setFilters((old) => ({ ...old, page }))}
+            onChange={(page) => changeFilters((old) => ({ ...old, page }))}
           />
         </>
       )}
 
       {editingId !== undefined && (
         <ProductForm productId={editingId} onClose={() => setEditingId(undefined)} />
+      )}
+
+      {bulkOpen && (
+        <BulkEditForm
+          ids={selected}
+          onClose={() => setBulkOpen(false)}
+          onDone={() => {
+            setBulkOpen(false);
+            setSelected([]);
+          }}
+        />
       )}
     </div>
   );
@@ -162,6 +210,8 @@ export default function ProductsPage() {
 function ProductTable({
   rows,
   canEdit,
+  selected,
+  onSelectedChange,
   canDelete,
   archiving,
   changingStatus,
@@ -171,6 +221,8 @@ function ProductTable({
 }: {
   rows: Product[];
   canEdit: boolean;
+  selected: number[];
+  onSelectedChange: (ids: number[]) => void;
   canDelete: boolean;
   archiving: boolean;
   changingStatus: boolean;
@@ -178,11 +230,29 @@ function ProductTable({
   onArchive: (id: number) => void;
   onChangeStatus: (id: number, status: ItemStatus) => void;
 }) {
+  const allOnPage = rows.every((row) => selected.includes(row.id));
+
   return (
     <div className="plain-surface overflow-x-auto rounded-2xl">
       <table className="w-full text-sm">
         <thead className="bg-page-tint text-ink-muted text-xs">
           <tr>
+            {canEdit && (
+              <th className="w-10 ps-4">
+                {/* انتخاب همه، فقط همین صفحه — نه همه نتایج فیلتر. */}
+                <input
+                  type="checkbox"
+                  aria-label="انتخاب همه ردیف‌های این صفحه"
+                  className="size-4 accent-current"
+                  checked={allOnPage && rows.length > 0}
+                  onChange={(event) =>
+                    onSelectedChange(
+                      event.target.checked ? rows.map((row) => row.id) : [],
+                    )
+                  }
+                />
+              </th>
+            )}
             <th className="px-4 py-3 text-start font-medium">
               <span className="sr-only">تصویر</span>
             </th>
@@ -199,6 +269,23 @@ function ProductTable({
         <tbody className="divide-line divide-y">
           {rows.map((row) => (
             <tr key={row.id} className="hover:bg-page-tint/50">
+              {canEdit && (
+                <td className="ps-4">
+                  <input
+                    type="checkbox"
+                    aria-label={`انتخاب ${row.name}`}
+                    className="size-4 accent-current"
+                    checked={selected.includes(row.id)}
+                    onChange={(event) =>
+                      onSelectedChange(
+                        event.target.checked
+                          ? [...selected, row.id]
+                          : selected.filter((id) => id !== row.id),
+                      )
+                    }
+                  />
+                </td>
+              )}
               <td className="py-3 ps-4">
                 <Thumb image={row.primary_image} name={row.name} />
               </td>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Catalog\BulkEditProducts;
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductAttributeValidator;
 use App\Domain\Catalog\ProductStatus;
@@ -18,8 +19,10 @@ use App\Models\CustomerGroup;
 use App\Models\Product;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * مدیریت محصولات.
@@ -182,6 +185,82 @@ class ProductController extends Controller
                     'name' => $group->name,
                 ])
                 ->all(),
+        ]);
+    }
+
+    /**
+     * ویرایش گروهی: یک ستون روی چند محصول.
+     *
+     * تغییرها در کلید `changes` می‌آیند و نه در سطح اول بدنه، تا
+     * «نفرستادن یک فیلد» معنای روشنی داشته باشد: دست نزن. اگر در سطح
+     * اول بودند، `ids` هم یکی از فیلدها می‌شد و تفاوت «خالی کن» و
+     * «کاری نداشته باش» گم می‌شد.
+     *
+     * پاسخ هم فهرست تغییریافته‌ها را می‌دهد و هم آن‌هایی را که رد شدند،
+     * با دلیل هرکدام — انتشار گروهی می‌تواند به پیش‌نویسِ بی‌قیمت
+     * بخورد و ادمین باید بداند کدام.
+     *
+     * @see docs/SPEC.md بخش ۴
+     */
+    public function bulk(Request $request, BulkEditProducts $bulk): JsonResponse
+    {
+        /*
+         | فهرست ستون‌های مجاز، یک جا.
+         |
+         | ستونی که در این فهرست نیست **رد** می‌شود و بی‌صدا نادیده
+         | گرفته نمی‌شود: درخواستی که `base_price_rial` می‌فرستد انتظار
+         | دارد قیمت عوض شود، و پاسخ موفقِ بی‌اثر بدترین جواب است.
+         | قیمت جای خودش را دارد (صفحه «قیمت‌ها و سقف‌ها») چون تاریخچه
+         | و جشنواره و پله به آن وصل است.
+         */
+        $allowed = [
+            'status',
+            'category_id',
+            'is_tax_exempt',
+            'out_of_stock_behavior',
+            'low_stock_threshold',
+            'allocation_strategy',
+            'visible_group_ids',
+        ];
+
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:'.BulkEditProducts::MAX_IDS],
+            'ids.*' => ['integer'],
+
+            'changes' => [
+                'required', 'array', 'min:1',
+                function (string $attribute, mixed $value, Closure $fail) use ($allowed): void {
+                    $unknown = array_diff(array_keys((array) $value), $allowed);
+
+                    if ($unknown !== []) {
+                        $fail('این ستون‌ها در ویرایش گروهی عوض نمی‌شوند: '.implode('، ', $unknown));
+                    }
+                },
+            ],
+            'changes.status' => ['sometimes', Rule::enum(ProductStatus::class)],
+            'changes.category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
+            'changes.is_tax_exempt' => ['sometimes', 'boolean'],
+            'changes.out_of_stock_behavior' => ['sometimes', Rule::enum(OutOfStockBehavior::class)],
+            'changes.low_stock_threshold' => ['sometimes', 'integer', 'min:0', 'max:999999'],
+            'changes.allocation_strategy' => [
+                'sometimes', 'string',
+                Rule::in(config('shop.allocation_strategies')),
+            ],
+            'changes.visible_group_ids' => ['sometimes', 'array'],
+            'changes.visible_group_ids.*' => ['integer', 'exists:customer_groups,id'],
+        ]);
+
+        /** @var list<int> $ids */
+        $ids = array_values(array_map('intval', $data['ids']));
+
+        /** @var array<string, mixed> $changes */
+        $changes = $data['changes'] ?? [];
+
+        $result = $bulk($ids, $changes);
+
+        return ApiResponse::ok($result, [
+            'changed_count' => count($result['changed']),
+            'skipped_count' => count($result['skipped']),
         ]);
     }
 

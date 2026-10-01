@@ -226,6 +226,16 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('permission:catalog.view')
                     ->name('form-options');
 
+                /*
+                 | ویرایش گروهی: یک ستون روی چند محصول.
+                 |
+                 | پیش از `{product}` می‌آید، وگرنه «bulk» شناسه محصول
+                 | خوانده می‌شد.
+                 */
+                Route::post('bulk', [ProductController::class, 'bulk'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('bulk');
+
                 Route::get('{product}', [ProductController::class, 'show'])
                     ->middleware('permission:catalog.view')
                     ->name('show');
