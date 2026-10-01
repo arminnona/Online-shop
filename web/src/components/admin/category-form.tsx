@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { errorMessage, fieldError } from "@/lib/api/errors";
+import { useUploadMediaTo } from "@/lib/api/media";
 import { useDeleteCategory, useSaveCategory, type Category } from "@/lib/api/catalog";
 
 /**
@@ -46,6 +48,11 @@ export function CategoryForm({
 
   const save = useSaveCategory(categoryId);
   const remove = useDeleteCategory();
+
+  // تصویر دسته تازه تا لحظه ذخیره در مرورگر می‌ماند؛ دلیلش در
+  // `MediaManager` نوشته شده.
+  const [draft, setDraft] = useState<File[]>([]);
+  const uploadDraft = useUploadMediaTo("category");
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -103,7 +110,11 @@ export function CategoryForm({
             بستن
           </Button>
 
-          <Button form="category-form" type="submit" loading={save.isPending}>
+          <Button
+            form="category-form"
+            type="submit"
+            loading={save.isPending || uploadDraft.isPending}
+          >
             ذخیره
           </Button>
         </>
@@ -118,6 +129,12 @@ export function CategoryForm({
       {remove.isError && (
         <Alert tone="error" className="mb-4">
           {errorMessage(remove.error)}
+        </Alert>
+      )}
+
+      {uploadDraft.isError && (
+        <Alert tone="error" className="mb-4">
+          دسته ذخیره شد ولی تصویر فرستاده نشد: {errorMessage(uploadDraft.error)}
         </Alert>
       )}
 
@@ -136,7 +153,22 @@ export function CategoryForm({
               sort: Number(values.sort),
               is_active: values.is_active,
             },
-            { onSuccess: (data) => onSaved(data.category) },
+            {
+              onSuccess: async (data) => {
+                if (categoryId === null && draft.length > 0) {
+                  try {
+                    await uploadDraft.mutateAsync({
+                      itemId: data.category.id,
+                      files: draft,
+                    });
+                  } catch {
+                    return;
+                  }
+                }
+
+                onSaved(data.category);
+              },
+            },
           );
         })}
       >
@@ -227,7 +259,13 @@ export function CategoryForm({
         </div>
 
         {/* تصویر دسته — بنر فهرست در فروشگاه. */}
-        <MediaManager type="category" itemId={categoryId} title="تصویر دسته" />
+        <MediaManager
+          type="category"
+          itemId={categoryId}
+          draft={draft}
+          onDraftChange={setDraft}
+          title="تصویر دسته"
+        />
       </form>
     </Modal>
   );

@@ -82,6 +82,14 @@ class ProductResource extends JsonResource
 
             'media' => MediaResource::collection($this->whenLoaded('media')),
 
+            // فهرست‌ها فقط همین را لازم دارند، نه گالری کامل.
+            'primary_image' => $this->whenLoaded(
+                'primaryImage',
+                fn (): ?array => $product->primaryImage === null
+                    ? null
+                    : (new MediaResource($product->primaryImage))->resolve(),
+            ),
+
             'created_at' => $product->created_at?->toIso8601String(),
             'updated_at' => $product->updated_at?->toIso8601String(),
         ];

@@ -261,3 +261,29 @@ it('keeps the upload behind the catalog edit permission', function (): void {
         'images' => [UploadedFile::fake()->image('a.jpg', 100, 100)],
     ])->assertForbidden();
 });
+
+it('sends only the primary image with the product list', function (): void {
+    /*
+     | فهرست نباید گالری کامل را بگیرد: صفحه ۲۴تایی با ۱۰ تصویر برای هر
+     | کالا، ۲۴۰ ردیف می‌شود تا ۲۴ بندانگشتی نشان داده شود.
+     */
+    app(MediaLibrary::class)->add($this->product, UploadedFile::fake()->image('a.jpg', 100, 100));
+    app(MediaLibrary::class)->add($this->product, UploadedFile::fake()->image('b.jpg', 100, 100));
+
+    $response = $this->getJson('/api/v1/admin/products')->assertOk();
+
+    $row = collect($response->json('data'))
+        ->firstWhere('id', $this->product->id);
+
+    expect($row['primary_image'])->not->toBeNull()
+        ->and($row['primary_image']['is_primary'])->toBeTrue()
+        // گالری کامل در فهرست نمی‌آید.
+        ->and($row)->not->toHaveKey('media');
+});
+
+it('reports no primary image for a product without one', function (): void {
+    $row = collect($this->getJson('/api/v1/admin/products')->json('data'))
+        ->firstWhere('id', $this->product->id);
+
+    expect($row['primary_image'])->toBeNull();
+});

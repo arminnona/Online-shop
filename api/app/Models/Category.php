@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -126,6 +127,19 @@ class Category extends Model
     public function media(): MorphMany
     {
         return $this->morphMany(Media::class, 'mediable')->orderBy('sort')->orderBy('id');
+    }
+
+    /**
+     * فقط تصویر اصلی.
+     *
+     * فهرست‌ها همین یکی را لازم دارند و نه گالری کامل؛ بار کردن `media`
+     * برای یک صفحه ۲۴تایی یعنی تا ۲۴۰ ردیف برای ۲۴ بندانگشتی.
+     *
+     * @return MorphOne<Media, $this>
+     */
+    public function primaryImage(): MorphOne
+    {
+        return $this->morphOne(Media::class, 'mediable')->where('is_primary', true);
     }
 
     /** @param  Builder<Category>  $query */

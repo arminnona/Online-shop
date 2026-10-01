@@ -72,25 +72,49 @@ function useMediaMutation<TInput>(
   });
 }
 
+async function postImages(
+  type: MediaOwnerType,
+  id: number,
+  files: File[],
+  alt?: string,
+): Promise<MediaItem[]> {
+  const body = new FormData();
+
+  for (const file of files) {
+    body.append("images[]", file);
+  }
+
+  if (alt !== undefined && alt !== "") {
+    body.append("alt", alt);
+  }
+
+  return (await api.post<{ media: MediaItem[] }>(path(type, id), body)).data.media;
+}
+
 export function useUploadMedia(type: MediaOwnerType, id: number | null) {
-  return useMediaMutation<{ files: File[]; alt?: string }>(
-    type,
-    id,
-    async ({ files, alt }) => {
-      const body = new FormData();
-
-      for (const file of files) {
-        body.append("images[]", file);
-      }
-
-      if (alt !== undefined && alt !== "") {
-        body.append("alt", alt);
-      }
-
-      return (await api.post<{ media: MediaItem[] }>(path(type, id as number), body)).data
-        .media;
-    },
+  return useMediaMutation<{ files: File[]; alt?: string }>(type, id, ({ files, alt }) =>
+    postImages(type, id as number, files, alt),
   );
+}
+
+/**
+ * آپلود به کالایی که **همین حالا** ساخته شده.
+ *
+ * شناسه در لحظه فراخوانی می‌آید و نه هنگام ساختن hook: فرم کالای تازه
+ * شناسه ندارد و آن را از پاسخ ذخیره می‌گیرد. تصویرها در مرورگر جمع
+ * می‌شوند و پس از ذخیره موفق یکجا فرستاده می‌شوند — ادمینی که عکس‌ها
+ * دستش است نباید مجبور شود کالا را ذخیره کند، ببندد و دوباره بازش کند.
+ */
+export function useUploadMediaTo(type: MediaOwnerType) {
+  const queryClient = useQueryClient();
+
+  return useMutation<MediaItem[], unknown, { itemId: number; files: File[] }>({
+    mutationFn: ({ itemId, files }) => postImages(type, itemId, files),
+    onSuccess: (media, { itemId }) => {
+      queryClient.setQueryData(mediaKeys.of(type, itemId), media);
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    },
+  });
 }
 
 export function useUpdateMedia(type: MediaOwnerType, id: number | null) {

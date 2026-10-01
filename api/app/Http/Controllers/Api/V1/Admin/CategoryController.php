@@ -40,7 +40,7 @@ class CategoryController extends Controller
             ->withCount('products')
             // تصویر دسته در فهرست هم دیده می‌شود؛ بدون این، هر ردیف
             // یک پرسش اضافه می‌زد.
-            ->with('media')
+            ->with('primaryImage')
             ->when(
                 $request->boolean('only_active'),
                 fn ($query) => $query->where('is_active', true),

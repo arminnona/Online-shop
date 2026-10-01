@@ -68,6 +68,14 @@ class PackageResource extends JsonResource
 
             'media' => MediaResource::collection($this->whenLoaded('media')),
 
+            // فهرست‌ها فقط همین را لازم دارند، نه گالری کامل.
+            'primary_image' => $this->whenLoaded(
+                'primaryImage',
+                fn (): ?array => $package->primaryImage === null
+                    ? null
+                    : (new MediaResource($package->primaryImage))->resolve(),
+            ),
+
             'created_at' => $package->created_at?->toIso8601String(),
             'updated_at' => $package->updated_at?->toIso8601String(),
         ];

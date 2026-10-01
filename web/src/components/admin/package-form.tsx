@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { MoneyInput } from "@/components/ui/money-input";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage, fieldError } from "@/lib/api/errors";
+import { useUploadMediaTo } from "@/lib/api/media";
 import {
   usePackage,
   usePackageFormOptions,
@@ -100,6 +101,13 @@ function PackageFormFields({
   const [visibleGroupIds, setVisibleGroupIds] = useState<number[]>(
     row?.visible_group_ids ?? [],
   );
+
+  /*
+   | تصویرهای پکیج تازه تا لحظه ذخیره در مرورگر می‌مانند؛ دلیلش همان
+   | است که در فرم محصول نوشته شده — آپلود به شناسه نیاز دارد.
+   */
+  const [draft, setDraft] = useState<File[]>([]);
+  const uploadDraft = useUploadMediaTo("package");
   const [items, setItems] = useState<ItemRow[]>(
     (row?.items ?? []).map((item) => ({
       product_id: item.product_id,
@@ -151,7 +159,19 @@ function PackageFormFields({
               : undefined,
         })),
       },
-      { onSuccess: () => onClose() },
+      {
+        onSuccess: async ({ package: saved }) => {
+          if (packageId === null && draft.length > 0) {
+            try {
+              await uploadDraft.mutateAsync({ itemId: saved.id, files: draft });
+            } catch {
+              return;
+            }
+          }
+
+          onClose();
+        },
+      },
     );
   };
 
@@ -168,13 +188,13 @@ function PackageFormFields({
           </Button>
           <Button
             variant="secondary"
-            loading={save.isPending}
+            loading={save.isPending || uploadDraft.isPending}
             onClick={() => submit("draft")}
           >
             ذخیره پیش‌نویس
           </Button>
           <Button
-            loading={save.isPending}
+            loading={save.isPending || uploadDraft.isPending}
             disabled={name.trim() === "" || sharesInvalid}
             onClick={() => submit("active")}
           >
@@ -185,6 +205,12 @@ function PackageFormFields({
     >
       <div className="space-y-5">
         {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
+
+        {uploadDraft.isError && (
+          <Alert tone="error">
+            پکیج ذخیره شد ولی تصویرها فرستاده نشدند: {errorMessage(uploadDraft.error)}
+          </Alert>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="نام پکیج" required error={fieldError(save.error, "name")}>
@@ -266,7 +292,12 @@ function PackageFormFields({
           onChange={setVisibleGroupIds}
         />
 
-        <MediaManager type="package" itemId={packageId} />
+        <MediaManager
+          type="package"
+          itemId={packageId}
+          draft={draft}
+          onDraftChange={setDraft}
+        />
 
         {loaded !== undefined && (
           <CapacityAndPreview

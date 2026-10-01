@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { MoneyInput } from "@/components/ui/money-input";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage, fieldError } from "@/lib/api/errors";
+import { useUploadMediaTo } from "@/lib/api/media";
 import {
   useCategories,
   useProduct,
@@ -143,6 +144,16 @@ function ProductFormFields({
   const options = useProductFormOptions(categoryId);
   const save = useSaveProduct(productId);
 
+  /*
+   | تصویرهای کالای تازه تا لحظه ذخیره در مرورگر می‌مانند و بعد یکجا
+   | می‌روند بالا، چون آپلود به شناسه کالا نیاز دارد. اگر ذخیره خطا
+   | بدهد هیچ تصویری نرفته و فهرست دست‌نخورده مانده؛ اگر آپلود خطا
+   | بدهد فرم باز می‌ماند و خطا را نشان می‌دهد — کالا ذخیره شده و
+   | ادمین می‌تواند دوباره تلاش کند.
+   */
+  const [draft, setDraft] = useState<File[]>([]);
+  const uploadDraft = useUploadMediaTo("product");
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((old) => ({ ...old, [key]: value }));
 
@@ -168,7 +179,20 @@ function ProductFormFields({
         // کد کالا و نامک فرستاده نمی‌شوند: نبودنشان یعنی «خودت بساز»،
         // و برای محصول موجود دست‌نخورده می‌مانند.
       },
-      { onSuccess: () => onClose() },
+      {
+        onSuccess: async ({ product }) => {
+          if (productId === null && draft.length > 0) {
+            try {
+              await uploadDraft.mutateAsync({ itemId: product.id, files: draft });
+            } catch {
+              // خطا در `uploadDraft.error` نشان داده می‌شود.
+              return;
+            }
+          }
+
+          onClose();
+        },
+      },
     );
   };
 
@@ -191,13 +215,16 @@ function ProductFormFields({
           {/* پیش‌نویس هیچ فیلد اجباری ندارد؛ کار نیمه‌تمام را نگه می‌دارد. */}
           <Button
             variant="secondary"
-            loading={save.isPending}
+            loading={save.isPending || uploadDraft.isPending}
             onClick={() => submit("draft")}
           >
             ذخیره پیش‌نویس
           </Button>
 
-          <Button loading={save.isPending} onClick={() => submit("active")}>
+          <Button
+            loading={save.isPending || uploadDraft.isPending}
+            onClick={() => submit("active")}
+          >
             ذخیره و انتشار
           </Button>
         </>
@@ -205,6 +232,12 @@ function ProductFormFields({
     >
       <div className="space-y-5">
         {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
+
+        {uploadDraft.isError && (
+          <Alert tone="error">
+            کالا ذخیره شد ولی تصویرها فرستاده نشدند: {errorMessage(uploadDraft.error)}
+          </Alert>
+        )}
 
         <Field label="نام محصول" required error={fieldError(save.error, "name")}>
           {(props) => (
@@ -325,7 +358,12 @@ function ProductFormFields({
           onChange={(ids) => set("visible_group_ids", ids)}
         />
 
-        <MediaManager type="product" itemId={productId} />
+        <MediaManager
+          type="product"
+          itemId={productId}
+          draft={draft}
+          onDraftChange={setDraft}
+        />
 
         <Alert tone="info">
           کد کالا و نامک خودکار ساخته می‌شوند. رفتار در ناموجودی، آستانه هشدار کمبود و روش

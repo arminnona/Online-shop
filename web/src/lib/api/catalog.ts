@@ -28,6 +28,8 @@ export interface Category {
   is_active: boolean;
   products_count?: number;
   media?: MediaItem[];
+  /** فهرست‌ها فقط همین را می‌گیرند، نه گالری کامل. */
+  primary_image?: MediaItem | null;
 }
 
 export interface AttributeDefinition {
@@ -91,6 +93,8 @@ export interface Product {
   visible_group_ids?: number[];
   sales_units?: SalesUnit[];
   media?: MediaItem[];
+  /** فهرست‌ها فقط همین را می‌گیرند، نه گالری کامل. */
+  primary_image?: MediaItem | null;
 }
 
 export interface PackageItem {
@@ -120,6 +124,8 @@ export interface Package {
   items?: PackageItem[];
   visible_group_ids?: number[];
   media?: MediaItem[];
+  /** فهرست‌ها فقط همین را می‌گیرند، نه گالری کامل. */
+  primary_image?: MediaItem | null;
   /** ظرفیت ستون دیتابیس نیست؛ سرور هر بار حسابش می‌کند. */
   capacity?: number;
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Thumb } from "@/components/admin/thumb";
 import { PackageForm } from "@/components/admin/package-form";
 import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
@@ -106,6 +107,9 @@ export default function PackagesPage() {
             <table className="w-full text-sm">
               <thead className="bg-page-tint text-ink-muted text-xs">
                 <tr>
+                  <th className="px-4 py-3 text-start font-medium">
+                    <span className="sr-only">تصویر</span>
+                  </th>
                   <th className="px-4 py-3 text-start font-medium">نام</th>
                   <th className="px-4 py-3 text-start font-medium">کد</th>
                   <th className="px-4 py-3 text-start font-medium">اجزا</th>
@@ -120,6 +124,9 @@ export default function PackagesPage() {
               <tbody className="divide-line divide-y">
                 {(packages.data?.rows ?? []).map((row) => (
                   <tr key={row.id} className="hover:bg-page-tint/50">
+                    <td className="py-3 ps-4">
+                      <Thumb image={row.primary_image} name={row.name} />
+                    </td>
                     <td className="px-4 py-3 font-medium">{row.name}</td>
                     <td className="px-4 py-3" dir="ltr" data-numeric>
                       {row.sku}

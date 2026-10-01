@@ -38,7 +38,7 @@ class PackageController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Package::query()->with(['items.product']);
+        $query = Package::query()->with(['items.product', 'primaryImage']);
 
         if ($request->filled('q')) {
             $query->where('name', 'ILIKE', '%'.$request->string('q')->toString().'%');

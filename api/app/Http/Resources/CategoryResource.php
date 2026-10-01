@@ -33,6 +33,14 @@ class CategoryResource extends JsonResource
 
             // تصویر دسته در جدول `media` است، مثل محصول و پکیج.
             'media' => MediaResource::collection($this->whenLoaded('media')),
+
+            // فهرست‌ها فقط همین را لازم دارند، نه گالری کامل.
+            'primary_image' => $this->whenLoaded(
+                'primaryImage',
+                fn (): ?array => $category->primaryImage === null
+                    ? null
+                    : (new MediaResource($category->primaryImage))->resolve(),
+            ),
             'children' => self::collection($this->whenLoaded('children')),
         ];
     }

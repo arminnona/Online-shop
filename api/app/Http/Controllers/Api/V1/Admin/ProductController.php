@@ -41,7 +41,7 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Product::query()
-            ->with(['category', 'unit'])
+            ->with(['category', 'unit', 'primaryImage'])
             ->search($request->string('q')->toString());
 
         if ($request->filled('category_id')) {
