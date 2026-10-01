@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/api/errors";
 import {
   useArchiveProduct,
   useCategories,
+  useChangeProductStatus,
   useProducts,
   type ItemStatus,
   type Product,
@@ -39,6 +40,7 @@ export default function ProductsPage() {
   const categories = useCategories();
   const products = useProducts(filters);
   const archive = useArchiveProduct();
+  const changeStatus = useChangeProductStatus();
 
   return (
     <div className="space-y-6">
@@ -118,6 +120,9 @@ export default function ProductsPage() {
 
       {products.isError && <Alert tone="error">{errorMessage(products.error)}</Alert>}
       {archive.isError && <Alert tone="error">{errorMessage(archive.error)}</Alert>}
+      {changeStatus.isError && (
+        <Alert tone="error">{errorMessage(changeStatus.error)}</Alert>
+      )}
 
       {products.isLoading ? (
         <LoadingBlock />
@@ -130,8 +135,10 @@ export default function ProductsPage() {
             canEdit={canEdit}
             canDelete={can("catalog.delete")}
             archiving={archive.isPending}
+            changingStatus={changeStatus.isPending}
             onEdit={setEditingId}
             onArchive={(id) => archive.mutate(id)}
+            onChangeStatus={(id, status) => changeStatus.mutate({ id, status })}
           />
 
           <Pagination
@@ -155,15 +162,19 @@ function ProductTable({
   canEdit,
   canDelete,
   archiving,
+  changingStatus,
   onEdit,
   onArchive,
+  onChangeStatus,
 }: {
   rows: Product[];
   canEdit: boolean;
   canDelete: boolean;
   archiving: boolean;
+  changingStatus: boolean;
   onEdit: (id: number) => void;
   onArchive: (id: number) => void;
+  onChangeStatus: (id: number, status: ItemStatus) => void;
 }) {
   return (
     <div className="plain-surface overflow-x-auto rounded-2xl">
@@ -200,7 +211,29 @@ function ProductTable({
               </td>
               <td className="text-ink-muted px-4 py-3">{row.unit_name ?? "—"}</td>
               <td className="px-4 py-3">
-                <Badge tone={statusTone(row.status)}>{row.status_label}</Badge>
+                {/*
+                  فیلد «وضعیت» از فرم برداشته شد (فرم فقط پیش‌نویس یا
+                  انتشار دارد)، پس تغییر بعدی وضعیت همین‌جا انجام می‌شود —
+                  یک کلیک، بدون باز کردن فرم.
+                */}
+                {canEdit ? (
+                  <select
+                    className="bg-surface border-line rounded-lg border px-2 py-1 text-xs"
+                    aria-label={`وضعیت ${row.name}`}
+                    value={row.status}
+                    disabled={changingStatus}
+                    onChange={(event) =>
+                      onChangeStatus(row.id, event.target.value as ItemStatus)
+                    }
+                  >
+                    <option value="draft">پیش‌نویس</option>
+                    <option value="active">فعال</option>
+                    <option value="hidden">مخفی</option>
+                    <option value="archived">بایگانی</option>
+                  </select>
+                ) : (
+                  <Badge tone={statusTone(row.status)}>{row.status_label}</Badge>
+                )}
               </td>
               <td className="px-4 py-3">
                 <span className="flex justify-end gap-1">

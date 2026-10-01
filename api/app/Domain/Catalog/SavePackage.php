@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class SavePackage
 {
+    public function __construct(private CatalogDefaults $defaults) {}
+
     /**
      * @param  array<string, mixed>  $data
      * @param  list<array{product_id: int, qty: int, manual_share_bp: int|null}>|null  $items
@@ -25,7 +27,14 @@ final class SavePackage
     public function create(array $data, ?array $items = null, ?array $visibleGroupIds = null): Package
     {
         return DB::transaction(function () use ($data, $items, $visibleGroupIds): Package {
-            $package = Package::query()->create($data);
+            /*
+             | پیش‌فرض اول، داده فرم بعد — مثل محصول. فرم «رفتار در
+             | ناموجودی» را نمی‌پرسد و از تنظیم‌های سراسری می‌آید.
+             */
+            $package = Package::query()->create([
+                ...$this->defaults->forNewPackage(),
+                ...$data,
+            ]);
 
             $this->syncItems($package, $items);
             $this->syncVisibility($package, $visibleGroupIds);

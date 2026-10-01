@@ -61,6 +61,12 @@ class PackageRequest extends FormRequest
             'slug' => ['nullable', 'string', 'max:220', Rule::unique('packages', 'slug')->ignore($id)],
             'description' => ['nullable', 'string', 'max:20000'],
 
+            // یادداشت‌های آزاد، مثل محصول: جای ستون‌هایی که برای بیشتر
+            // پکیج‌ها خالی می‌ماندند.
+            'notes' => ['nullable', 'array', 'max:20'],
+            'notes.*.title' => ['required', 'string', 'max:120'],
+            'notes.*.body' => ['nullable', 'string', 'max:2000'],
+
             'status' => ['required', Rule::enum(ProductStatus::class)],
             'out_of_stock_behavior' => ['nullable', Rule::enum(OutOfStockBehavior::class)],
 
@@ -88,6 +94,7 @@ class PackageRequest extends FormRequest
     {
         return [
             'name.required' => 'نام پکیج را وارد کنید.',
+            'notes.*.title.required' => 'عنوان یادداشت را وارد کنید.',
             'sku.unique' => 'این کد پکیج قبلاً استفاده شده است.',
             'base_price_rial.required' => 'قیمت پکیج را وارد کنید.',
             'items.required' => 'پکیج باید حداقل یک جزء داشته باشد.',

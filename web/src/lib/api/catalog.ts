@@ -57,6 +57,12 @@ export interface SalesUnit {
   factor: number;
 }
 
+/** یک یادداشت آزاد کالا: عنوانی که ادمین خودش می‌نویسد و توضیحش. */
+export interface ItemNote {
+  title: string;
+  body: string;
+}
+
 export interface Product {
   id: number;
   sku: string;
@@ -77,6 +83,7 @@ export interface Product {
   reserved_for_packages: number;
   low_stock_threshold: number;
   attributes: Record<string, unknown>;
+  notes: ItemNote[];
   irc_code: string | null;
   brand: string | null;
   origin_country: string | null;
@@ -107,6 +114,7 @@ export interface Package {
   credit_cap_per_unit_rial: number | null;
   share_mode: "auto" | "manual";
   share_mode_label: string;
+  notes: ItemNote[];
   items?: PackageItem[];
   visible_group_ids?: number[];
   /** ظرفیت ستون دیتابیس نیست؛ سرور هر بار حسابش می‌کند. */
@@ -416,6 +424,24 @@ export function useSaveProduct(id: number | null) {
       );
     },
   });
+}
+
+/**
+ * تغییر وضعیت یک محصول، بدون باز کردن فرم.
+ *
+ * فیلد «وضعیت» از فرم برداشته شد (فرم فقط «پیش‌نویس» یا «انتشار» دارد)،
+ * پس فهرست باید راه تغییرش را داشته باشد. فقط همین یک فیلد فرستاده
+ * می‌شود و بقیه ستون‌ها دست‌نخورده می‌مانند.
+ */
+export function useChangeProductStatus() {
+  return useInvalidatingMutation<
+    { id: number; status: ItemStatus },
+    { product: Product }
+  >(
+    async ({ id, status }) =>
+      (await api.put<{ product: Product }>(`/admin/products/${id}`, { status })).data,
+    [["catalog", "products"]],
+  );
 }
 
 export function useArchiveProduct() {

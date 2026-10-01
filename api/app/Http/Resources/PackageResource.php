@@ -37,6 +37,9 @@ class PackageResource extends JsonResource
             'slug' => $package->slug,
             'description' => $package->description,
 
+            // یادداشت‌های آزاد، مثل محصول.
+            'notes' => $package->notes,
+
             'status' => $package->status->value,
             'status_label' => $package->status->label(),
             'out_of_stock_behavior' => $package->out_of_stock_behavior->value,

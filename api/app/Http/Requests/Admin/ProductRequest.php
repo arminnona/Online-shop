@@ -16,10 +16,20 @@ use Illuminate\Validation\Validator;
 /**
  * اعتبارسنجی فرم محصول.
  *
- * فرم مرحله‌ای است و ذخیره پیش‌نویس در هر مرحله ممکن است، پس قاعده‌های
- * «اجباری» تنها وقتی اعمال می‌شوند که وضعیت پیش‌نویس نباشد.
+ * فرم **چهار فیلد اجباری** دارد و بس: نام، دسته، واحد و قیمت پایه.
+ * بقیه ستون‌ها در قاعده‌ها هستند چون API باید بتواند آن‌ها را بگیرد
+ * (ویرایش گروهی، ورود اکسل، تغییر تک‌کالایی)، ولی فرم نمی‌پرسدشان:
  *
- * @see docs/SPEC.md بخش ۴
+ *   • کد کالا و نامک خودکار ساخته می‌شوند
+ *   • رفتار در ناموجودی، آستانه کمبود و روش تخصیص از تنظیم‌های سراسری
+ *     می‌آیند (`CatalogDefaults`)
+ *   • جای کشور سازنده و گارانتی و مانند آن، یادداشت آزاد «عنوان +
+ *     توضیح» آمده که ادمین هر چه لازم داشت خودش می‌سازد
+ *
+ * ذخیره پیش‌نویس هم ممکن است، پس «اجباری» تنها وقتی اعمال می‌شود که
+ * وضعیت پیش‌نویس نباشد.
+ *
+ * @see docs/SPEC.md بخش ۴ — docs/DECISIONS.md تصمیم ۶۲ و ۶۶ و ۶۷
  */
 class ProductRequest extends FormRequest
 {
@@ -64,7 +74,8 @@ class ProductRequest extends FormRequest
         $id = $product instanceof Product ? $product->id : null;
 
         return [
-            'name' => ['required', 'string', 'max:200'],
+            // نام و وضعیت فقط هنگام ساخت اجباری‌اند؛ دلیلش پایین.
+            'name' => [$this->requirednessOnCreateOnly(), 'string', 'max:200'],
             'sku' => [
                 'nullable', 'string', 'max:64',
                 Rule::unique('products', 'sku')->ignore($id),
@@ -78,7 +89,14 @@ class ProductRequest extends FormRequest
             'category_id' => [$this->requiredness('category_id'), 'integer', 'exists:categories,id'],
             'unit_id' => [$this->requiredness('unit_id'), 'integer', 'exists:units,id'],
 
-            'status' => ['required', Rule::enum(ProductStatus::class)],
+            /*
+             | وضعیت هم برای محصول موجود اجباری نیست.
+             |
+             | فرم دو دکمه دارد و همیشه وضعیت می‌فرستد، ولی درخواست‌های
+             | تک‌فیلدی (یادداشت، تغییر وضعیت از فهرست، ویرایش گروهی)
+             | فقط همان یک فیلد را می‌فرستند و نباید رد شوند.
+             */
+            'status' => [$this->requirednessOnCreateOnly(), Rule::enum(ProductStatus::class)],
             'out_of_stock_behavior' => ['nullable', Rule::enum(OutOfStockBehavior::class)],
 
             'is_tax_exempt' => ['nullable', 'boolean'],
@@ -100,6 +118,18 @@ class ProductRequest extends FormRequest
 
             // مقدار مشخصه‌ها جداگانه و بر اساس تعریف دسته سنجیده می‌شود.
             'attributes' => ['nullable', 'array'],
+
+            /*
+             | یادداشت‌های آزاد: «عنوان + توضیح» که خود ادمین می‌سازد.
+             |
+             | جای ستون‌هایی را گرفت که برای بیشتر کالاها خالی می‌ماندند
+             | (کشور سازنده، گارانتی و مانند آن) ولی در هر فرم یک ردیف
+             | می‌گرفتند. عنوان اجباری است چون یادداشتِ بی‌عنوان در
+             | صفحه محصول قابل نمایش نیست.
+             */
+            'notes' => ['nullable', 'array', 'max:20'],
+            'notes.*.title' => ['required', 'string', 'max:120'],
+            'notes.*.body' => ['nullable', 'string', 'max:2000'],
 
             // گروه‌های مجاز برای دیدن؛ آرایه خالی یعنی همه گروه‌ها.
             'visible_group_ids' => ['nullable', 'array'],
@@ -125,6 +155,7 @@ class ProductRequest extends FormRequest
             'category_id.exists' => 'دسته انتخاب‌شده پیدا نشد.',
             'unit_id.required' => 'واحد فروش را انتخاب کنید.',
             'base_price_rial.required' => 'قیمت پایه را وارد کنید.',
+            'notes.*.title.required' => 'عنوان یادداشت را وارد کنید.',
             'base_price_rial.integer' => 'قیمت باید عدد صحیح به ریال باشد.',
             'allocation_strategy.in' => 'روش کسر موجودی شناخته نشد.',
         ];
@@ -161,19 +192,51 @@ class ProductRequest extends FormRequest
         ];
     }
 
+    /**
+     * این ذخیره، پیش‌نویس است.
+     *
+     * اگر درخواست وضعیت نفرستاده باشد، وضعیت **ذخیره‌شده** ملاک است.
+     * بدون این، یک درخواست تک‌فیلدی روی پیش‌نویس ناقص (مثلاً فقط
+     * یادداشت) غیرپیش‌نویس حساب می‌شد و دسته و واحد و قیمت را لازم
+     * می‌دانست — چیزی که آن درخواست اصلاً قرار نبود بفرستد.
+     */
     public function isDraft(): bool
     {
-        return $this->input('status') === ProductStatus::Draft->value;
+        $status = $this->input('status');
+
+        if ($status !== null) {
+            return $status === ProductStatus::Draft->value;
+        }
+
+        $product = $this->route('product');
+
+        return $product instanceof Product && $product->status === ProductStatus::Draft;
     }
 
     /**
      * فیلد اجباری است یا نه.
      *
      * پیش‌نویس هیچ فیلد اجباری ندارد. برای بقیه وضعیت‌ها، فیلدی که
-     * **از قبل روی محصول ذخیره شده** اجباری نیست: فرم مرحله‌ای هر بار
-     * فقط بخشی از فیلدها را می‌فرستد و مرحله «قیمت» نباید دوباره دسته و
-     * واحد را بفرستد.
+     * **از قبل روی محصول ذخیره شده** اجباری نیست — تا درخواستی که فقط
+     * بخشی از فیلدها را می‌فرستد (ویرایش گروهی، یا فرمی که آن فیلد را
+     * نشان نمی‌دهد) مقدار ذخیره‌شده را لازم نداند.
      */
+    /**
+     * فیلدی که فقط هنگام **ساخت** اجباری است.
+     *
+     * برای `name` و `status`، که ستونشان در دیتابیس NOT NULL است و
+     * معافیت پیش‌نویس به آن‌ها نمی‌خورد: پیش‌نویس بی‌نام پاسخ ۵۰۰
+     * می‌داد، نه خطای اعتبارسنجی.
+     *
+     * ولی برای محصول موجود اجباری نیستند، تا درخواست تک‌فیلدی رد نشود.
+     */
+    private function requirednessOnCreateOnly(): string
+    {
+        $product = $this->route('product');
+
+        return $product instanceof Product ? 'nullable' : 'required';
+    }
+
     private function requiredness(string $field): string
     {
         if ($this->isDraft()) {
@@ -213,8 +276,8 @@ class ProductRequest extends FormRequest
             $data['slug'] = Slug::make($data['slug']);
         }
 
-        // فیلد نافرستاده نباید مقدار قبلی را پاک کند: فرم مرحله‌ای هر بار
-        // فقط بخشی از فیلدها را می‌فرستد.
+        // فیلد نافرستاده نباید مقدار قبلی را پاک کند: فرم فقط بخشی از
+        // ستون‌ها را می‌فرستد و بقیه دست‌نخورده می‌مانند.
         return array_filter(
             $data,
             fn (string $key): bool => $this->has($key) || in_array($key, ['slug'], true),

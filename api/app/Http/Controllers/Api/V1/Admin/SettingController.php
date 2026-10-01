@@ -53,11 +53,25 @@ class SettingController extends Controller
                 );
             }
 
-            // نوع از پیش‌فرض گرفته می‌شود: بولی باید بولی بماند، وگرنه
-            // «false» رشته‌ای در JSON ذخیره می‌شد و همیشه true می‌خواند.
-            $this->settings->set($key, is_bool($defaults[$key]) ? (bool) $value : $value);
+            $this->settings->set($key, $this->coerce($defaults[$key], $value));
         }
 
         return ApiResponse::ok(['settings' => $this->settings->all()]);
+    }
+
+    /**
+     * مقدار ورودی را به نوع پیش‌فرض همان کلید درمی‌آورد.
+     *
+     * فرم HTML همه چیز را رشته می‌فرستد. بدون این، «false» رشته‌ای در
+     * JSON ذخیره می‌شد و هر بار **true** خوانده می‌شد، و «0» رشته‌ای
+     * در مقایسه عددی جای ناجور می‌افتاد.
+     */
+    private function coerce(mixed $default, mixed $value): mixed
+    {
+        return match (true) {
+            is_bool($default) => filter_var($value, FILTER_VALIDATE_BOOLEAN),
+            is_int($default) => (int) $value,
+            default => $value,
+        };
     }
 }

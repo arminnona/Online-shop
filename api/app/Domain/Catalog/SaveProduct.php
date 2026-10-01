@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class SaveProduct
 {
-    public function __construct(private ProductAttributeValidator $attributes) {}
+    public function __construct(
+        private ProductAttributeValidator $attributes,
+        private CatalogDefaults $defaults,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data  فیلدهای خود محصول
@@ -34,6 +37,15 @@ final readonly class SaveProduct
     ): Product {
         return DB::transaction(function () use ($data, $attributeValues, $visibleGroupIds, $salesUnits): Product {
             $product = new Product;
+
+            /*
+             | پیش‌فرض اول، داده فرم بعد.
+             |
+             | فرم این فیلدها را نمی‌پرسد، ولی اگر روزی فرستاده شوند
+             | (ویرایش گروهی، ورود اکسل) باید برنده باشند — پس ترتیب
+             | همین است و نه برعکس.
+             */
+            $product->fill($this->defaults->forNewProduct());
             $product->fill($data);
 
             $this->applyAttributes($product, $attributeValues);

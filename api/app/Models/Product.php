@@ -43,6 +43,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $reserved_for_packages
  * @property int $low_stock_threshold
  * @property array<string, mixed> $attributes_data
+ * @property list<array{title: string, body: string}> $notes
  * @property string|null $irc_code
  * @property string|null $brand
  * @property string|null $origin_country
@@ -72,6 +73,7 @@ class Product extends Model
         'reserved_for_packages' => 0,
         'low_stock_threshold' => 0,
         'attributes' => '{}',
+        'notes' => '[]',
     ];
 
     /** @var list<string> */
@@ -91,6 +93,7 @@ class Product extends Model
         'reserved_for_packages',
         'low_stock_threshold',
         'attributes',
+        'notes',
         'irc_code',
         'brand',
         'origin_country',
@@ -111,6 +114,7 @@ class Product extends Model
             'reserved_for_packages' => 'integer',
             'low_stock_threshold' => 'integer',
             'attributes' => 'array',
+            'notes' => 'array',
         ];
     }
 

@@ -36,8 +36,7 @@ export function AttributeFields({
   if (!categoryChosen) {
     return (
       <Alert tone="warning">
-        اول در مرحله «اطلاعات پایه» دسته را انتخاب کنید. مشخصه‌ها را همان دسته تعریف
-        می‌کند.
+        اول دسته را انتخاب کنید. مشخصه‌ها را همان دسته تعریف می‌کند.
       </Alert>
     );
   }

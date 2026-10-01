@@ -61,6 +61,9 @@ class ProductResource extends JsonResource
             'brand' => $product->brand,
             'origin_country' => $product->origin_country,
 
+            // یادداشت‌های آزاد: «عنوان + توضیح» که ادمین خودش ساخته.
+            'notes' => $product->notes,
+
             // فهرست خالی یعنی همه گروه‌ها می‌بینند.
             'visible_group_ids' => $this->whenLoaded(
                 'visibilityRules',

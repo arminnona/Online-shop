@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,15 +87,11 @@ function PackageFormFields({
   const row = loaded?.package;
 
   const [name, setName] = useState(row?.name ?? "");
-  const [sku, setSku] = useState(row?.sku ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
-  const [status, setStatus] = useState<ItemStatus>(row?.status ?? "draft");
   const [basePriceRial, setBasePriceRial] = useState<number | null>(
     row?.base_price_rial ?? null,
   );
-  const [creditCapRial, setCreditCapRial] = useState<number | null>(
-    row?.credit_cap_per_unit_rial ?? null,
-  );
+  const [notes, setNotes] = useState<ItemNote[]>(row?.notes ?? []);
   const [shareMode, setShareMode] = useState<"auto" | "manual">(
     row?.share_mode ?? "auto",
   );
@@ -118,19 +115,25 @@ function PackageFormFields({
     [items],
   );
 
-  const sharesInvalid =
-    shareMode === "manual" && status !== "draft" && shareSumBp !== FULL_SHARE_BP;
+  /*
+   | سهم دستی باید دقیقاً ۱۰۰٪ باشد تا پکیج **منتشر** شود. برای
+   | پیش‌نویس اشکالی ندارد، و چون فیلد وضعیت از فرم برداشته شد، این
+   | شرط فقط روی دکمه «ذخیره و انتشار» می‌نشیند.
+   */
+  const sharesInvalid = shareMode === "manual" && shareSumBp !== FULL_SHARE_BP;
 
   const submit = (nextStatus: ItemStatus) => {
     save.mutate(
       {
         name,
-        sku: sku === "" ? undefined : sku,
         description: description === "" ? null : description,
         status: nextStatus,
         base_price_rial: basePriceRial,
-        credit_cap_per_unit_rial: creditCapRial,
         share_mode: shareMode,
+        notes: notes.filter((note) => note.title.trim() !== ""),
+
+        // کد پکیج خودکار ساخته می‌شود و سقف اعتبار در «قیمت‌ها و
+        // سقف‌ها» تنظیم می‌شود — فرم هیچ‌کدام را نمی‌پرسد.
         items: items.map((item) => ({
           product_id: item.product_id,
           qty: Number(toEnglishDigits(item.qty) || 0),
@@ -165,7 +168,7 @@ function PackageFormFields({
           <Button
             loading={save.isPending}
             disabled={name.trim() === "" || sharesInvalid}
-            onClick={() => submit(status === "draft" ? "active" : status)}
+            onClick={() => submit("active")}
           >
             ذخیره و انتشار
           </Button>
@@ -187,22 +190,6 @@ function PackageFormFields({
               />
             )}
           </Field>
-
-          <Field
-            label="کد پکیج"
-            hint="خالی بگذارید تا خودکار ساخته شود."
-            error={fieldError(save.error, "sku")}
-          >
-            {(props) => (
-              <input
-                {...props}
-                className={inputClass}
-                dir="ltr"
-                value={sku}
-                onChange={(event) => setSku(event.target.value)}
-              />
-            )}
-          </Field>
         </div>
 
         <Field label="توضیح" error={fieldError(save.error, "description")}>
@@ -217,7 +204,7 @@ function PackageFormFields({
           )}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="قیمت پکیج"
             required
@@ -230,37 +217,6 @@ function PackageFormFields({
                 valueRial={basePriceRial}
                 onChangeRial={setBasePriceRial}
               />
-            )}
-          </Field>
-
-          <Field
-            label="سقف اعتبار هر پکیج"
-            hint="خالی یعنی اعتبار نمی‌دهد."
-            error={fieldError(save.error, "credit_cap_per_unit_rial")}
-          >
-            {(props) => (
-              <MoneyInput
-                {...props}
-                valueRial={creditCapRial}
-                onChangeRial={setCreditCapRial}
-              />
-            )}
-          </Field>
-
-          <Field label="وضعیت" error={fieldError(save.error, "status")}>
-            {(props) => (
-              <select
-                {...props}
-                className={inputClass}
-                value={status}
-                onChange={(event) => setStatus(event.target.value as ItemStatus)}
-              >
-                {(options.data?.statuses ?? []).map((row) => (
-                  <option key={row.value} value={row.value}>
-                    {row.label}
-                  </option>
-                ))}
-              </select>
             )}
           </Field>
         </div>
@@ -294,6 +250,8 @@ function PackageFormFields({
           onChange={setItems}
         />
 
+        <NotesEditor notes={notes} error={save.error} onChange={setNotes} />
+
         {loaded !== undefined && (
           <CapacityAndPreview
             capacity={loaded.capacity}
@@ -301,6 +259,11 @@ function PackageFormFields({
             items={loaded.package.items ?? []}
           />
         )}
+
+        <Alert tone="info">
+          کد پکیج خودکار ساخته می‌شود. سقف اعتبار، قیمت گروهی و سقف خرید در «قیمت‌ها و
+          سقف‌ها» تنظیم می‌شوند.
+        </Alert>
       </div>
     </Modal>
   );

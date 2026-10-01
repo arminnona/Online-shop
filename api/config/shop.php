@@ -90,6 +90,22 @@ return [
         | مصرف می‌کند.
         */
         'limits.count_package_components' => false,
+
+        /*
+        | پیش‌فرض کالای تازه.
+        |
+        | این سه مقدار از فرم محصول **برداشته شدند**: برای بیشتر کالاها
+        | یکی هستند و در هر فرم یک تصمیم اضافه می‌ساختند. ادمین یک بار
+        | اینجا تنظیم می‌کند و کالای تازه خودش همین را می‌گیرد.
+        |
+        | ستون‌های محصول سر جایشان هستند، پس تغییر تک‌کالایی بعداً (یا با
+        | ویرایش گروهی) ممکن است بدون مهاجرت.
+        |
+        | @see docs/DECISIONS.md تصمیم ۶۷
+        */
+        'catalog.default_out_of_stock_behavior' => 'show_label',
+        'catalog.default_low_stock_threshold' => 0,
+        'inventory.default_allocation_strategy' => 'equal_round_robin',
     ],
 
     /*

@@ -37,6 +37,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $base_price_rial
  * @property int|null $credit_cap_per_unit_rial
  * @property PackageShareMode $share_mode
+ * @property list<array{title: string, body: string}> $notes
  * @property-read Collection<int, PackageItem> $items
  */
 class Package extends Model
@@ -50,6 +51,7 @@ class Package extends Model
         'out_of_stock_behavior' => 'show_label',
         'base_price_rial' => 0,
         'share_mode' => 'auto',
+        'notes' => '[]',
     ];
 
     /** @var list<string> */
@@ -63,6 +65,7 @@ class Package extends Model
         'base_price_rial',
         'credit_cap_per_unit_rial',
         'share_mode',
+        'notes',
     ];
 
     /**
@@ -76,6 +79,7 @@ class Package extends Model
             'share_mode' => PackageShareMode::class,
             'base_price_rial' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
+            'notes' => 'array',
         ];
     }
 
