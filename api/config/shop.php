@@ -143,6 +143,15 @@ return [
         | یک فرم بماند.
         */
         'brand.name' => '',
+
+        /*
+        | شعار و رنگ، برای هدر فروشگاه.
+        |
+        | SPEC بخش ۲۰: «نام فروشگاه، لوگو و رنگ اصلی از تنظیمات قابل
+        | تغییرند.» رنگ خالی یعنی همان سرمه‌ای پیش‌فرض قالب.
+        */
+        'brand.tagline' => '',
+        'brand.primary_color' => '',
         'brand.national_id' => '',
         'brand.economic_code' => '',
         'brand.address' => '',

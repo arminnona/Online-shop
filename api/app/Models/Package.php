@@ -8,6 +8,7 @@ use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\PackageShareMode;
 use App\Domain\Catalog\ProductStatus;
 use App\Models\Concerns\HasPricing;
+use App\Support\SearchText;
 use App\Support\Slug;
 use Database\Factories\PackageFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -155,6 +156,36 @@ class Package extends Model
     public function scopeNotArchived(Builder $query): void
     {
         $query->where('status', '!=', ProductStatus::Archived);
+    }
+
+    /**
+     * جستجو با همان یکسان‌سازی «ی/ي» و «ک/ك» و ارقام که محصول دارد.
+     *
+     * پکیج برند و کد IRC ندارد، پس فقط نام و کد پکیج جستجو می‌شوند.
+     *
+     * @param  Builder<Package>  $query
+     *
+     * @see docs/SPEC.md بخش ۱۸
+     */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        $term = SearchText::normalize($term);
+
+        if ($term === '') {
+            return;
+        }
+
+        $like = '%'.$term.'%';
+        $map = SearchText::translateBindings();
+
+        $query->where(function (Builder $query) use ($like, $map): void {
+            $query
+                ->whereRaw(
+                    'translate(lower(name), ?, ?) LIKE ?',
+                    [$map['from'], $map['to'], $like],
+                )
+                ->orWhere('sku', 'ILIKE', $like);
+        });
     }
 
     public function getActivitylogOptions(): LogOptions

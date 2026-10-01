@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
+use App\Http\Controllers\Api\V1\Shop\CatalogController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use Illuminate\Support\Facades\Route;
@@ -82,6 +83,22 @@ Route::prefix('v1')->group(function (): void {
          | اگر کاربر وارد باشد، کوکی Sanctum خودش گروهش را می‌رساند.
          */
         Route::get('festival', FestivalController::class)->name('festival');
+
+        /*
+         | ─── کاتالوگ عمومی ────────────────────────────────────────
+         |
+         | بدون احراز هویت: مهمان باید فروشگاه را ببیند و فقط برای
+         | پرداخت وارد شود (SPEC بخش ۱۳). ولی مسیرها `auth:sanctum`
+         | اختیاری دارند — اگر کوکی نشست بیاید، قیمت گروه همان مشتری
+         | اعمال می‌شود.
+         */
+        Route::get('brand', [CatalogController::class, 'brand'])->name('brand');
+        Route::get('home', [CatalogController::class, 'home'])->name('home');
+        Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
+        Route::get('categories/{slug}', [CatalogController::class, 'category'])->name('category');
+        Route::get('products/{slug}', [CatalogController::class, 'product'])->name('product');
+        Route::get('packages/{slug}', [CatalogController::class, 'package'])->name('package');
+        Route::get('search', [CatalogController::class, 'search'])->name('search');
 
         /*
          | ─── سبد خرید ──────────────────────────────────────────────
