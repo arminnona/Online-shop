@@ -146,6 +146,10 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('{order}/payments', [AccountOrderController::class, 'pay'])
                     ->middleware('throttle:30,1')
                     ->name('pay');
+
+                // فاکتور یا پیش‌فاکتور؛ کدام‌یک، از خود سفارش درمی‌آید.
+                Route::get('{order}/invoice', [AccountOrderController::class, 'invoice'])
+                    ->name('invoice');
             });
 
             // فاز ۱: فاکتورها، آدرس‌ها، پروفایل، کیف اعتبار
@@ -414,6 +418,10 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('{order}/payments', [PaymentController::class, 'store'])
                     ->middleware('permission:payments.review')
                     ->name('payments.store');
+
+                Route::get('{order}/invoice', [OrderController::class, 'invoice'])
+                    ->middleware('permission:orders.view')
+                    ->name('invoice');
             });
 
             // ─── پرداخت‌ها و چک‌ها ─────────────────────────────────

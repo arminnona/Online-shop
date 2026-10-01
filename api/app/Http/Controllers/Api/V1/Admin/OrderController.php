@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Ordering\AdvanceStage;
+use App\Domain\Ordering\InvoicePdf;
 use App\Domain\Ordering\OrderStage;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
@@ -14,6 +15,7 @@ use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 /**
@@ -31,7 +33,10 @@ use Illuminate\Validation\Rule;
  */
 class OrderController extends Controller
 {
-    public function __construct(private readonly AdvanceStage $advanceStage) {}
+    public function __construct(
+        private readonly AdvanceStage $advanceStage,
+        private readonly InvoicePdf $invoicePdf,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -114,6 +119,28 @@ class OrderController extends Controller
         );
 
         return ApiResponse::ok(['order' => OrderResource::full($order)]);
+    }
+
+    /**
+     * فاکتور یا پیش‌فاکتور PDF.
+     *
+     * کدام‌یک، از خود سفارش درمی‌آید و پارامتر ندارد: سفارشی که هیچ
+     * پرداخت تأییدشده‌ای ندارد پیش‌فاکتور می‌گیرد (SPEC بخش ۱۶). اجازه
+     * انتخاب دستی یعنی کسی بتواند سند پرداخت‌نشده را «فاکتور» صدا کند.
+     */
+    public function invoice(Order $order): Response
+    {
+        return response(
+            $this->invoicePdf->render($order),
+            200,
+            [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => sprintf(
+                    'inline; filename="%s"',
+                    $this->invoicePdf->filename($order),
+                ),
+            ],
+        );
     }
 
     /**

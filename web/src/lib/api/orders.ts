@@ -1,0 +1,374 @@
+/**
+ * نوع‌ها و hookهای سفارش و پرداخت.
+ *
+ * مبالغ همه ریال و عدد صحیح‌اند؛ تبدیل به تومان فقط در لحظه نمایش.
+ *
+ * @see api/app/Http/Resources/OrderResource.php — docs/SPEC.md بخش ۱۳ و ۱۴
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, type ApiMeta } from "@/lib/api/client";
+
+/* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
+
+export type OrderStage =
+  | "placed"
+  | "awaiting_payment"
+  | "payment_review"
+  | "confirmed"
+  | "picking"
+  | "packing"
+  | "shipped"
+  | "delivered"
+  | "closed"
+  | "cancelled";
+
+export type PaymentMethod = "receipt" | "card_transfer" | "cheque" | "credit";
+
+export type PaymentStatus = "pending" | "approved" | "rejected";
+
+export type ChequeStatus = "received" | "deposited" | "cleared" | "bounced";
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+/** خلاصه سفارش — همان چیزی که فهرست لازم دارد. */
+export interface OrderRow {
+  id: number;
+  number: string;
+  stage: OrderStage;
+  stage_label: string;
+
+  customer_name: string;
+  customer_mobile: string;
+  group_name: string;
+
+  items_gross_rial: number;
+  shipping_rial: number;
+  total_rial: number;
+  paid_rial: number;
+  outstanding_rial: number;
+
+  placed_at: string;
+  payment_due_at: string | null;
+
+  /** مشتق است و ذخیره نشده؛ قاعده‌اش روی مدل سفارش است. */
+  is_overdue: boolean;
+  has_uncleared_cheque: boolean;
+}
+
+export interface OrderShare {
+  product_id: number;
+  product_name: string;
+  qty: number;
+  gross_rial: number;
+  net_rial: number;
+  vat_rial: number;
+  is_tax_exempt: boolean;
+}
+
+export interface OrderAllocation {
+  id: number;
+  owner_id: number;
+  owner_name: string;
+  stock_lot_id: number;
+  qty: number;
+  unit_cost_rial: number;
+  net_share_rial: number;
+  profit_rial: number;
+  commission_rial: number;
+}
+
+export interface OrderOwnerShare {
+  owner_id: number;
+  owner_name: string;
+  owner_type: "core" | "regular";
+  qty: number;
+  profit_rial: number;
+  commission_paid_rial: number;
+  commission_share_rial: number;
+  credit_cost_rial: number;
+  final_profit_rial: number;
+}
+
+export interface OrderLine {
+  id: number;
+  item_type: string;
+  item_id: number;
+  item_name: string;
+  item_sku: string | null;
+  qty: number;
+  base_qty: number;
+  unit_name: string | null;
+
+  unit_price_rial: number;
+  compare_at_rial: number | null;
+  price_source: string;
+  price_source_label: string;
+
+  gross_rial: number;
+  net_rial: number;
+  vat_rial: number;
+  earned_credit_rial: number;
+
+  shares: OrderShare[];
+
+  /** پنل مشتری این دو را نمی‌گیرد. */
+  allocations?: OrderAllocation[];
+  owner_shares?: OrderOwnerShare[];
+}
+
+export interface OrderPayment {
+  id: number;
+  method: PaymentMethod;
+  method_label: string;
+  status: PaymentStatus;
+  status_label: string;
+  amount_rial: number;
+  paid_at: string | null;
+  reference: string | null;
+  card_last4: string | null;
+  cheque: {
+    number: string | null;
+    sayad_id: string | null;
+    bank: string | null;
+    due_date: string | null;
+    status: ChequeStatus | null;
+    status_label: string | null;
+  } | null;
+  reject_reason: string | null;
+  reviewed_at: string | null;
+  note: string | null;
+}
+
+export interface OrderTimelineEntry {
+  id: number;
+  from_stage: OrderStage | null;
+  from_label: string | null;
+  to_stage: OrderStage;
+  to_label: string;
+  note: string | null;
+  /** خالی یعنی خود سامانه. */
+  user_name: string | null;
+  created_at: string;
+}
+
+export interface OrderDetail extends OrderRow {
+  items_net_rial: number;
+  vat_rial: number;
+  vat_rate_bp: number;
+  credit_used_rial: number;
+  earned_credit_rial: number;
+
+  customer_note: string | null;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+
+  ship_to: {
+    name: string | null;
+    province: string | null;
+    city: string | null;
+    address: string | null;
+    postal_code: string | null;
+    phone: string | null;
+  };
+
+  /** مرحله‌های مجاز بعدی؛ پنل دکمه‌ها را از همین می‌سازد. */
+  next_stages: { value: OrderStage; label: string; permission: string }[];
+
+  lines: OrderLine[];
+  payments: OrderPayment[];
+  timeline: OrderTimelineEntry[];
+  credit_entries: {
+    id: number;
+    amount_rial: number;
+    status: string;
+    status_label: string;
+    source: string;
+  }[];
+}
+
+export interface PaymentRow {
+  id: number;
+  order_id: number;
+  order_number: string;
+  customer_name: string;
+  method: PaymentMethod;
+  method_label: string;
+  status: PaymentStatus;
+  status_label: string;
+  amount_rial: number;
+  paid_at: string | null;
+  reference: string | null;
+  cheque_status: ChequeStatus | null;
+  cheque_status_label: string | null;
+  cheque_due_date: string | null;
+  cheque_number: string | null;
+  reject_reason: string | null;
+}
+
+export type OrderFilters = {
+  stage?: string;
+  q?: string;
+  overdue?: boolean;
+  uncleared_cheque?: boolean;
+  page?: number;
+};
+
+export type PaymentFilters = {
+  status?: string;
+  method?: string;
+  cheque_status?: string;
+  due_within_days?: number;
+  page?: number;
+};
+
+/* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
+
+export const orderKeys = {
+  all: ["orders"] as const,
+  list: (filters: OrderFilters) => ["orders", "list", filters] as const,
+  detail: (id: number) => ["orders", "detail", id] as const,
+  payments: (filters: PaymentFilters) => ["orders", "payments", filters] as const,
+};
+
+/* ─── خواندن ─────────────────────────────────────────────────────────── */
+
+export function useOrders(filters: OrderFilters) {
+  return useQuery({
+    queryKey: orderKeys.list(filters),
+    queryFn: async () => {
+      const result = await api.get<OrderRow[]>("/admin/orders", {
+        query: {
+          stage: filters.stage,
+          q: filters.q,
+          overdue: filters.overdue === true ? 1 : undefined,
+          uncleared_cheque: filters.uncleared_cheque === true ? 1 : undefined,
+          page: filters.page,
+        },
+      });
+
+      return {
+        rows: result.data,
+        meta: result.meta ?? ({} as ApiMeta),
+        stages: (result.meta?.stages ?? []) as Option[],
+      };
+    },
+  });
+}
+
+export function useOrder(id: number | null) {
+  return useQuery({
+    queryKey: orderKeys.detail(id ?? 0),
+    enabled: id !== null,
+    queryFn: async () =>
+      (await api.get<{ order: OrderDetail }>(`/admin/orders/${id}`)).data.order,
+  });
+}
+
+export function usePayments(filters: PaymentFilters) {
+  return useQuery({
+    queryKey: orderKeys.payments(filters),
+    queryFn: async () => {
+      const result = await api.get<PaymentRow[]>("/admin/payments", {
+        query: { ...filters },
+      });
+
+      return {
+        rows: result.data,
+        meta: result.meta ?? ({} as ApiMeta),
+        methods: (result.meta?.methods ?? []) as Option[],
+        statuses: (result.meta?.statuses ?? []) as Option[],
+        chequeStatuses: (result.meta?.cheque_statuses ?? []) as Option[],
+      };
+    },
+  });
+}
+
+/* ─── نوشتن ──────────────────────────────────────────────────────────── */
+
+/**
+ * هر نوشتنی **کل** شاخه سفارش را باطل می‌کند.
+ *
+ * یک تأیید پرداخت، مبلغ پرداخت‌شده و مرحله سفارش و فهرست پرداخت‌ها را
+ * با هم عوض می‌کند؛ باطل کردن انتخابی یعنی یکی از آن سه عدد قدیمی را
+ * نشان بدهد. موجودی هم باطل می‌شود، چون ارسال رزرو را به خروج تبدیل
+ * می‌کند.
+ */
+function useOrderMutation<TInput, TOutput>(
+  mutationFn: (input: TInput) => Promise<TOutput>,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation<TOutput, unknown, TInput>({
+    mutationFn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["inventory"] });
+    },
+  });
+}
+
+export function useAdvanceStage() {
+  return useOrderMutation<
+    {
+      orderId: number;
+      stage: OrderStage;
+      note?: string;
+      confirmUnclearedCheque?: boolean;
+    },
+    OrderDetail
+  >(
+    async ({ orderId, stage, note, confirmUnclearedCheque }) =>
+      (
+        await api.post<{ order: OrderDetail }>(`/admin/orders/${orderId}/stage`, {
+          stage,
+          note,
+          confirm_uncleared_cheque: confirmUnclearedCheque,
+        })
+      ).data.order,
+  );
+}
+
+export function useRecordPayment() {
+  return useOrderMutation<
+    { orderId: number; input: Record<string, unknown> },
+    { id: number }
+  >(
+    async ({ orderId, input }) =>
+      (
+        await api.post<{ payment: { id: number } }>(
+          `/admin/orders/${orderId}/payments`,
+          input,
+        )
+      ).data.payment,
+  );
+}
+
+export function useApprovePayment() {
+  return useOrderMutation<number, unknown>(
+    async (paymentId) => await api.post(`/admin/payments/${paymentId}/approve`),
+  );
+}
+
+export function useRejectPayment() {
+  return useOrderMutation<{ paymentId: number; reason: string }, unknown>(
+    async ({ paymentId, reason }) =>
+      await api.post(`/admin/payments/${paymentId}/reject`, { reason }),
+  );
+}
+
+export function useUpdateChequeStatus() {
+  return useOrderMutation<{ paymentId: number; status: ChequeStatus }, unknown>(
+    async ({ paymentId, status }) =>
+      await api.post(`/admin/payments/${paymentId}/cheque`, { cheque_status: status }),
+  );
+}
+
+/** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
+export function invoiceUrl(orderId: number): string {
+  return `/api/v1/admin/orders/${orderId}/invoice`;
+}

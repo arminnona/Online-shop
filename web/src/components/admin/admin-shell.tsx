@@ -68,11 +68,17 @@ const NAV: NavGroup[] = [
   {
     title: "فروش",
     items: [
-      { href: "/admin/orders", label: "سفارش‌ها", permission: "orders.view" },
+      {
+        href: "/admin/orders",
+        label: "سفارش‌ها",
+        permission: "orders.view",
+        ready: true,
+      },
       {
         href: "/admin/payments",
         label: "پرداخت‌ها و چک‌ها",
         permission: "payments.view",
+        ready: true,
       },
       { href: "/admin/prices", label: "قیمت‌ها و سقف‌ها", permission: "prices.view" },
       {

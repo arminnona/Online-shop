@@ -19,6 +19,8 @@ ENV SERVER_NAME=":8080" \
 
 WORKDIR /app
 
+# `gd` برای mPDF لازم است (فاکتور PDF راست‌به‌چپ) و در `require` خودش
+# آمده، پس بدون آن حتی نصب هم نمی‌شود.
 RUN apk add --no-cache \
         git \
         icu-data-full \
@@ -26,6 +28,7 @@ RUN apk add --no-cache \
         tzdata \
     && install-php-extensions \
         bcmath \
+        gd \
         intl \
         opcache \
         pcntl \

@@ -1,0 +1,243 @@
+"use client";
+
+import { useState } from "react";
+
+import { OrderDetailPanel } from "@/components/admin/order-detail";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { Pagination } from "@/components/ui/pagination";
+import { LoadingBlock } from "@/components/ui/spinner";
+import { errorMessage } from "@/lib/api/errors";
+import { useOrders, type OrderRow } from "@/lib/api/orders";
+import { formatJalaliShort, formatToman } from "@/lib/format";
+
+/**
+ * فهرست سفارش‌ها.
+ *
+ * صفحه کانبان به فاز ۲ رفت (تصمیم کاربر)؛ فیلتر مرحله همان کار را با
+ * یک جدول انجام می‌دهد و روی موبایل هم کار می‌کند.
+ *
+ * دو فیلتر «معوق» و «چک نقد نشده» کنار هم‌اند چون همان دو سؤالی هستند
+ * که صبح اول وقت پرسیده می‌شوند (SPEC بخش ۱۳).
+ *
+ * @see docs/SPEC.md بخش ۱۳
+ */
+export default function OrdersPage() {
+  const [search, setSearch] = useState("");
+  const [stage, setStage] = useState("");
+  const [overdue, setOverdue] = useState(false);
+  const [unclearedCheque, setUnclearedCheque] = useState(false);
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  const orders = useOrders({
+    q: search || undefined,
+    stage: stage || undefined,
+    overdue,
+    uncleared_cheque: unclearedCheque,
+    page,
+  });
+
+  const reset = () => setPage(1);
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-brand text-2xl font-bold">سفارش‌ها</h1>
+        <p className="text-ink-muted mt-1 text-sm">
+          برچسب «معوق» لحظه‌ای حساب می‌شود و در جایی ذخیره نشده، پس همیشه درست است.
+        </p>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          className={inputClass + " max-w-xs"}
+          placeholder="شماره سفارش، نام یا موبایل…"
+          aria-label="جستجوی سفارش"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            reset();
+          }}
+        />
+
+        <select
+          className={inputClass + " max-w-[12rem]"}
+          aria-label="مرحله سفارش"
+          value={stage}
+          onChange={(event) => {
+            setStage(event.target.value);
+            reset();
+          }}
+        >
+          <option value="">همه مرحله‌ها</option>
+          {(orders.data?.stages ?? []).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={overdue}
+            onChange={(event) => {
+              setOverdue(event.target.checked);
+              reset();
+            }}
+          />
+          معوق
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={unclearedCheque}
+            onChange={(event) => {
+              setUnclearedCheque(event.target.checked);
+              reset();
+            }}
+          />
+          چک نقد نشده
+        </label>
+      </div>
+
+      {orders.isError && <Alert tone="error">{errorMessage(orders.error)}</Alert>}
+
+      {orders.isLoading ? (
+        <LoadingBlock />
+      ) : (
+        <div className="plain-surface overflow-x-auto rounded-2xl">
+          <table className="w-full text-sm">
+            <thead className="bg-page-tint text-ink-muted text-xs">
+              <tr>
+                <th className="px-4 py-3 text-start font-medium">شماره</th>
+                <th className="px-4 py-3 text-start font-medium">مشتری</th>
+                <th className="px-4 py-3 text-start font-medium">مرحله</th>
+                <th className="px-4 py-3 text-start font-medium">مبلغ</th>
+                <th className="px-4 py-3 text-start font-medium">مانده</th>
+                <th className="px-4 py-3 text-start font-medium">تاریخ</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+
+            <tbody className="divide-line divide-y">
+              {(orders.data?.rows ?? []).map((row) => (
+                <OrderRowView key={row.id} row={row} onOpen={() => setOpenId(row.id)} />
+              ))}
+
+              {(orders.data?.rows ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={7} className="text-ink-muted px-4 py-8 text-center">
+                    سفارشی با این فیلترها نیست.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Pagination
+        page={Number(orders.data?.meta.page ?? 1)}
+        lastPage={Number(orders.data?.meta.last_page ?? 1)}
+        total={Number(orders.data?.meta.total ?? 0)}
+        onChange={setPage}
+      />
+
+      {openId !== null && (
+        <Modal
+          open
+          size="xl"
+          title="سفارش"
+          onClose={() => setOpenId(null)}
+          description="ردیف‌ها، دفتر مالکیت، پرداخت‌ها و خط زمانی."
+        >
+          <OrderDetailPanel orderId={openId} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function OrderRowView({ row, onOpen }: { row: OrderRow; onOpen: () => void }) {
+  return (
+    <tr>
+      <td className="px-4 py-3">
+        <span className="font-medium" data-numeric>
+          {row.number}
+        </span>
+
+        <span className="mt-1 flex flex-wrap gap-1">
+          {row.is_overdue && <Badge tone="danger">معوق</Badge>}
+          {row.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+        </span>
+      </td>
+
+      <td className="px-4 py-3">
+        {row.customer_name}
+        <span className="text-ink-muted block text-xs" data-numeric>
+          {row.customer_mobile} — {row.group_name}
+        </span>
+      </td>
+
+      <td className="px-4 py-3">
+        <Badge tone={stageTone(row.stage)}>{row.stage_label}</Badge>
+      </td>
+
+      <td className="px-4 py-3" data-numeric>
+        {formatToman(row.total_rial)}
+      </td>
+
+      <td className="px-4 py-3" data-numeric>
+        {row.outstanding_rial === 0 ? (
+          <span className="text-ink-muted text-xs">تسویه</span>
+        ) : (
+          formatToman(row.outstanding_rial)
+        )}
+      </td>
+
+      <td className="text-ink-muted px-4 py-3 text-xs">
+        {formatJalaliShort(row.placed_at)}
+        {row.payment_due_at !== null && (
+          <span className="block">مهلت: {formatJalaliShort(row.payment_due_at)}</span>
+        )}
+      </td>
+
+      <td className="px-4 py-3 text-end">
+        <Button variant="ghost" size="sm" onClick={onOpen}>
+          جزئیات
+        </Button>
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * رنگ برچسب مرحله.
+ *
+ * لغوشده قرمز است و بسته‌شده سبز؛ بقیه خنثی می‌مانند تا جدول پر از
+ * رنگ نشود و چشم روی همان دو حالت مهم بیفتد.
+ */
+function stageTone(
+  stage: string,
+): "neutral" | "success" | "danger" | "warning" | "brand" {
+  switch (stage) {
+    case "closed":
+    case "delivered":
+      return "success";
+    case "cancelled":
+      return "danger";
+    case "awaiting_payment":
+    case "payment_review":
+      return "warning";
+    case "shipped":
+      return "brand";
+    default:
+      return "neutral";
+  }
+}

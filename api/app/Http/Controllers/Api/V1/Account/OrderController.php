@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Account;
 
+use App\Domain\Ordering\InvoicePdf;
 use App\Domain\Payments\RecordPayment;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
@@ -15,6 +16,7 @@ use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * سفارش‌های مشتری در پنل خودش.
@@ -30,7 +32,10 @@ use Illuminate\Http\Request;
  */
 class OrderController extends Controller
 {
-    public function __construct(private readonly RecordPayment $recordPayment) {}
+    public function __construct(
+        private readonly RecordPayment $recordPayment,
+        private readonly InvoicePdf $invoicePdf,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -102,6 +107,24 @@ class OrderController extends Controller
                 'status_label' => $payment->status->label(),
             ],
         ]);
+    }
+
+    /** فاکتور یا پیش‌فاکتور همین سفارش. */
+    public function invoice(Request $request, Order $order): Response
+    {
+        $order = $this->ownOrder($request, $order);
+
+        return response(
+            $this->invoicePdf->render($order),
+            200,
+            [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => sprintf(
+                    'inline; filename="%s"',
+                    $this->invoicePdf->filename($order),
+                ),
+            ],
+        );
     }
 
     /**
