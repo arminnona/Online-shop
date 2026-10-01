@@ -87,3 +87,28 @@ it('charges no tax when the rate is zero', function (): void {
     expect(Money::splitVat(1_100_000, 0))
         ->toBe(['net' => 1_100_000, 'vat' => 0]);
 });
+
+/*
+|--------------------------------------------------------------------------
+| درصد گرفتن — تخفیف جشنواره
+|--------------------------------------------------------------------------
+*/
+
+it('takes a percentage with integer rounding to the nearest rial', function (): void {
+    expect(Money::percent(1_000_000, 1500))->toBe(150_000);   // ۱۵٪
+    expect(Money::percent(2_500_000, 900))->toBe(225_000);    // ۹٪
+    expect(Money::percent(1_000_000, 0))->toBe(0);
+    expect(Money::percent(1_000_000, 10_000))->toBe(1_000_000); // ۱۰۰٪
+});
+
+it('rounds half up, the same way on every machine', function (): void {
+    // ۵٪ از ۱۰۱ ریال = ۵٬۰۵ → ۵
+    expect(Money::percent(101, 500))->toBe(5);
+
+    // ۵٪ از ۱۱۰ ریال = ۵٬۵ → ۶ (نیم به بالا)
+    expect(Money::percent(110, 500))->toBe(6);
+});
+
+it('refuses a negative rate', function (): void {
+    expect(fn () => Money::percent(1000, -100))->toThrow(InvalidArgumentException::class);
+});

@@ -126,4 +126,32 @@ final class Money
 
         return ['net' => $net, 'vat' => $grossRial - $net];
     }
+
+    /**
+     * درصدی از یک مبلغ، به ریال صحیح.
+     *
+     * گرد کردن به نزدیک‌ترین ریال است و با عدد صحیح انجام می‌شود (نیمِ
+     * مقسوم‌علیه به صورت کسر اضافه می‌شود)، تا تخفیف جشنواره روی دو
+     * ماشین مختلف یک عدد بدهد. `round()` شناور چنین تضمینی ندارد.
+     *
+     * @param  int  $amountRial  مبلغ پایه
+     * @param  int  $rateBp  نرخ به واحد صدم درصد (۱۵٪ یعنی ۱۵۰۰)
+     *
+     * @throws InvalidArgumentException اگر نرخ منفی باشد
+     *
+     * @see docs/SPEC.md بخش ۷
+     */
+    public static function percent(int $amountRial, int $rateBp): int
+    {
+        if ($rateBp < 0) {
+            throw new InvalidArgumentException('نرخ درصد نمی‌تواند منفی باشد.');
+        }
+
+        $hundredPercent = 100 * (int) config('shop.basis_points_per_percent');
+
+        return intdiv(
+            $amountRial * $rateBp + intdiv($hundredPercent, 2),
+            $hundredPercent,
+        );
+    }
 }

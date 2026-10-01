@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
+use App\Models\Concerns\HasPricing;
 use App\Support\SearchText;
 use App\Support\Slug;
 use Database\Factories\ProductFactory;
@@ -52,7 +53,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory, LogsActivity;
+    use HasFactory, HasPricing, LogsActivity;
 
     /*
      | مقدار پیش‌فرض ستون‌ها اینجا هم تکرار می‌شود، نه فقط در migration.
@@ -217,16 +218,6 @@ class Product extends Model
         return $this->morphMany(Media::class, 'mediable')->orderBy('sort')->orderBy('id');
     }
 
-    /**
-     * گروه‌هایی که این محصول را می‌بینند. فهرست خالی یعنی همه گروه‌ها.
-     *
-     * @return MorphMany<VisibilityRule, $this>
-     */
-    public function visibilityRules(): MorphMany
-    {
-        return $this->morphMany(VisibilityRule::class, 'priceable');
-    }
-
     /** @param  Builder<Product>  $query */
     public function scopeVisibleInShop(Builder $query): void
     {
@@ -279,18 +270,6 @@ class Product extends Model
                 ->orWhere('sku', 'ILIKE', $like)
                 ->orWhere('irc_code', 'ILIKE', $like);
         });
-    }
-
-    /** گروه‌های مجاز برای دیدن این محصول؛ فهرست خالی یعنی همه. */
-    public function isVisibleToGroup(?int $groupId): bool
-    {
-        $allowed = $this->visibilityRules()->pluck('group_id');
-
-        if ($allowed->isEmpty()) {
-            return true;
-        }
-
-        return $groupId !== null && $allowed->contains($groupId);
     }
 
     public function getActivitylogOptions(): LogOptions

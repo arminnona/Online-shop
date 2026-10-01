@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\PackageShareMode;
 use App\Domain\Catalog\ProductStatus;
+use App\Models\Concerns\HasPricing;
 use App\Support\Slug;
 use Database\Factories\PackageFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,7 +42,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class Package extends Model
 {
     /** @use HasFactory<PackageFactory> */
-    use HasFactory, LogsActivity;
+    use HasFactory, HasPricing, LogsActivity;
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -126,14 +127,6 @@ class Package extends Model
         return $this->morphMany(Media::class, 'mediable')->orderBy('sort')->orderBy('id');
     }
 
-    /**
-     * @return MorphMany<VisibilityRule, $this>
-     */
-    public function visibilityRules(): MorphMany
-    {
-        return $this->morphMany(VisibilityRule::class, 'priceable');
-    }
-
     /** @param  Builder<Package>  $query */
     public function scopeVisibleInShop(Builder $query): void
     {
@@ -144,18 +137,6 @@ class Package extends Model
     public function scopeNotArchived(Builder $query): void
     {
         $query->where('status', '!=', ProductStatus::Archived);
-    }
-
-    /** گروه‌های مجاز برای دیدن این پکیج؛ فهرست خالی یعنی همه. */
-    public function isVisibleToGroup(?int $groupId): bool
-    {
-        $allowed = $this->visibilityRules()->pluck('group_id');
-
-        if ($allowed->isEmpty()) {
-            return true;
-        }
-
-        return $groupId !== null && $allowed->contains($groupId);
     }
 
     public function getActivitylogOptions(): LogOptions

@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Domain\Identity\Roles;
+use App\Domain\Pricing\MonthlyPurchaseTally;
+use App\Domain\Pricing\NoOrdersYetTally;
+use App\Models\Category;
+use App\Models\Package;
+use App\Models\Product;
 use App\Models\User;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +25,23 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        /*
+         | یک نمونه در هر درخواست، نه یک نمونه در کل عمر برنامه.
+         |
+         | `singleton` زیر FrankenPHP در حالت worker بین درخواست‌ها باقی
+         | می‌ماند و تنظیمی که ادمین عوض کرده را تا راه‌اندازی دوباره
+         | نمی‌دید. `scoped` با پایان هر درخواست دور ریخته می‌شود.
+         */
+        $this->app->scoped(Settings::class);
+
+        /*
+         | سقف ماهانه به سفارش‌ها نیاز دارد و سفارش هنوز ساخته نشده.
+         | این اتصال در بخش «سفارش» به پیاده‌سازی واقعی عوض می‌شود؛ تا
+         | آن وقت قاعده سقف کامل است ولی سابقه خرید همیشه صفر است.
+         |
+         | @see docs/ROADMAP.md فاز ۱ — سفارش
+         */
+        $this->app->bind(MonthlyPurchaseTally::class, NoOrdersYetTally::class);
     }
 
     public function boot(): void
@@ -45,6 +68,31 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             DB::prohibitDestructiveCommands();
         }
+
+        $this->configureMorphMap();
+    }
+
+    /**
+     * نام کوتاه برای ستون‌های چندریختی.
+     *
+     * بدون این نقشه، نام کامل کلاس در دیتابیس می‌نشیند و جابجایی یک
+     * کلاس، ردیف‌های قیمت و تصویر و سقف را بی‌معنا می‌کند.
+     *
+     * فقط مدل‌هایی که واقعاً در ستون چندریختی می‌نشینند فهرست شده‌اند.
+     * `enforceMorphMap` را امتحان کردیم و درست کار نمی‌کند: آن حالت هر
+     * مدلی را که در نقشه نباشد رد می‌کند، و لاگ فعالیت (activitylog)
+     * موضوعش را هم چندریختی ذخیره می‌کند — یعنی **همه** مدل‌ها باید در
+     * فهرست می‌آمدند و هر مدل تازه، تا ثبت نشدن، برنامه را می‌شکست.
+     *
+     * @see docs/DECISIONS.md تصمیم ۵۷
+     */
+    private function configureMorphMap(): void
+    {
+        Relation::morphMap([
+            'product' => Product::class,
+            'package' => Package::class,
+            'category' => Category::class,
+        ]);
     }
 
     /**
