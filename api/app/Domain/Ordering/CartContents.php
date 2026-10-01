@@ -52,6 +52,18 @@ final class CartContents
     {
         $cart->loadMissing(['items.item', 'items.unit']);
 
+        /*
+         | رابطه‌های **داخل** کالای چندریختی هم باید یکجا بار شوند.
+         |
+         | `items.item` خودِ محصول یا پکیج را می‌آورد ولی نه واحد محصول و
+         | نه اجزای پکیج را. بدون این، هر ردیف سبد یک پرسش اضافه می‌زد —
+         | و در تست‌ها که بارگذاری تنبل ممنوع است، استثنا می‌داد.
+         */
+        $cart->items->loadMorph('item', [
+            Product::class => ['unit'],
+            Package::class => ['items.product'],
+        ]);
+
         $groupId = $customer?->group_id;
         $vatRateBp = $this->settings->int('tax.vat_rate_bp');
 

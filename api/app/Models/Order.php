@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Domain\Ordering\OrderStage;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * سفارش.
+ *
+ * @see docs/SPEC.md بخش ۱۲ و ۱۳
+ *
+ * @property int $id
+ * @property string $number
+ * @property int $customer_id
+ * @property int $group_id
+ * @property OrderStage $stage
+ * @property int|null $address_id
+ * @property string|null $ship_to_name
+ * @property string|null $ship_to_province
+ * @property string|null $ship_to_city
+ * @property string|null $ship_to_address
+ * @property string|null $ship_to_postal_code
+ * @property string|null $ship_to_phone
+ * @property int $items_gross_rial
+ * @property int $items_net_rial
+ * @property int $vat_rial
+ * @property int $shipping_rial
+ * @property int $credit_used_rial
+ * @property int $total_rial
+ * @property int $paid_rial
+ * @property int $vat_rate_bp
+ * @property int $earned_credit_rial
+ * @property CarbonImmutable $placed_at
+ * @property CarbonImmutable|null $payment_due_at
+ * @property CarbonImmutable|null $overdue_notified_at
+ * @property CarbonImmutable|null $cancelled_at
+ * @property string|null $cancel_reason
+ * @property string|null $customer_note
+ */
+class Order extends Model
+{
+    /** @var list<string> */
+    protected $fillable = [
+        'number',
+        'customer_id',
+        'group_id',
+        'stage',
+        'address_id',
+        'ship_to_name',
+        'ship_to_province',
+        'ship_to_city',
+        'ship_to_address',
+        'ship_to_postal_code',
+        'ship_to_phone',
+        'items_gross_rial',
+        'items_net_rial',
+        'vat_rial',
+        'shipping_rial',
+        'credit_used_rial',
+        'total_rial',
+        'paid_rial',
+        'vat_rate_bp',
+        'earned_credit_rial',
+        'placed_at',
+        'payment_due_at',
+        'overdue_notified_at',
+        'cancelled_at',
+        'cancel_reason',
+        'customer_note',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'stage' => OrderStage::class,
+            'items_gross_rial' => 'integer',
+            'items_net_rial' => 'integer',
+            'vat_rial' => 'integer',
+            'shipping_rial' => 'integer',
+            'credit_used_rial' => 'integer',
+            'total_rial' => 'integer',
+            'paid_rial' => 'integer',
+            'vat_rate_bp' => 'integer',
+            'earned_credit_rial' => 'integer',
+            'placed_at' => 'immutable_datetime',
+            'payment_due_at' => 'immutable_datetime',
+            'overdue_notified_at' => 'immutable_datetime',
+            'cancelled_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return HasMany<OrderLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(OrderLine::class);
+    }
+
+    /**
+     * @return HasMany<OrderStageChange, $this>
+     */
+    public function stageChanges(): HasMany
+    {
+        return $this->hasMany(OrderStageChange::class)->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<CreditEntry, $this>
+     */
+    public function creditEntries(): HasMany
+    {
+        return $this->hasMany(CreditEntry::class);
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<CustomerGroup, $this>
+     */
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(CustomerGroup::class, 'group_id');
+    }
+
+    /** مبلغی که هنوز پرداخت نشده. */
+    public function outstandingRial(): int
+    {
+        return max(0, $this->total_rial - $this->paid_rial);
+    }
+
+    /**
+     * سفارش معوق است.
+     *
+     * **مشتق است و ذخیره نمی‌شود:** ستون جداگانه یعنی ردیفی که سرِ وقت
+     * به‌روز نشده تا ابد دروغ بگوید.
+     */
+    public function isOverdue(): bool
+    {
+        return $this->payment_due_at !== null
+            && $this->payment_due_at->isPast()
+            && $this->outstandingRial() > 0
+            && in_array($this->stage->value, OrderStage::awaitingPaymentValues(), true);
+    }
+
+    /**
+     * سفارش‌های معوق — همان قاعده `isOverdue`، در SQL.
+     *
+     * دو جا نوشته شدن قاعده ریسک دارد، ولی جایگزینش کشیدن همه سفارش‌ها
+     * به حافظه بود. تست هر دو را با هم می‌سنجد.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeOverdue(Builder $query): void
+    {
+        $query->whereNotNull('payment_due_at')
+            ->where('payment_due_at', '<', now())
+            ->whereColumn('paid_rial', '<', 'total_rial')
+            ->whereIn('stage', OrderStage::awaitingPaymentValues());
+    }
+}

@@ -1,0 +1,407 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Ordering;
+
+use App\Domain\Catalog\PackageShares;
+use App\Domain\Inventory\OwnerType;
+use App\Domain\Inventory\ReserveStock;
+use App\Exceptions\ApiException;
+use App\Models\Address;
+use App\Models\Cart;
+use App\Models\CreditEntry;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderAllocation;
+use App\Models\OrderLine;
+use App\Models\OrderLineOwnerShare;
+use App\Models\OrderLineShare;
+use App\Models\OrderStageChange;
+use App\Models\Owner;
+use App\Models\Package;
+use App\Models\Product;
+use App\Support\ErrorCode;
+use App\Support\Money;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * ثبت سفارش — **یک تراکنش، یا همه یا هیچ**.
+ *
+ * ترتیب کار طبق SPEC بخش ۱۲، و دلیل اینکه هر گام همان‌جاست که هست:
+ *
+ *   ۱. **قیمت و سقف و موجودی دوباره بررسی می‌شوند.** سبد ممکن است
+ *      ساعت‌ها باز مانده باشد. بررسی **داخل** تراکنش است، نه قبلش:
+ *      بیرونش، بین بررسی و رزرو یک پنجره می‌ماند که دو خرید همزمان از
+ *      آن رد می‌شوند.
+ *
+ *   ۲. **موجودی رزرو و بین مالک‌ها تخصیص داده می‌شود** با قفل ردیف روی
+ *      دسته‌ها (`ReserveStock`). همین قفل است که جلوی فروش دوباره یک
+ *      کالا را می‌گیرد.
+ *
+ *   ۳. **نسخه ثابت ذخیره می‌شود:** قیمت، گروه، آدرس، نرخ مالیات، سهم
+ *      اجزا و تخصیص‌ها. تغییر فردای قیمت یا آدرس نباید فاکتور امروز را
+ *      عوض کند.
+ *
+ *   ۴. **حساب شرکا و اعتبار ثبت می‌شود** (`LineAccounting`). در فاز ۱
+ *      فقط ثبت، نه مصرف — تصمیم ۶۴.
+ *
+ * رزرو تا **لغو دستی** باقی می‌ماند؛ انقضای خودکار سبد یا سفارش نداریم.
+ *
+ * @see docs/SPEC.md بخش ۱۲ — docs/ACCOUNTING.md بخش ۳ تا ۶
+ */
+final class PlaceOrder
+{
+    public function __construct(
+        private readonly CartContents $contents,
+        private readonly ReserveStock $reserveStock,
+        private readonly PackageShares $shares,
+        private readonly LineAccounting $accounting,
+        private readonly OrderNumber $numbers,
+    ) {}
+
+    public function __invoke(
+        Cart $cart,
+        Customer $customer,
+        ?Address $address = null,
+        ?string $note = null,
+    ): Order {
+        return DB::transaction(function () use ($cart, $customer, $address, $note): Order {
+            // سبد **داخل** تراکنش دوباره قیمت می‌خورد؛ دلیلش بالا.
+            $lines = $this->contents->lines($cart, $customer);
+            $totals = $this->contents->totals($lines);
+
+            $this->assertPlaceable($lines, $totals);
+
+            $order = $this->createOrder($customer, $address, $note, $totals);
+
+            // شرکای اصلی فعال، یک بار خوانده می‌شوند: گیرندگان کارمزد
+            // همه ردیف‌ها یکی هستند.
+            $coreOwners = $this->activeCoreOwners();
+
+            $earnedTotal = 0;
+
+            foreach ($lines as $line) {
+                $earnedTotal += $this->placeLine($order, $line, $customer, $coreOwners);
+            }
+
+            $order->update(['earned_credit_rial' => $earnedTotal]);
+
+            OrderStageChange::query()->create([
+                'order_id' => $order->id,
+                'from_stage' => null,
+                'to_stage' => $order->stage,
+                'note' => 'ثبت سفارش توسط مشتری',
+            ]);
+
+            // سبد خالی می‌شود، نه حذف: مشتری همان سبد را برای خرید بعدی
+            // دارد و توکن مهمانش هم معتبر می‌ماند.
+            $cart->items()->delete();
+            $cart->touchActivity();
+
+            return $order->load(['lines.shares', 'lines.allocations', 'lines.ownerShares']);
+        });
+    }
+
+    /**
+     * @param  list<CartLine>  $lines
+     * @param  array<string, mixed>  $totals
+     */
+    private function assertPlaceable(array $lines, array $totals): void
+    {
+        if ($lines === []) {
+            throw ApiException::unprocessable(ErrorCode::CART_EMPTY, 'سبد خرید خالی است.');
+        }
+
+        /*
+         | اینجا، برخلاف نمایش سبد، مشکل **خطا** است.
+         |
+         | سبد ردیف ناموجود را نشان می‌دهد تا مشتری بفهمد چه شده؛ ولی
+         | ثبت سفارشی که یکی از ردیف‌هایش قابل خرید نیست، سفارشی است که
+         | نمی‌توانیم تحویلش بدهیم.
+         */
+        foreach ($lines as $line) {
+            if (! $line->isBuyable()) {
+                throw ApiException::unprocessable(
+                    ErrorCode::ITEM_NOT_PURCHASABLE,
+                    sprintf('«%s»: %s', $line->item->getAttribute('name'), $line->problem),
+                    ['cart' => [$line->problem ?? '']],
+                );
+            }
+        }
+
+        if ($totals['below_minimum'] === true) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                sprintf(
+                    'حداقل مبلغ سفارش %s ریال است.',
+                    number_format((int) $totals['min_total_rial']),
+                ),
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $totals
+     */
+    private function createOrder(
+        Customer $customer,
+        ?Address $address,
+        ?string $note,
+        array $totals,
+    ): Order {
+        $customer->loadMissing(['group', 'user']);
+        $group = $customer->group;
+
+        // تلفن و نام گیرنده: اول آدرس، بعد پروفایل. `?->` روی آدرس خالی
+        // جدا نوشته می‌شود چون `??` خودش دسترسی به null را می‌پوشاند و
+        // خواندن کد را گول‌زننده می‌کرد.
+        $phone = $address === null ? null : $address->phone;
+
+        $placedAt = now();
+
+        /*
+         | مبلغ قابل پرداخت صفر باشد (فاز ۲: پرداخت کامل با اعتبار)،
+         | سفارش منتظر پرداخت نیست. در فاز ۱ همیشه مبلغی هست، ولی قاعده
+         | را همین‌جا درست می‌گذاریم تا بعداً جای دیگری فراموش نشود.
+         */
+        $total = (int) $totals['total_rial'];
+
+        return Order::query()->create([
+            'number' => $this->numbers->next(),
+            'customer_id' => $customer->id,
+            'group_id' => $customer->group_id,
+            'stage' => $total > 0 ? OrderStage::AwaitingPayment : OrderStage::Placed,
+
+            'address_id' => $address?->id,
+            'ship_to_name' => $customer->invoice_name ?? $customer->user->name,
+            'ship_to_province' => $address?->province,
+            'ship_to_city' => $address?->city,
+            'ship_to_address' => $address?->address,
+            'ship_to_postal_code' => $address?->postal_code,
+            'ship_to_phone' => $phone ?? $customer->user->mobile,
+
+            'items_gross_rial' => (int) $totals['items_gross_rial'],
+            'items_net_rial' => (int) $totals['items_net_rial'],
+            'vat_rial' => (int) $totals['vat_rial'],
+            'shipping_rial' => (int) $totals['shipping_rial'],
+            'credit_used_rial' => 0,
+            'total_rial' => $total,
+            'vat_rate_bp' => (int) $totals['vat_rate_bp'],
+
+            'placed_at' => $placedAt,
+            // مهلت پرداخت از گروه مشتری می‌آید (SPEC بخش ۲).
+            'payment_due_at' => $placedAt->copy()->addHours($group->payment_deadline_hours),
+
+            'customer_note' => $note,
+        ]);
+    }
+
+    /**
+     * یک ردیف سبد را به ردیف سفارش، سهم اجزا، رزرو و حساب تبدیل می‌کند.
+     *
+     * @param  list<Owner>  $coreOwners
+     * @return int اعتباری که این ردیف ساخت
+     */
+    private function placeLine(Order $order, CartLine $line, Customer $customer, array $coreOwners): int
+    {
+        $item = $line->item;
+
+        $orderLine = OrderLine::query()->create([
+            'order_id' => $order->id,
+            'item_type' => $line->itemType,
+            'item_id' => $item->getKey(),
+            // نام و کد کالا نسخه ثابت‌اند: نام می‌تواند عوض شود.
+            'item_name' => (string) $item->getAttribute('name'),
+            'item_sku' => $item->getAttribute('sku'),
+            'qty' => $line->qty,
+            'base_qty' => $line->baseQty,
+            'factor' => $line->factor,
+            'unit_id' => $line->unitId,
+            'unit_name' => $line->unitName,
+            'unit_price_rial' => $line->price->unitPriceRial,
+            'compare_at_rial' => $line->price->compareAtRial(),
+            'price_source' => $line->price->source,
+            'gross_rial' => $line->grossRial,
+            'net_rial' => $line->netRial,
+            'vat_rial' => $line->vatRial,
+            'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
+        ]);
+
+        $shares = $this->shareRows($line, $order->vat_rate_bp);
+
+        $shareModels = [];
+        $perUnitNet = [];
+        $allocations = [];
+        $ownersById = [];
+
+        foreach ($shares as $index => $share) {
+            /*
+             | مبلغ net هر واحد، با بزرگ‌ترین باقیمانده.
+             |
+             | تخصیص به مالک‌ها روی همین فهرست برش می‌خورد تا جمع سهم‌ها
+             | **دقیقاً** برابر net جزء بماند. ضرب در «میانگین هر واحد»
+             | یک ریال گم می‌کرد.
+             */
+            $units = Money::split($share['net_rial'], array_fill(0, $share['qty'], 1));
+            $perUnitNet[$index] = $units;
+
+            $shareModels[$index] = OrderLineShare::query()->create([
+                'order_line_id' => $orderLine->id,
+                'product_id' => $share['product_id'],
+                'product_name' => $share['product_name'],
+                'qty' => $share['qty'],
+                'gross_rial' => $share['gross_rial'],
+                'net_rial' => $share['net_rial'],
+                'vat_rial' => $share['vat_rial'],
+                'is_tax_exempt' => $share['is_tax_exempt'],
+                'per_unit_net' => $units,
+            ]);
+
+            // رزرو با قفل ردیف روی دسته‌های همین محصول.
+            $reserved = ($this->reserveStock)(
+                product: $share['product'],
+                qty: $share['qty'],
+                source: $order,
+                userId: null,
+                forPackage: $line->item instanceof Package,
+            );
+
+            foreach ($reserved as $row) {
+                $allocations[] = [
+                    'share_index' => $index,
+                    'owner_id' => $row->ownerId,
+                    'stock_lot_id' => $row->stockLotId,
+                    'qty' => $row->qty,
+                    'unit_cost_rial' => $row->unitCostRial,
+                ];
+            }
+        }
+
+        foreach ($allocations as $allocation) {
+            $ownersById[$allocation['owner_id']] ??= Owner::query()->findOrFail($allocation['owner_id']);
+        }
+
+        foreach ($coreOwners as $owner) {
+            $ownersById[$owner->id] ??= $owner;
+        }
+
+        $result = $this->accounting->compute(
+            allocations: $allocations,
+            perUnitNet: $perUnitNet,
+            owners: $ownersById,
+            coreOwners: $coreOwners,
+            creditRateBp: $customer->credit_rate_bp,
+            creditCapPerUnitRial: $orderLine->credit_cap_per_unit_rial,
+            // سقف اعتبار «هر واحد» است، پس در تعداد واحد پایه ضرب می‌شود.
+            cappedQty: $line->baseQty,
+        );
+
+        foreach ($result->allocations as $row) {
+            OrderAllocation::query()->create([
+                'order_line_id' => $orderLine->id,
+                'order_line_share_id' => $shareModels[$row['share_index']]->id,
+                'stock_lot_id' => $row['stock_lot_id'],
+                'owner_id' => $row['owner_id'],
+                'qty' => $row['qty'],
+                'owner_type' => $row['owner_type'],
+                'commission_rate_bp' => $row['commission_rate_bp'],
+                'unit_cost_rial' => $row['unit_cost_rial'],
+                'net_share_rial' => $row['net_share_rial'],
+                'cost_rial' => $row['cost_rial'],
+                'profit_rial' => $row['profit_rial'],
+                'commission_rial' => $row['commission_rial'],
+                'owner_profit_rial' => $row['owner_profit_rial'],
+            ]);
+        }
+
+        foreach ($result->ownerShares as $row) {
+            OrderLineOwnerShare::query()->create([
+                'order_line_id' => $orderLine->id,
+                ...$row,
+            ]);
+        }
+
+        $orderLine->update(['earned_credit_rial' => $result->earnedCreditRial]);
+
+        if ($result->earnedCreditRial > 0) {
+            CreditEntry::query()->create([
+                'customer_id' => $customer->id,
+                'order_id' => $order->id,
+                'order_line_id' => $orderLine->id,
+                'source' => CreditSource::Purchase,
+                // تا سفارش بسته نشود، قابل خرج نیست.
+                'status' => CreditStatus::Pending,
+                'amount_rial' => $result->earnedCreditRial,
+            ]);
+        }
+
+        return $result->earnedCreditRial;
+    }
+
+    /**
+     * سهم اجزا — ACCOUNTING §۳.
+     *
+     * محصول تکی هم **یک** سهم می‌گیرد، نه صفر: بدون آن، هر محاسبه بعدی
+     * دو مسیر جدا برای محصول و پکیج لازم داشت، و دو مسیر یعنی دو جا
+     * برای اشتباه.
+     *
+     * @return list<array{product: Product, product_id: int, product_name: string, qty: int, gross_rial: int, net_rial: int, vat_rial: int, is_tax_exempt: bool}>
+     */
+    private function shareRows(CartLine $line, int $vatRateBp): array
+    {
+        $item = $line->item;
+
+        if ($item instanceof Package) {
+            $rows = [];
+
+            foreach ($this->shares->split($item, $line->grossRial, $line->qty, $vatRateBp) as $share) {
+                $product = Product::query()->findOrFail($share['product_id']);
+
+                $rows[] = [
+                    'product' => $product,
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'qty' => $share['qty'],
+                    'gross_rial' => $share['gross_rial'],
+                    'net_rial' => $share['net_rial'],
+                    'vat_rial' => $share['vat_rial'],
+                    'is_tax_exempt' => $share['is_tax_exempt'],
+                ];
+            }
+
+            return $rows;
+        }
+
+        /** @var Product $item */
+        return [[
+            'product' => $item,
+            'product_id' => $item->id,
+            'product_name' => $item->name,
+            'qty' => $line->baseQty,
+            'gross_rial' => $line->grossRial,
+            'net_rial' => $line->netRial,
+            'vat_rial' => $line->vatRial,
+            'is_tax_exempt' => $item->is_tax_exempt,
+        ]];
+    }
+
+    /**
+     * شرکای اصلی فعال — گیرندگان کارمزد.
+     *
+     * ترتیب ثابت (`sort` و `id`) لازم است: تقسیم با بزرگ‌ترین باقیمانده
+     * به ترتیب وزن‌ها حساس است و دو اجرای یکسان باید یک نتیجه بدهند.
+     *
+     * @return list<Owner>
+     */
+    private function activeCoreOwners(): array
+    {
+        return Owner::query()
+            ->where('type', OwnerType::Core)
+            ->where('is_active', true)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+}

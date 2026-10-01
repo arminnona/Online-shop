@@ -154,4 +154,44 @@ final class Money
             $hundredPercent,
         );
     }
+
+    /**
+     * درصدی از یک مبلغ، **به سمت پایین** گرد شده.
+     *
+     * دو تابع داریم و این تکرار نیست؛ دو قاعده مختلف از دو سند است:
+     *
+     *   • `percent` به نزدیک‌ترین ریال گرد می‌کند — تخفیف جشنواره
+     *     (SPEC §۷).
+     *   • این یکی کف می‌گیرد — **کارمزد شریک** و **اعتبار مشتری**
+     *     (ACCOUNTING §۵ و §۶ که صریحاً `floor` نوشته‌اند).
+     *
+     * دلیلِ خودِ قاعده: هر دوی این‌ها کسری‌اند که از کسی برداشته
+     * می‌شود. گرد کردن به بالا یعنی یک ریال بیشتر از شریک کارمزد
+     * بگیریم یا یک ریال بیشتر از سودِ شرکای اصلی اعتبار بدهیم. در هزار
+     * ردیف، همان یک ریال‌ها جمع می‌شوند و با سند جور درنمی‌آیند.
+     *
+     * مبلغ منفی هم کف می‌گیرد، ولی فراخوان‌های ما همیشه `max(0, …)` را
+     * اول اعمال می‌کنند، چون کارمزدِ منفی معنا ندارد.
+     *
+     * @param  int  $rateBp  نرخ به واحد صدم درصد (۲۰٪ یعنی ۲۰۰۰)
+     *
+     * @throws InvalidArgumentException اگر نرخ منفی باشد
+     *
+     * @see docs/ACCOUNTING.md بخش ۵ و ۶
+     */
+    public static function percentFloor(int $amountRial, int $rateBp): int
+    {
+        if ($rateBp < 0) {
+            throw new InvalidArgumentException('نرخ درصد نمی‌تواند منفی باشد.');
+        }
+
+        $hundredPercent = 100 * (int) config('shop.basis_points_per_percent');
+
+        // `intdiv` به سمت صفر می‌برد، نه به سمت منهای بی‌نهایت؛ برای
+        // مبلغ منفی خودمان یک واحد پایین می‌آییم تا واقعاً کف باشد.
+        $product = $amountRial * $rateBp;
+        $floored = intdiv($product, $hundredPercent);
+
+        return $product < 0 && $product % $hundredPercent !== 0 ? $floored - 1 : $floored;
+    }
 }

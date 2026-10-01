@@ -112,3 +112,42 @@ it('rounds half up, the same way on every machine', function (): void {
 it('refuses a negative rate', function (): void {
     expect(fn () => Money::percent(1000, -100))->toThrow(InvalidArgumentException::class);
 });
+
+/*
+|--------------------------------------------------------------------------
+| درصد: گرد کردن در برابر کف گرفتن
+|--------------------------------------------------------------------------
+| دو تابع داریم چون دو سند دو قاعده دارند، و قاطی کردنشان در هزار ردیف
+| سفارش، حساب شریک را از سند جدا می‌کند.
+|
+| @see docs/SPEC.md بخش ۷ — docs/ACCOUNTING.md بخش ۵ و ۶
+*/
+
+it('rounds a discount to the nearest rial', function (): void {
+    // ۲۰٪ از ۴,۰۹۰,۹۰۹ = ۸۱۸,۱۸۱٫۸ → گرد به ۸۱۸,۱۸۲
+    expect(Money::percent(4_090_909, 2000))->toBe(818_182);
+});
+
+it('floors a commission so the partner is never overcharged', function (): void {
+    // همان عدد، ولی قاعده ACCOUNTING §۵ کف است: ۸۱۸,۱۸۱
+    expect(Money::percentFloor(4_090_909, 2000))->toBe(818_181);
+});
+
+it('agrees with rounding when the percentage divides exactly', function (): void {
+    expect(Money::percentFloor(1_000_000, 2000))->toBe(200_000)
+        ->and(Money::percent(1_000_000, 2000))->toBe(200_000);
+});
+
+it('floors a negative amount downwards, not towards zero', function (): void {
+    /*
+     | `intdiv` به سمت صفر می‌برد، که برای عدد منفی «کف» نیست.
+     | فراخوان‌های ما همیشه اول `max(0, …)` می‌زنند، ولی تابعی که اسمش
+     | floor است باید floor باشد.
+     */
+    expect(Money::percentFloor(-1001, 1000))->toBe(-101);
+});
+
+it('refuses a negative rate in both variants', function (): void {
+    expect(fn () => Money::percentFloor(1000, -1))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Money::percent(1000, -1))->toThrow(InvalidArgumentException::class);
+});

@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
+use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use Illuminate\Support\Facades\Route;
 
@@ -100,7 +101,28 @@ Route::prefix('v1')->group(function (): void {
                 ->name('adopt');
         });
 
-        // فاز ۱: دسته‌ها، محصول، پکیج، جستجو و ثبت سفارش
+        /*
+         | ─── صفحه پرداخت و ثبت سفارش ──────────────────────────────
+         |
+         | برخلاف سبد، اینجا ورود لازم است: مهمان کالا را در سبد
+         | می‌گذارد ولی برای نهایی کردن خرید باید وارد شود (SPEC بخش ۱).
+         */
+        Route::prefix('checkout')->name('checkout.')
+            ->middleware('auth:sanctum')
+            ->group(function (): void {
+                Route::get('/', [CheckoutController::class, 'show'])->name('show');
+
+                /*
+                 | ثبت سفارش محدودیت نرخ دارد: زدن دوباره دکمه نباید دو
+                 | سفارش بسازد. تضمین واقعی با کلید یکتاست (فاز ۲)، ولی
+                 | محدودیت نرخ همین حالا جلوی بیشترش را می‌گیرد.
+                 */
+                Route::post('/', [CheckoutController::class, 'place'])
+                    ->middleware('throttle:20,1')
+                    ->name('place');
+            });
+
+        // فاز ۱: دسته‌ها، محصول، پکیج و جستجو
     });
 
     // ─── پنل مشتری ──────────────────────────────────────────────────

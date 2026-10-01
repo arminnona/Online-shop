@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Shop;
+
+use App\Domain\Ordering\CartContents;
+use App\Domain\Ordering\CartLine;
+use App\Domain\Ordering\CartSession;
+use App\Domain\Ordering\PlaceOrder;
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Models\Address;
+use App\Models\Customer;
+use App\Support\ApiResponse;
+use App\Support\ErrorCode;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * صفحه پرداخت و ثبت سفارش.
+ *
+ * برخلاف سبد، اینجا **ورود لازم است** (SPEC بخش ۱): مهمان کالا را در
+ * سبد می‌گذارد ولی برای نهایی کردن خرید باید وارد شود.
+ *
+ * `show` همان چیزهایی را می‌دهد که SPEC بخش ۱۲ برای صفحه پرداخت
+ * می‌خواهد: آدرس‌ها، هزینه ارسال، جمع مالیات و روش‌های پرداخت مجاز
+ * گروه. «اعتباری که از این خرید می‌گیرید» در فاز ۲ اضافه می‌شود، چون
+ * حسابش به تخصیص موجودی نیاز دارد و تخصیص در لحظه ثبت انجام می‌شود.
+ *
+ * @see docs/SPEC.md بخش ۱۲
+ */
+class CheckoutController extends Controller
+{
+    public function __construct(
+        private readonly CartSession $session,
+        private readonly CartContents $contents,
+        private readonly PlaceOrder $placeOrder,
+    ) {}
+
+    public function show(Request $request): JsonResponse
+    {
+        $customer = $this->customer($request);
+        $cart = $this->session->find($customer, null);
+
+        $lines = $cart === null ? [] : $this->contents->lines($cart, $customer);
+        $totals = $this->contents->totals($lines);
+
+        $customer->loadMissing(['group', 'addresses']);
+
+        return ApiResponse::ok([
+            'totals' => $totals,
+
+            // ردیف‌های مشکل‌دار جدا می‌آیند تا صفحه پرداخت بتواند پیش
+            // از زدن دکمه هشدار بدهد، نه بعدش.
+            'blocked_lines' => array_values(array_map(
+                fn (CartLine $line): array => [
+                    'name' => $line->item->getAttribute('name'),
+                    'problem' => $line->problem,
+                ],
+                array_filter($lines, fn (CartLine $line): bool => ! $line->isBuyable()),
+            )),
+
+            'addresses' => $customer->addresses->map(fn (Address $address): array => [
+                'id' => $address->id,
+                'province' => $address->province,
+                'city' => $address->city,
+                'address' => $address->address,
+                'postal_code' => $address->postal_code,
+                'phone' => $address->phone,
+                'is_default' => $address->is_default,
+            ])->all(),
+
+            'group' => [
+                'name' => $customer->group->name,
+                // چک فقط برای گروه‌هایی که اجازه دارند (SPEC بخش ۲).
+                'allow_cheque' => $customer->group->allow_cheque,
+                'payment_deadline_hours' => $customer->group->payment_deadline_hours,
+            ],
+        ]);
+    }
+
+    public function place(Request $request): JsonResponse
+    {
+        $customer = $this->customer($request);
+
+        $validated = $request->validate([
+            'address_id' => ['nullable', 'integer'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $cart = $this->session->find($customer, null);
+
+        if ($cart === null) {
+            throw ApiException::unprocessable(ErrorCode::CART_EMPTY, 'سبد خرید خالی است.');
+        }
+
+        $order = ($this->placeOrder)(
+            cart: $cart,
+            customer: $customer,
+            address: $this->address($customer, $validated['address_id'] ?? null),
+            note: $validated['note'] ?? null,
+        );
+
+        return ApiResponse::created([
+            'order' => [
+                'id' => $order->id,
+                'number' => $order->number,
+                'stage' => $order->stage->value,
+                'stage_label' => $order->stage->label(),
+                'total_rial' => $order->total_rial,
+                'payment_due_at' => $order->payment_due_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * آدرس باید **مال خود مشتری** باشد.
+     *
+     * بدون این بررسی، فرستادن یک شناسه دلخواه آدرس غریبه را روی سفارش
+     * کپی می‌کرد — و آن کپی در فاکتور می‌نشست.
+     */
+    private function address(Customer $customer, ?int $addressId): ?Address
+    {
+        if ($addressId === null) {
+            return null;
+        }
+
+        $address = Address::query()
+            ->where('customer_id', $customer->id)
+            ->find($addressId);
+
+        if ($address === null) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'این آدرس در حساب شما نیست.',
+                ['address_id' => ['آدرس انتخابی پیدا نشد.']],
+            );
+        }
+
+        return $address;
+    }
+
+    /**
+     * پروفایل خرید کاربر وارد‌شده.
+     *
+     * کارمند و شریک پروفایل مشتری ندارند و نمی‌توانند سفارش ثبت کنند؛
+     * پیام روشن بهتر از خطای ۵۰۰ است.
+     */
+    private function customer(Request $request): Customer
+    {
+        $user = $request->user();
+
+        $customer = $user === null
+            ? null
+            : Customer::query()->where('user_id', $user->id)->first();
+
+        if ($customer === null) {
+            throw ApiException::forbidden('این حساب پروفایل خرید ندارد.');
+        }
+
+        return $customer;
+    }
+}
