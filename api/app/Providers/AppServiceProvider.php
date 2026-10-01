@@ -8,6 +8,7 @@ use App\Domain\Identity\Roles;
 use App\Domain\Pricing\MonthlyPurchaseTally;
 use App\Domain\Pricing\NoOrdersYetTally;
 use App\Models\Category;
+use App\Models\GoodsReceipt;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\User;
@@ -92,6 +93,7 @@ class AppServiceProvider extends ServiceProvider
             'product' => Product::class,
             'package' => Package::class,
             'category' => Category::class,
+            'receipt' => GoodsReceipt::class,
         ]);
     }
 

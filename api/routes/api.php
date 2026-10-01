@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
+use App\Http\Controllers\Api\V1\Admin\OwnerController;
 use App\Http\Controllers\Api\V1\Admin\PackageController;
 use App\Http\Controllers\Api\V1\Admin\PricingController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\StockController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
@@ -256,6 +259,74 @@ Route::prefix('v1')->group(function (): void {
                     ->name('update');
             });
 
-            // فاز ۱: انبار، سفارش‌ها، پرداخت‌ها
+            /*
+             | ─── انبار ─────────────────────────────────────────────
+             |
+             | شرکا، رسید ورود، موجودی و حرکت‌ها. دسترسی‌ها جدا هستند
+             | چون نقش‌ها واقعاً جدا هستند: انباردار رسید می‌زند ولی
+             | درصد سهم شریک را نمی‌بیند، و مدیر فروش موجودی را می‌بیند
+             | ولی رسید نمی‌زند.
+             */
+            Route::prefix('owners')->name('owners.')->group(function (): void {
+                Route::get('/', [OwnerController::class, 'index'])
+                    ->middleware('permission:partners.view')
+                    ->name('index');
+
+                Route::post('/', [OwnerController::class, 'store'])
+                    ->middleware('permission:partners.edit')
+                    ->name('store');
+
+                Route::put('{owner}', [OwnerController::class, 'update'])
+                    ->middleware('permission:partners.edit')
+                    ->name('update');
+
+                // غیرفعال می‌کند؛ شریکی که موجودی دارد حذف نمی‌شود.
+                Route::delete('{owner}', [OwnerController::class, 'destroy'])
+                    ->middleware('permission:partners.edit')
+                    ->name('destroy');
+            });
+
+            Route::prefix('receipts')->name('receipts.')->group(function (): void {
+                Route::get('/', [GoodsReceiptController::class, 'index'])
+                    ->middleware('permission:inventory.view')
+                    ->name('index');
+
+                Route::get('form-options', [GoodsReceiptController::class, 'formOptions'])
+                    ->middleware('permission:inventory.receive')
+                    ->name('form-options');
+
+                Route::get('{receipt}', [GoodsReceiptController::class, 'show'])
+                    ->middleware('permission:inventory.view')
+                    ->name('show');
+
+                // ویرایش و حذف ندارد: رسید ثبت‌شده تاریخ است.
+                Route::post('/', [GoodsReceiptController::class, 'store'])
+                    ->middleware('permission:inventory.receive')
+                    ->name('store');
+            });
+
+            Route::prefix('stock')->name('stock.')->group(function (): void {
+                Route::get('/', [StockController::class, 'index'])
+                    ->middleware('permission:inventory.view')
+                    ->name('index');
+
+                Route::get('movements', [StockController::class, 'movements'])
+                    ->middleware('permission:inventory.view')
+                    ->name('movements');
+
+                Route::get('by-owner', [StockController::class, 'byOwner'])
+                    ->middleware('permission:ownership.view')
+                    ->name('by-owner');
+
+                Route::get('products/{product}/lots', [StockController::class, 'lots'])
+                    ->middleware('permission:inventory.view')
+                    ->name('lots');
+
+                Route::post('lots/{lot}/adjust', [StockController::class, 'adjust'])
+                    ->middleware('permission:inventory.adjust')
+                    ->name('adjust');
+            });
+
+            // فاز ۱: سفارش‌ها، پرداخت‌ها
         });
 });
