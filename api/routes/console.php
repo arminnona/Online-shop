@@ -22,3 +22,25 @@ Artisan::command('inspire', function () {
 Schedule::command('shop:expire-festivals')
     ->hourly()
     ->withoutOverlapping();
+
+/*
+ | یادآوری سفارش‌های معوق.
+ |
+ | روزی یک بار و در ساعت کاری: پیامک «پرداخت نکردی» ساعت سه بامداد
+ | بدتر از نفرستادنش است. برچسب معوق خودش لحظه‌ای است و به این دستور
+ | بند نیست؛ فقط یادآوری است.
+ |
+ | @see docs/SPEC.md بخش ۱۳
+ */
+Schedule::command('shop:notify-overdue')
+    ->dailyAt('09:00')
+    ->withoutOverlapping();
+
+/*
+ | یادآوری چک‌های نزدیک سررسید — ۱۰ روز قبل، یک بار.
+ |
+ | @see docs/SPEC.md بخش ۱۴
+ */
+Schedule::command('shop:remind-cheques')
+    ->dailyAt('09:15')
+    ->withoutOverlapping();

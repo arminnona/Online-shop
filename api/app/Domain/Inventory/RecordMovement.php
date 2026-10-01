@@ -71,28 +71,54 @@ final class RecordMovement
     }
 
     /**
-     * عدد دسته را عوض می‌کند.
+     * عددهای دسته را عوض می‌کند.
      *
-     * با `increment`/`decrement` و نه خواندن-و-نوشتن: دو درخواست همزمان
-     * روی یک دسته نباید مقدار هم را پاک کنند. `CHECK` دیتابیس هم پشتش
-     * است، پس رزرو بیشتر از موجودی در بدترین حالت خطا می‌دهد، نه
-     * موجودی غلط.
+     * با `UPDATE … SET col = col + n` و نه خواندن-و-نوشتن: دو درخواست
+     * همزمان روی یک دسته نباید مقدار هم را پاک کنند.
+     *
+     * **خروج با فروش هر دو ستون را کم می‌کند** — کالای رزروشده از انبار
+     * بیرون رفت. برای همین اینجا فهرست ستون است، نه یک ستون.
+     *
+     * شرطِ «به اندازه کافی هست» در خود `UPDATE` می‌آید: اگر ردیفی
+     * به‌روز نشد یعنی موجودی کافی نبود، و این بررسی و به‌روزرسانی در یک
+     * دستور اتمی انجام می‌شوند. `CHECK`های دیتابیس هم پشتشان هستند، پس
+     * بدترین حالت خطاست، نه عدد غلط.
      */
     private function applyToLot(StockLot $lot, StockMovementType $type, int $qty): void
     {
-        $column = $type->movesOnHand() ? 'qty_on_hand' : 'qty_reserved';
+        $columns = [];
 
-        // رزرو با علامت منفی یعنی آزادسازی، پس ستون رزرو همان علامت را
-        // می‌گیرد؛ معکوس کردنی لازم نیست.
-        $affected = DB::table('stock_lots')
-            ->where('id', $lot->id)
-            ->where($column, '>=', $qty < 0 ? -$qty : 0)
-            ->update([
-                $column => DB::raw(sprintf('%s + %d', $column, $qty)),
-                'updated_at' => now(),
-            ]);
+        if ($type->movesOnHand()) {
+            $columns[] = 'qty_on_hand';
+        }
 
-        if ($affected === 0) {
+        if ($type->movesReserved()) {
+            $columns[] = 'qty_reserved';
+        }
+
+        if ($columns === []) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                sprintf('حرکت «%s» هیچ ستونی را عوض نمی‌کند.', $type->label()),
+            );
+        }
+
+        $query = DB::table('stock_lots')->where('id', $lot->id);
+
+        $updates = [];
+
+        foreach ($columns as $column) {
+            // کاهش فقط تا جایی که عدد موجود اجازه می‌دهد.
+            if ($qty < 0) {
+                $query->where($column, '>=', -$qty);
+            }
+
+            $updates[$column] = DB::raw(sprintf('%s + %d', $column, $qty));
+        }
+
+        $updates['updated_at'] = now();
+
+        if ($query->update($updates) === 0) {
             throw ApiException::conflict(
                 'موجودی این دسته برای این حرکت کافی نیست.',
                 ErrorCode::INSUFFICIENT_STOCK,

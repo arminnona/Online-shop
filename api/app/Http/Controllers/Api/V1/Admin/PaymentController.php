@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\PaymentMethod;
+use App\Domain\Payments\PaymentStatus;
+use App\Domain\Payments\RecordPayment;
+use App\Domain\Payments\ReviewPayment;
+use App\Domain\Payments\UpdateChequeStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\PaymentRequest;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * پرداخت‌ها و چک‌ها در پنل ادمین.
+ *
+ * فهرست روی **پرداخت** است و نه سفارش: کار حسابدار «این فیش‌ها را
+ * بررسی کن» است، نه «این سفارش‌ها را». برای همین فیلترهایش هم وضعیت
+ * بررسی و وضعیت چک‌اند.
+ *
+ * @see docs/SPEC.md بخش ۱۴
+ */
+class PaymentController extends Controller
+{
+    public function __construct(
+        private readonly RecordPayment $recordPayment,
+        private readonly ReviewPayment $reviewPayment,
+        private readonly UpdateChequeStatus $updateChequeStatus,
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $query = Payment::query()->with(['order.customer.user']);
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status')->toString());
+        }
+
+        if ($request->filled('method')) {
+            $query->where('method', $request->string('method')->toString());
+        }
+
+        if ($request->filled('cheque_status')) {
+            $query->where('cheque_status', $request->string('cheque_status')->toString());
+        }
+
+        // چک‌های نزدیک سررسید — داشبورد حسابدار همین را می‌خواهد.
+        if ($request->filled('due_within_days')) {
+            $query->where('method', PaymentMethod::Cheque)
+                ->whereNotNull('cheque_due_date')
+                ->whereDate(
+                    'cheque_due_date',
+                    '<=',
+                    now()->addDays($request->integer('due_within_days'))->toDateString(),
+                )
+                ->whereNot('cheque_status', ChequeStatus::Cleared->value);
+        }
+
+        $payments = $query
+            ->orderByDesc('id')
+            ->paginate($this->perPage($request));
+
+        return ApiResponse::paginated(
+            $payments->setCollection(
+                $payments->getCollection()->map(fn (Payment $payment): array => [
+                    'id' => $payment->id,
+                    'order_id' => $payment->order_id,
+                    'order_number' => $payment->order->number,
+                    'customer_name' => $payment->order->customer->user->name,
+
+                    'method' => $payment->method->value,
+                    'method_label' => $payment->method->label(),
+                    'status' => $payment->status->value,
+                    'status_label' => $payment->status->label(),
+
+                    'amount_rial' => $payment->amount_rial,
+                    'paid_at' => $payment->paid_at?->toIso8601String(),
+                    'reference' => $payment->reference,
+
+                    'cheque_status' => $payment->cheque_status?->value,
+                    'cheque_status_label' => $payment->cheque_status?->label(),
+                    'cheque_due_date' => $payment->cheque_due_date?->toDateString(),
+                    'cheque_number' => $payment->cheque_number,
+
+                    'reject_reason' => $payment->reject_reason,
+                ]),
+            ),
+            [
+                'methods' => $this->options(PaymentMethod::cases()),
+                'statuses' => $this->options(PaymentStatus::cases()),
+                'cheque_statuses' => $this->options(ChequeStatus::cases()),
+            ],
+        );
+    }
+
+    /**
+     * ثبت پرداخت از طرف کارمند.
+     *
+     * مشتری خودش هم می‌تواند ثبت کند (پنل مشتری)، ولی کارمند هم لازم
+     * دارد: فیشی که تلفنی اعلام شده یا چکی که دستی تحویل گرفته شده.
+     */
+    public function store(PaymentRequest $request, Order $order): JsonResponse
+    {
+        $payment = ($this->recordPayment)(
+            order: $order,
+            method: $request->paymentMethod(),
+            data: $request->paymentData(),
+            userId: $request->user()?->id,
+        );
+
+        return ApiResponse::created(['payment' => ['id' => $payment->id]]);
+    }
+
+    public function approve(Request $request, Payment $payment): JsonResponse
+    {
+        $payment = $this->reviewPayment->approve($payment, $request->user()?->id);
+
+        return ApiResponse::ok(['payment' => $this->payload($payment)]);
+    }
+
+    public function reject(Request $request, Payment $payment): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], [
+            'reason.required' => 'دلیل رد پرداخت را بنویسید.',
+        ]);
+
+        $payment = $this->reviewPayment->reject($payment, $validated['reason'], $request->user()?->id);
+
+        return ApiResponse::ok(['payment' => $this->payload($payment)]);
+    }
+
+    /** وضعیت بانکی چک: به بانک رفت، پاس شد، یا برگشت. */
+    public function cheque(Request $request, Payment $payment): JsonResponse
+    {
+        $validated = $request->validate([
+            'cheque_status' => ['required', Rule::enum(ChequeStatus::class)],
+        ], [
+            'cheque_status.required' => 'وضعیت تازه چک را انتخاب کنید.',
+        ]);
+
+        $payment = ($this->updateChequeStatus)(
+            payment: $payment,
+            target: ChequeStatus::from($validated['cheque_status']),
+            userId: $request->user()?->id,
+        );
+
+        return ApiResponse::ok(['payment' => $this->payload($payment)]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payload(Payment $payment): array
+    {
+        $payment->refresh()->load('order');
+
+        return [
+            'id' => $payment->id,
+            'status' => $payment->status->value,
+            'status_label' => $payment->status->label(),
+            'cheque_status' => $payment->cheque_status?->value,
+            'cheque_status_label' => $payment->cheque_status?->label(),
+            'reject_reason' => $payment->reject_reason,
+
+            // مبلغ پرداخت‌شده سفارش با هر تصمیم عوض می‌شود؛ پنل باید
+            // بدون درخواست دوم عدد تازه را ببیند.
+            'order' => [
+                'id' => $payment->order->id,
+                'paid_rial' => $payment->order->paid_rial,
+                'outstanding_rial' => $payment->order->outstandingRial(),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<int, PaymentMethod|PaymentStatus|ChequeStatus>  $cases
+     * @return list<array{value: string, label: string}>
+     */
+    private function options(array $cases): array
+    {
+        return array_map(
+            fn (PaymentMethod|PaymentStatus|ChequeStatus $case): array => [
+                'value' => $case->value,
+                'label' => $case->label(),
+            ],
+            $cases,
+        );
+    }
+}

@@ -116,6 +116,14 @@ class Order extends Model
     }
 
     /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->orderBy('id');
+    }
+
+    /**
      * @return HasMany<CreditEntry, $this>
      */
     public function creditEntries(): HasMany
@@ -157,6 +165,18 @@ class Order extends Model
             && $this->payment_due_at->isPast()
             && $this->outstandingRial() > 0
             && in_array($this->stage->value, OrderStage::awaitingPaymentValues(), true);
+    }
+
+    /**
+     * سفارش چک پاس‌نشده دارد — برچسب قرمز SPEC بخش ۱۴.
+     *
+     * فقط چکِ **تأییدشده**: چکی که حسابدار ردش کرده پرداخت نیست و
+     * هشداری هم ندارد.
+     */
+    public function hasUnclearedCheque(): bool
+    {
+        return $this->payments
+            ->contains(fn (Payment $payment): bool => $payment->isUnclearedCheque());
     }
 
     /**

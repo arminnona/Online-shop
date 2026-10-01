@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
+use App\Http\Controllers\Api\V1\Admin\OrderController;
 use App\Http\Controllers\Api\V1\Admin\OwnerController;
 use App\Http\Controllers\Api\V1\Admin\PackageController;
+use App\Http\Controllers\Api\V1\Admin\PaymentController;
 use App\Http\Controllers\Api\V1\Admin\PricingController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
@@ -129,7 +132,23 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('account')->name('account.')
         ->middleware(['auth:sanctum'])
         ->group(function (): void {
-            // فاز ۱: سفارش‌ها، فاکتورها، آدرس‌ها، پروفایل، کیف اعتبار
+            /*
+             | ─── سفارش‌های من ──────────────────────────────────────
+             |
+             | مشتری خودش فیش و چک ثبت می‌کند (SPEC بخش ۱۸). دسترسی
+             | نقشی لازم نیست: هر درخواست با شناسه خود مشتری فیلتر
+             | می‌شود.
+             */
+            Route::prefix('orders')->name('orders.')->group(function (): void {
+                Route::get('/', [AccountOrderController::class, 'index'])->name('index');
+                Route::get('{order}', [AccountOrderController::class, 'show'])->name('show');
+
+                Route::post('{order}/payments', [AccountOrderController::class, 'pay'])
+                    ->middleware('throttle:30,1')
+                    ->name('pay');
+            });
+
+            // فاز ۱: فاکتورها، آدرس‌ها، پروفایل، کیف اعتبار
         });
 
     // ─── پنل شریک ───────────────────────────────────────────────────
@@ -372,6 +391,49 @@ Route::prefix('v1')->group(function (): void {
                     ->name('adjust');
             });
 
-            // فاز ۱: سفارش‌ها، پرداخت‌ها
+            /*
+             | ─── سفارش‌ها ──────────────────────────────────────────
+             |
+             | یک مسیر برای همه گذارهای مرحله، و دسترسی لازم به
+             | **مرحله مقصد** بسته است (نگاشت SPEC بخش ۱۷). بررسی‌اش در
+             | کنترلر است، چون از روی مقصد تعیین می‌شود نه از روی مسیر.
+             */
+            Route::prefix('orders')->name('orders.')->group(function (): void {
+                Route::get('/', [OrderController::class, 'index'])
+                    ->middleware('permission:orders.view')
+                    ->name('index');
+
+                Route::get('{order}', [OrderController::class, 'show'])
+                    ->middleware('permission:orders.view')
+                    ->name('show');
+
+                Route::post('{order}/stage', [OrderController::class, 'advance'])
+                    ->middleware('permission:orders.view')
+                    ->name('stage');
+
+                Route::post('{order}/payments', [PaymentController::class, 'store'])
+                    ->middleware('permission:payments.review')
+                    ->name('payments.store');
+            });
+
+            // ─── پرداخت‌ها و چک‌ها ─────────────────────────────────
+            Route::prefix('payments')->name('payments.')->group(function (): void {
+                Route::get('/', [PaymentController::class, 'index'])
+                    ->middleware('permission:payments.view')
+                    ->name('index');
+
+                Route::post('{payment}/approve', [PaymentController::class, 'approve'])
+                    ->middleware('permission:payments.review')
+                    ->name('approve');
+
+                Route::post('{payment}/reject', [PaymentController::class, 'reject'])
+                    ->middleware('permission:payments.review')
+                    ->name('reject');
+
+                // وضعیت بانکی چک، دسترسی جدا دارد.
+                Route::post('{payment}/cheque', [PaymentController::class, 'cheque'])
+                    ->middleware('permission:cheques.manage')
+                    ->name('cheque');
+            });
         });
 });
