@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\StockController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
+use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use Illuminate\Support\Facades\Route;
 
@@ -77,7 +78,29 @@ Route::prefix('v1')->group(function (): void {
          */
         Route::get('festival', FestivalController::class)->name('festival');
 
-        // فاز ۱: دسته‌ها، محصول، پکیج، جستجو، سبد و ثبت سفارش
+        /*
+         | ─── سبد خرید ──────────────────────────────────────────────
+         |
+         | بدون `auth`: **مهمان هم سبد دارد** (SPEC بخش ۱) و با کوکی
+         | `cart_token` شناسایی می‌شود. اگر کاربر وارد باشد، کوکی
+         | Sanctum خودش مشتری را می‌رساند و سبد همان مشتری است.
+         |
+         | ورود فقط برای **ثبت سفارش** لازم است، نه برای سبد.
+         */
+        Route::prefix('cart')->name('cart.')->group(function (): void {
+            Route::get('/', [CartController::class, 'show'])->name('show');
+            Route::post('items', [CartController::class, 'add'])->name('add');
+            Route::put('items/{cartItem}', [CartController::class, 'update'])->name('update');
+            Route::delete('items/{cartItem}', [CartController::class, 'remove'])->name('remove');
+            Route::delete('/', [CartController::class, 'clear'])->name('clear');
+
+            // انتقال سبد مهمان به حساب، پس از ورود
+            Route::post('adopt', [CartController::class, 'adopt'])
+                ->middleware('auth:sanctum')
+                ->name('adopt');
+        });
+
+        // فاز ۱: دسته‌ها، محصول، پکیج، جستجو و ثبت سفارش
     });
 
     // ─── پنل مشتری ──────────────────────────────────────────────────

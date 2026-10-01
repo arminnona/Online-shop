@@ -106,6 +106,34 @@ return [
         'catalog.default_out_of_stock_behavior' => 'show_label',
         'catalog.default_low_stock_threshold' => 0,
         'inventory.default_allocation_strategy' => 'equal_round_robin',
+
+        /*
+        | درصد ارزش افزوده، به واحد صدم درصد: ۱۰٪ یعنی ۱۰۰۰.
+        |
+        | قیمت‌های سایت **شامل** مالیات‌اند، پس این نرخ برای بیرون کشیدن
+        | مالیات از قیمت به کار می‌رود، نه اضافه کردن به آن
+        | (ACCOUNTING §۴).
+        |
+        | مقدار اولیه از `shop.default_vat_rate_bp` می‌آید تا نصب تازه و
+        | محیط‌های مختلف یک جای تعریف داشته باشند.
+        */
+        'tax.vat_rate_bp' => (int) env('SHOP_DEFAULT_VAT_RATE_BP', 1000),
+
+        /*
+        | هزینه ارسال، مبلغ ثابت به ریال.
+        |
+        | در حساب شرکا نمی‌آید: در «درآمد ارسال» جدا ثبت می‌شود
+        | (ACCOUNTING §۵).
+        */
+        'shipping.flat_rial' => 0,
+
+        /*
+        | سفارش زیر این مبلغ ثبت نمی‌شود. صفر یعنی حد پایینی نیست.
+        |
+        | فروش عمده است و سفارش ۵۰ هزار تومانی هزینه بسته‌بندی و ارسالش
+        | از سودش بیشتر است.
+        */
+        'orders.min_total_rial' => 0,
     ],
 
     /*

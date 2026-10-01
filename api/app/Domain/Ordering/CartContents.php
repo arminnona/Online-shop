@@ -1,0 +1,279 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Ordering;
+
+use App\Domain\Catalog\PackageCapacity;
+use App\Domain\Catalog\PackageShares;
+use App\Domain\Catalog\ProductStatus;
+use App\Domain\Inventory\FreeStock;
+use App\Domain\Pricing\CheckPurchaseLimits;
+use App\Domain\Pricing\ResolvePrice;
+use App\Exceptions\ApiException;
+use App\Models\Cart;
+use App\Models\CartItem;
+use App\Models\Customer;
+use App\Models\Package;
+use App\Models\Product;
+use App\Models\ProductUnit;
+use App\Support\Money;
+use App\Support\Settings;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * سبد، قیمت‌گذاری‌شده و سنجیده.
+ *
+ * هر بار از صفر حساب می‌شود: قیمت گروه، پله تعداد، جشنواره، موجودی و
+ * سقف خرید همه می‌توانند بین افزودن به سبد و پرداخت عوض شوند. سبدی که
+ * عدد کهنه نشان بدهد، مشتری را سر صفحه پرداخت غافلگیر می‌کند.
+ *
+ * مشکل هر ردیف **جلوی نمایش سبد را نمی‌گیرد**: ردیف ناموجود با پیام
+ * خودش نشان داده می‌شود تا مشتری بفهمد چه شده و تصمیم بگیرد. فقط ثبت
+ * سفارش است که مشکل را خطا حساب می‌کند.
+ *
+ * @see docs/SPEC.md بخش ۱۲
+ */
+final class CartContents
+{
+    public function __construct(
+        private readonly ResolvePrice $resolvePrice,
+        private readonly CheckPurchaseLimits $limits,
+        private readonly PackageShares $shares,
+        private readonly PackageCapacity $capacity,
+        private readonly FreeStock $freeStock,
+        private readonly Settings $settings,
+    ) {}
+
+    /**
+     * @return list<CartLine>
+     */
+    public function lines(Cart $cart, ?Customer $customer): array
+    {
+        $cart->loadMissing(['items.item', 'items.unit']);
+
+        $groupId = $customer?->group_id;
+        $vatRateBp = $this->settings->int('tax.vat_rate_bp');
+
+        $lines = [];
+
+        foreach ($cart->items as $row) {
+            $item = $row->item;
+
+            // کالای حذف‌شده نباید کل سبد را بخواباند؛ ردیفش رد می‌شود.
+            if (! $item instanceof Model) {
+                continue;
+            }
+
+            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * جمع‌های سبد.
+     *
+     * فقط ردیف‌های **قابل خرید** جمع می‌شوند: نمایش جمعی که شامل کالای
+     * ناموجود باشد، مبلغی را وعده می‌دهد که در پرداخت عوض می‌شود.
+     *
+     * @param  list<CartLine>  $lines
+     * @return array{
+     *     items_gross_rial: int,
+     *     items_net_rial: int,
+     *     vat_rial: int,
+     *     shipping_rial: int,
+     *     total_rial: int,
+     *     vat_rate_bp: int,
+     *     base_unit_count: int,
+     *     has_problem: bool,
+     *     below_minimum: bool,
+     *     min_total_rial: int
+     * }
+     */
+    public function totals(array $lines): array
+    {
+        $buyable = array_filter($lines, fn (CartLine $line): bool => $line->isBuyable());
+
+        $gross = array_sum(array_map(fn (CartLine $l): int => $l->grossRial, $buyable));
+        $net = array_sum(array_map(fn (CartLine $l): int => $l->netRial, $buyable));
+        $vat = array_sum(array_map(fn (CartLine $l): int => $l->vatRial, $buyable));
+
+        // ارسال مبلغ ثابت است و روی سبد خالی صفر: هزینه ارسال سبد خالی
+        // عددی است که مشتری هیچ‌وقت نمی‌پردازد.
+        $shipping = $buyable === [] ? 0 : $this->settings->int('shipping.flat_rial');
+
+        $minimum = $this->settings->int('orders.min_total_rial');
+
+        return [
+            'items_gross_rial' => $gross,
+            'items_net_rial' => $net,
+            'vat_rial' => $vat,
+            'shipping_rial' => $shipping,
+            'total_rial' => $gross + $shipping,
+            'vat_rate_bp' => $this->settings->int('tax.vat_rate_bp'),
+            'base_unit_count' => array_sum(array_map(fn (CartLine $l): int => $l->baseQty, $buyable)),
+            'has_problem' => count($buyable) !== count($lines),
+            'below_minimum' => $buyable !== [] && $minimum > 0 && $gross < $minimum,
+            'min_total_rial' => $minimum,
+        ];
+    }
+
+    private function line(
+        CartItem $row,
+        Model $item,
+        ?int $groupId,
+        ?Customer $customer,
+        int $vatRateBp,
+    ): CartLine {
+        $factor = $this->factor($item, $row->unit_id);
+        $baseQty = $row->qty * $factor;
+
+        $price = $this->resolvePrice->for($item, $groupId, $baseQty);
+        $gross = $price->unitPriceRial * $baseQty;
+
+        $vat = $this->vat($item, $gross, $row->qty, $vatRateBp);
+        $available = $this->available($item);
+
+        return new CartLine(
+            cartItemId: $row->id,
+            item: $item,
+            itemType: $item->getMorphClass(),
+            qty: $row->qty,
+            baseQty: $baseQty,
+            factor: $factor,
+            unitId: $row->unit_id,
+            unitName: $this->unitName($row, $item),
+            price: $price,
+            grossRial: $gross,
+            netRial: $vat['net'],
+            vatRial: $vat['vat'],
+            available: $available,
+            problem: $this->problem($item, $baseQty, $available, $groupId, $customer),
+        );
+    }
+
+    /**
+     * نام واحدی که تعداد به آن شمرده می‌شود.
+     *
+     * واحد ردیف، و اگر ردیف واحدی نداشت واحد پایه خود محصول: مشتری
+     * باید بداند «۳» یعنی ۳ چه چیزی. پکیج واحد ندارد و خودش یک بسته
+     * است.
+     *
+     * کلید خارجی `unit_id` با حذف واحد null می‌شود، پس پر بودنش یعنی
+     * ردیف واحد قطعاً هست.
+     */
+    private function unitName(CartItem $row, Model $item): ?string
+    {
+        if ($row->unit_id !== null) {
+            return $row->unit->name;
+        }
+
+        if ($item instanceof Product && $item->unit_id !== null) {
+            return $item->unit->name;
+        }
+
+        return null;
+    }
+
+    /**
+     * ضریب تبدیل واحد انتخابی به واحد پایه.
+     *
+     * واحد خالی یا واحد پایه خود محصول ضریب ۱ دارد. واحدی که برای این
+     * محصول تعریف نشده هم ۱ می‌گیرد، نه خطا: ردیف قدیمی سبد پس از حذف
+     * یک واحد فروش نباید سبد را بخواباند.
+     */
+    private function factor(Model $item, ?int $unitId): int
+    {
+        if ($unitId === null || ! $item instanceof Product || $unitId === $item->unit_id) {
+            return 1;
+        }
+
+        $factor = ProductUnit::query()
+            ->where('product_id', $item->id)
+            ->where('unit_id', $unitId)
+            ->value('factor');
+
+        return $factor === null ? 1 : (int) $factor;
+    }
+
+    /**
+     * net و vat یک ردیف.
+     *
+     * پکیج یک عدد معافیت ندارد: هر جزء جداگانه معاف یا مشمول است، پس
+     * مالیاتش از جمع اجزا درمی‌آید (ACCOUNTING §۳ و §۴).
+     *
+     * @return array{net: int, vat: int}
+     */
+    private function vat(Model $item, int $gross, int $qty, int $vatRateBp): array
+    {
+        if ($item instanceof Package) {
+            $net = 0;
+            $vat = 0;
+
+            foreach ($this->shares->split($item, $gross, $qty, $vatRateBp) as $share) {
+                $net += $share['net_rial'];
+                $vat += $share['vat_rial'];
+            }
+
+            return ['net' => $net, 'vat' => $vat];
+        }
+
+        return Money::splitVat(
+            $gross,
+            $vatRateBp,
+            $item instanceof Product && $item->is_tax_exempt,
+        );
+    }
+
+    /** موجودی قابل خرید: برای محصول موجودی آزاد، برای پکیج ظرفیت. */
+    private function available(Model $item): ?int
+    {
+        if ($item instanceof Package) {
+            return $this->capacity->for($item);
+        }
+
+        if ($item instanceof Product) {
+            return $this->freeStock->forSingleSale([$item->id])[$item->id] ?? 0;
+        }
+
+        return null;
+    }
+
+    /**
+     * دلیل اینکه این ردیف قابل خرید نیست، یا null.
+     *
+     * ترتیب مهم است: اول «اصلاً برای فروش نیست»، بعد موجودی، بعد سقف.
+     * گفتن «سقف ماهانه‌ات پر است» درباره کالایی که بایگانی شده، جواب
+     * سؤال اشتباهی است.
+     */
+    private function problem(
+        Model $item,
+        int $baseQty,
+        ?int $available,
+        ?int $groupId,
+        ?Customer $customer,
+    ): ?string {
+        if ($item instanceof Product && $item->status !== ProductStatus::Active) {
+            return 'این کالا دیگر برای فروش نیست.';
+        }
+
+        if ($item instanceof Package && $item->status !== ProductStatus::Active) {
+            return 'این پکیج دیگر برای فروش نیست.';
+        }
+
+        if ($available !== null && $available < $baseQty) {
+            return $available > 0
+                ? sprintf('فقط %s عدد موجود است.', $available)
+                : 'این کالا موجود نیست.';
+        }
+
+        try {
+            $this->limits->check($item, $baseQty, $groupId, $customer?->id);
+        } catch (ApiException $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+}
