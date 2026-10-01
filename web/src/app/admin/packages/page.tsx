@@ -3,11 +3,11 @@
 import { useState } from "react";
 
 import { PackageForm } from "@/components/admin/package-form";
-import { Pagination } from "@/app/admin/products/page";
 import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
+import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import {

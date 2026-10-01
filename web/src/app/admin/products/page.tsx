@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ProductForm } from "@/components/admin/product-form";
+import { Pagination } from "@/components/ui/pagination";
 import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import {
   type ProductFilters,
 } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/auth";
-import { formatNumber, formatToman } from "@/lib/format";
+import { formatToman } from "@/lib/format";
 
 /**
  * فهرست محصولات، با جستجو و فیلتر دسته و وضعیت.
@@ -259,50 +260,6 @@ function ProductTable({
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-export function Pagination({
-  page,
-  lastPage,
-  total,
-  onChange,
-}: {
-  page: number;
-  lastPage: number;
-  total: number;
-  onChange: (page: number) => void;
-}) {
-  if (lastPage <= 1) {
-    return <p className="text-ink-muted text-xs">مجموع {formatNumber(total)} ردیف</p>;
-  }
-
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="text-ink-muted text-xs">
-        صفحه {formatNumber(page)} از {formatNumber(lastPage)} — مجموع{" "}
-        {formatNumber(total)} ردیف
-      </p>
-
-      <div className="flex gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
-        >
-          قبلی
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page >= lastPage}
-          onClick={() => onChange(page + 1)}
-        >
-          بعدی
-        </Button>
-      </div>
     </div>
   );
 }
