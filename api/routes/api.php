@@ -5,10 +5,13 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\PackageController;
+use App\Http\Controllers\Api\V1\Admin\PricingController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
+use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -62,6 +65,14 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('auth:sanctum')
                 ->name('me');
         });
+
+        /*
+         | بخش «محصولات جشنواره» صفحه اصلی.
+         |
+         | بدون `auth`: مهمان هم جشنواره را می‌بیند، با قیمت گروه پیش‌فرض.
+         | اگر کاربر وارد باشد، کوکی Sanctum خودش گروهش را می‌رساند.
+         */
+        Route::get('festival', FestivalController::class)->name('festival');
 
         // فاز ۱: دسته‌ها، محصول، پکیج، جستجو، سبد و ثبت سفارش
     });
@@ -207,6 +218,44 @@ Route::prefix('v1')->group(function (): void {
                     ->name('destroy');
             });
 
-            // فاز ۱: قیمت‌ها، انبار، سفارش‌ها، پرداخت‌ها، تنظیمات
+            /*
+             | ─── قیمت، جشنواره و سقف ───────────────────────────────
+             |
+             | نوع کالا در مسیر است (`products` یا `packages`) چون قیمت
+             | پکیج مستقل از اجزای آن است و همان ساختار را دارد.
+             |
+             | دسترسی: دیدن با `prices.view`، و ذخیره با `prices.edit`.
+             | جشنواره و سقف دسترسی جدا دارند (`festivals.edit` و
+             | `limits.edit`)، ولی چون در یک فرم ذخیره می‌شوند، مسیر
+             | ذخیره هر سه را می‌خواهد.
+             */
+            Route::prefix('pricing')->name('pricing.')->group(function (): void {
+                Route::get('/', [PricingController::class, 'index'])
+                    ->middleware('permission:prices.view')
+                    ->name('index');
+
+                Route::get('{type}/{id}', [PricingController::class, 'show'])
+                    ->middleware('permission:prices.view')
+                    ->whereNumber('id')
+                    ->name('show');
+
+                Route::put('{type}/{id}', [PricingController::class, 'update'])
+                    ->middleware('permission:prices.edit|festivals.edit|limits.edit')
+                    ->whereNumber('id')
+                    ->name('update');
+            });
+
+            // ─── تنظیم‌های سراسری ───────────────────────────────────
+            Route::prefix('settings')->name('settings.')->group(function (): void {
+                Route::get('/', [SettingController::class, 'index'])
+                    ->middleware('permission:settings.manage')
+                    ->name('index');
+
+                Route::put('/', [SettingController::class, 'update'])
+                    ->middleware('permission:settings.manage')
+                    ->name('update');
+            });
+
+            // فاز ۱: انبار، سفارش‌ها، پرداخت‌ها
         });
 });

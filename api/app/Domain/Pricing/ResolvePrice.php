@@ -92,7 +92,9 @@ final class ResolvePrice
      * بارگذاری می‌شوند و بعد همان منطق تک‌کالا روی هر کدام اجرا می‌شود:
      * منطق قیمت یک جا می‌ماند و دو نسخه نمی‌شود.
      *
-     * @param  EloquentCollection<int, Model>  $items
+     * @template TModel of Model
+     *
+     * @param  EloquentCollection<int, TModel>  $items
      * @return array<int, ResolvedPrice> شناسه کالا ← قیمت
      */
     public function forMany(EloquentCollection $items, ?int $groupId, int $qty = 1): array
