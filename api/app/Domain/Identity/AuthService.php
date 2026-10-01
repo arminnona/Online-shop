@@ -95,8 +95,10 @@ final readonly class AuthService
 
         // نشست باید باطل و توکن تازه شود، وگرنه کوکی قدیمی دوباره
         // قابل استفاده می‌ماند.
-        request()->session()->invalidate();
-        request()->session()->regenerateToken();
+        if (request()->hasSession()) {
+            request()->session()->invalidate();
+            request()->session()->regenerateToken();
+        }
 
         /*
          | نگهبان sanctum کاربر را در حافظه خودش کش می‌کند و با خروج از
@@ -157,8 +159,34 @@ final readonly class AuthService
         }
     }
 
+    /**
+     * درخواست، نشست دارد.
+     *
+     * Sanctum فقط درخواستی را stateful می‌کند که هدر Origin یا Referer
+     * آن با `SANCTUM_STATEFUL_DOMAINS` بخواند — و **پورت هم بخشی از
+     * مقدار است**. اگر تنظیم غلط باشد، `request()->session()` خطای
+     * RuntimeException می‌داد و کاربر پاسخ ۵۰۰ می‌دید؛ پیام روشن بهتر
+     * از آن است.
+     *
+     * @throws ApiException
+     */
+    private function guardStatefulRequest(): void
+    {
+        if (request()->hasSession()) {
+            return;
+        }
+
+        throw new ApiException(
+            ErrorCode::SERVICE_UNAVAILABLE,
+            'ورود از این آدرس ممکن نیست. تنظیم SANCTUM_STATEFUL_DOMAINS باید شامل دامنه و پورت سایت باشد.',
+            503,
+        );
+    }
+
     private function completeLogin(User $user): void
     {
+        $this->guardStatefulRequest();
+
         /*
          | بدون «مرا به خاطر بسپار».
          |

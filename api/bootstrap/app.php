@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
@@ -90,9 +91,23 @@ return Application::configure(basePath: dirname(__DIR__))
             return ApiResponse::error(ErrorCode::METHOD_NOT_ALLOWED, 'این روش برای این آدرس مجاز نیست.', 405);
         });
 
-        $exceptions->render(function (TokenMismatchException $e) {
-            // فرانت با دیدن این کد، /sanctum/csrf-cookie را می‌زند و
-            // درخواست را یک بار دوباره می‌فرستد.
+        /*
+         | خطای CSRF.
+         |
+         | لاراول `TokenMismatchException` را قبل از رسیدن به این
+         | رندرکننده‌ها به `HttpException` با کد ۴۱۹ تبدیل می‌کند، پس
+         | تطبیق روی خود استثنا کافی نیست و وضعیت ۴۱۹ هم بررسی می‌شود.
+         | بدون این، پاسخ قالب استاندارد و `code` را نداشت و فرانت
+         | نمی‌فهمید که باید کوکی تازه بگیرد و یک بار دوباره بفرستد.
+         */
+        $exceptions->render(function (Throwable $e): ?JsonResponse {
+            $isCsrf = $e instanceof TokenMismatchException
+                || ($e instanceof HttpExceptionInterface && $e->getStatusCode() === 419);
+
+            if (! $isCsrf) {
+                return null;
+            }
+
             return ApiResponse::error(
                 ErrorCode::CSRF_TOKEN_MISMATCH,
                 'نشست شما تازه‌سازی لازم دارد. صفحه را دوباره باز کنید.',

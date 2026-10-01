@@ -1,0 +1,275 @@
+"use client";
+
+import { useState } from "react";
+
+import { ProductForm } from "@/components/admin/product-form";
+import { Alert } from "@/components/ui/alert";
+import { Badge, statusTone } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { inputClass } from "@/components/ui/field";
+import { LoadingBlock } from "@/components/ui/spinner";
+import { errorMessage } from "@/lib/api/errors";
+import {
+  useArchiveProduct,
+  useCategories,
+  useProducts,
+  type ItemStatus,
+  type Product,
+  type ProductFilters,
+} from "@/lib/api/catalog";
+import { useAuth } from "@/lib/auth";
+import { formatNumber, formatToman } from "@/lib/format";
+
+/**
+ * فهرست محصولات، با جستجو و فیلتر دسته و وضعیت.
+ *
+ * جستجو «ی/ي» و «ک/ك» و اعداد فارسی را یکسان می‌کند — این کار سمت
+ * سرور انجام می‌شود، پس همان قاعده روی داده ذخیره‌شده هم اعمال است.
+ *
+ * @see docs/SPEC.md بخش ۴ و ۱۸
+ */
+export default function ProductsPage() {
+  const { can } = useAuth();
+  const canEdit = can("catalog.edit");
+
+  const [filters, setFilters] = useState<ProductFilters>({});
+  const [searchText, setSearchText] = useState("");
+  const [editingId, setEditingId] = useState<number | null | undefined>(undefined);
+
+  const categories = useCategories();
+  const products = useProducts(filters);
+  const archive = useArchiveProduct();
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-brand text-2xl font-bold">محصول‌ها</h1>
+          <p className="text-ink-muted mt-1 text-sm">
+            بایگانی‌شده‌ها به‌صورت پیش‌فرض نشان داده نمی‌شوند.
+          </p>
+        </div>
+
+        {canEdit && <Button onClick={() => setEditingId(null)}>محصول تازه</Button>}
+      </header>
+
+      <form
+        className="plain-surface grid gap-3 rounded-2xl p-4 sm:grid-cols-[minmax(0,1fr)_12rem_10rem_auto]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setFilters((old) => ({ ...old, q: searchText.trim() || undefined, page: 1 }));
+        }}
+      >
+        <input
+          className={inputClass}
+          placeholder="جستجو در نام، کد کالا، کد IRC یا برند"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          aria-label="جستجو"
+        />
+
+        <select
+          className={inputClass}
+          value={filters.category_id ?? ""}
+          onChange={(event) =>
+            setFilters((old) => ({
+              ...old,
+              category_id:
+                event.target.value === "" ? undefined : Number(event.target.value),
+              page: 1,
+            }))
+          }
+          aria-label="دسته"
+        >
+          <option value="">همه دسته‌ها</option>
+          {(categories.data ?? []).map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className={inputClass}
+          value={filters.status ?? ""}
+          onChange={(event) =>
+            setFilters((old) => ({
+              ...old,
+              status:
+                event.target.value === ""
+                  ? undefined
+                  : (event.target.value as ItemStatus),
+              page: 1,
+            }))
+          }
+          aria-label="وضعیت"
+        >
+          <option value="">به‌جز بایگانی</option>
+          <option value="draft">پیش‌نویس</option>
+          <option value="active">فعال</option>
+          <option value="hidden">مخفی</option>
+          <option value="archived">بایگانی</option>
+        </select>
+
+        <Button type="submit" variant="secondary">
+          جستجو
+        </Button>
+      </form>
+
+      {products.isError && <Alert tone="error">{errorMessage(products.error)}</Alert>}
+      {archive.isError && <Alert tone="error">{errorMessage(archive.error)}</Alert>}
+
+      {products.isLoading ? (
+        <LoadingBlock />
+      ) : (products.data?.rows ?? []).length === 0 ? (
+        <Alert tone="info">محصولی با این شرط پیدا نشد.</Alert>
+      ) : (
+        <>
+          <ProductTable
+            rows={products.data?.rows ?? []}
+            canEdit={canEdit}
+            canDelete={can("catalog.delete")}
+            archiving={archive.isPending}
+            onEdit={setEditingId}
+            onArchive={(id) => archive.mutate(id)}
+          />
+
+          <Pagination
+            page={products.data?.meta.page ?? 1}
+            lastPage={products.data?.meta.last_page ?? 1}
+            total={products.data?.meta.total ?? 0}
+            onChange={(page) => setFilters((old) => ({ ...old, page }))}
+          />
+        </>
+      )}
+
+      {editingId !== undefined && (
+        <ProductForm productId={editingId} onClose={() => setEditingId(undefined)} />
+      )}
+    </div>
+  );
+}
+
+function ProductTable({
+  rows,
+  canEdit,
+  canDelete,
+  archiving,
+  onEdit,
+  onArchive,
+}: {
+  rows: Product[];
+  canEdit: boolean;
+  canDelete: boolean;
+  archiving: boolean;
+  onEdit: (id: number) => void;
+  onArchive: (id: number) => void;
+}) {
+  return (
+    <div className="plain-surface overflow-x-auto rounded-2xl">
+      <table className="w-full text-sm">
+        <thead className="bg-page-tint text-ink-muted text-xs">
+          <tr>
+            <th className="px-4 py-3 text-start font-medium">نام</th>
+            <th className="px-4 py-3 text-start font-medium">کد کالا</th>
+            <th className="px-4 py-3 text-start font-medium">دسته</th>
+            <th className="px-4 py-3 text-start font-medium">قیمت پایه</th>
+            <th className="px-4 py-3 text-start font-medium">واحد</th>
+            <th className="px-4 py-3 text-start font-medium">وضعیت</th>
+            <th className="px-4 py-3" />
+          </tr>
+        </thead>
+
+        <tbody className="divide-line divide-y">
+          {rows.map((row) => (
+            <tr key={row.id} className="hover:bg-page-tint/50">
+              <td className="px-4 py-3">
+                <span className="font-medium">{row.name}</span>
+                {row.is_tax_exempt && (
+                  <Badge tone="neutral" className="ms-2">
+                    معاف از مالیات
+                  </Badge>
+                )}
+              </td>
+              <td className="px-4 py-3" dir="ltr" data-numeric>
+                {row.sku}
+              </td>
+              <td className="text-ink-muted px-4 py-3">{row.category_name ?? "—"}</td>
+              <td className="px-4 py-3" data-numeric>
+                {formatToman(row.base_price_rial)}
+              </td>
+              <td className="text-ink-muted px-4 py-3">{row.unit_name ?? "—"}</td>
+              <td className="px-4 py-3">
+                <Badge tone={statusTone(row.status)}>{row.status_label}</Badge>
+              </td>
+              <td className="px-4 py-3">
+                <span className="flex justify-end gap-1">
+                  {canEdit && (
+                    <Button variant="ghost" size="sm" onClick={() => onEdit(row.id)}>
+                      ویرایش
+                    </Button>
+                  )}
+                  {canDelete && row.status !== "archived" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={archiving}
+                      // حذف نداریم: فاکتورهای قبلی به محصول ارجاع دارند.
+                      onClick={() => onArchive(row.id)}
+                    >
+                      بایگانی
+                    </Button>
+                  )}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Pagination({
+  page,
+  lastPage,
+  total,
+  onChange,
+}: {
+  page: number;
+  lastPage: number;
+  total: number;
+  onChange: (page: number) => void;
+}) {
+  if (lastPage <= 1) {
+    return <p className="text-ink-muted text-xs">مجموع {formatNumber(total)} ردیف</p>;
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-ink-muted text-xs">
+        صفحه {formatNumber(page)} از {formatNumber(lastPage)} — مجموع{" "}
+        {formatNumber(total)} ردیف
+      </p>
+
+      <div className="flex gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page <= 1}
+          onClick={() => onChange(page - 1)}
+        >
+          قبلی
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page >= lastPage}
+          onClick={() => onChange(page + 1)}
+        >
+          بعدی
+        </Button>
+      </div>
+    </div>
+  );
+}

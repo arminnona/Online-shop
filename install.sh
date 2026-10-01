@@ -32,9 +32,12 @@ else
 		# در لوکال گواهی نمی‌گیریم و پورت‌های بالا را نگه می‌داریم
 		set_env CADDY_SITE_ADDRESS "http://localhost"
 		set_env APP_URL "http://localhost:$(get_env CADDY_HTTP_PORT)"
+		# مرورگر هدر Origin را با پورت می‌فرستد؛ بدون پورت ورود می‌شکند.
+		set_env SANCTUM_STATEFUL_DOMAINS "localhost:$(get_env CADDY_HTTP_PORT),localhost"
 	else
 		set_env CADDY_SITE_ADDRESS "$domain"
 		set_env APP_URL "https://$domain"
+		set_env SANCTUM_STATEFUL_DOMAINS "$domain"
 		# روی سرور واقعی باید پورت‌های استاندارد باز باشند
 		if confirm "پورت‌های ۸۰ و ۴۴۳ را برای این سایت استفاده کنم؟"; then
 			set_env CADDY_HTTP_PORT 80
