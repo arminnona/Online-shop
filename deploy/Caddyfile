@@ -23,8 +23,16 @@
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "geolocation=(), microphone=(), camera=()"
-		# هیچ منبع خارجی (فونت، CDN، آنالیتیکس) بارگذاری نمی‌شود
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'"
+		# هیچ منبع خارجی (فونت، CDN، آنالیتیکس) بارگذاری نمی‌شود.
+		#
+		# CSP_SCRIPT_EXTRA فقط در docker-compose.dev.yml مقدار می‌گیرد و
+		# در production خالی است. دلیلش: سرور توسعه نکست هر ماژول را
+		# داخل `eval()` می‌گذارد (`eval-source-map`) و بدون 'unsafe-eval'
+		# هیچ اسکریپتی اجرا نمی‌شود — صفحه روی حالت اولیه گیر می‌کند.
+		#
+		# تنظیم devtool از next.config.ts را امتحان کردیم؛ نکست در حالت
+		# توسعه بازنویسی‌اش می‌کند.
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' {$CSP_SCRIPT_EXTRA:}; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'"
 		-Server
 	}
 
