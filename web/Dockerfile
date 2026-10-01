@@ -8,7 +8,18 @@
 #    prod   فقط خروجی standalone، بدون node_modules کامل
 # ══════════════════════════════════════════════════════════════════════
 
-ARG NODE_VERSION=22-alpine
+# نسخه نود **با شماره وصله** پین شده، نه `22-alpine`.
+#
+# برچسب شناور `22-alpine` روی ۲۲٫۲۳٫۳ رفت و `next build` با همین نسخه
+# Next و React شکست: مرحله prerender با خطای
+# «Cannot read properties of null (reading 'useContext')» می‌خورد، حتی
+# برای یک پروژه خالی با فقط layout و page. روی ۲۲٫۲۱ همان پروژه و همان
+# lockfile بدون خطا ساخته می‌شود.
+#
+# یعنی یک `docker build` بدون هیچ تغییری در کد، می‌توانست خروجی
+# production را از کار بیندازد. برای بالا بردن نسخه، همین عدد عوض شود و
+# build آزمایش شود.
+ARG NODE_VERSION=22.21-alpine
 
 # ─── deps ─────────────────────────────────────────────────────────────
 FROM node:${NODE_VERSION} AS deps

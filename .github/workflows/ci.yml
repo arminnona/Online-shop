@@ -105,7 +105,10 @@ jobs:
       - name: نصب Node
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          # همان نسخه پین‌شده web/Dockerfile. «22» شناور است و وصله
+          # ۲۲٫۲۳٫۳ مرحله prerender نکست را می‌شکند، پس CI می‌توانست
+          # بدون هیچ تغییری در کد سبز یا سرخ شود.
+          node-version: "22.21"
           cache: npm
           cache-dependency-path: web/package-lock.json
 
