@@ -69,6 +69,22 @@ class Customer extends Model
     }
 
     /**
+     * @return HasMany<Order, $this>
+     */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class)->orderByDesc('placed_at');
+    }
+
+    /**
+     * @return HasMany<CreditEntry, $this>
+     */
+    public function creditEntries(): HasMany
+    {
+        return $this->hasMany(CreditEntry::class)->orderByDesc('id');
+    }
+
+    /**
      * @return HasMany<Address, $this>
      */
     public function addresses(): HasMany

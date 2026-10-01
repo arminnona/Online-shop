@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Domain\Identity\Roles;
+use App\Domain\Ordering\OrderMonthlyTally;
 use App\Domain\Pricing\MonthlyPurchaseTally;
-use App\Domain\Pricing\NoOrdersYetTally;
 use App\Models\Category;
 use App\Models\GoodsReceipt;
 use App\Models\Package;
@@ -36,13 +36,17 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Settings::class);
 
         /*
-         | سقف ماهانه به سفارش‌ها نیاز دارد و سفارش هنوز ساخته نشده.
-         | این اتصال در بخش «سفارش» به پیاده‌سازی واقعی عوض می‌شود؛ تا
-         | آن وقت قاعده سقف کامل است ولی سابقه خرید همیشه صفر است.
+         | سقف ماهانه، از سفارش‌های واقعی.
          |
-         | @see docs/ROADMAP.md فاز ۱ — سفارش
+         | پیش از ساخته شدن جدول سفارش، `NoOrdersYetTally` اینجا بسته
+         | بود و همیشه صفر برمی‌گرداند؛ قاعده سقف از همان موقع کامل
+         | نوشته و تست شده بود و تنها چیزی که عوض شد همین یک خط است.
+         | آن کلاس نگه داشته شده تا تستی که سابقه خرید برایش مهم نیست
+         | بتواند جایش بگذارد.
+         |
+         | @see docs/DECISIONS.md تصمیم ۵۹
          */
-        $this->app->bind(MonthlyPurchaseTally::class, NoOrdersYetTally::class);
+        $this->app->bind(MonthlyPurchaseTally::class, OrderMonthlyTally::class);
     }
 
     public function boot(): void
