@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
+use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
@@ -170,7 +171,25 @@ Route::prefix('v1')->group(function (): void {
                     ->name('invoice');
             });
 
-            // فاز ۱: فاکتورها، آدرس‌ها، پروفایل، کیف اعتبار
+            Route::get('dashboard', [ProfileController::class, 'dashboard'])->name('dashboard');
+
+            /*
+             | کیف اعتبار: مانده و دفتر.
+             |
+             | مانده جمع زده می‌شود و ذخیره نمی‌شود (تصمیم ۴۸). مصرف
+             | اعتبار فاز ۲ است؛ این مسیر فقط نشان می‌دهد.
+             */
+            Route::get('credit', [ProfileController::class, 'credit'])->name('credit');
+
+            Route::prefix('addresses')->name('addresses.')->group(function (): void {
+                Route::get('/', [ProfileController::class, 'addresses'])->name('index');
+                Route::post('/', [ProfileController::class, 'storeAddress'])->name('store');
+                Route::put('{address}', [ProfileController::class, 'updateAddress'])->name('update');
+                Route::delete('{address}', [ProfileController::class, 'destroyAddress'])->name('destroy');
+            });
+
+            Route::get('profile', [ProfileController::class, 'profile'])->name('profile');
+            Route::put('profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
         });
 
     // ─── پنل شریک ───────────────────────────────────────────────────

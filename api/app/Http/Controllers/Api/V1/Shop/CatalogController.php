@@ -588,7 +588,10 @@ class CatalogController extends Controller
             return null;
         }
 
-        $rate = $request->user()?->customer?->credit_rate_bp ?? 0;
+        // `??` خودش خواندنِ null را می‌پوشاند، پس `?->` روی آخرین حلقه
+        // اضافه است و PHPStan حق دارد. مشتری را جدا می‌گیریم.
+        $customer = $request->user()?->customer;
+        $rate = $customer === null ? 0 : $customer->credit_rate_bp;
 
         if ($rate <= 0) {
             return null;

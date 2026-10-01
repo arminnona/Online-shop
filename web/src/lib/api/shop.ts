@@ -1,0 +1,271 @@
+/**
+ * نوع‌ها و hookهای کاتالوگ عمومی فروشگاه.
+ *
+ * مبالغ همه ریال و عدد صحیح‌اند؛ تبدیل به تومان فقط در لحظه نمایش.
+ *
+ * هیچ قیمتی اینجا حساب نمی‌شود. قیمت گروه مشتری و پله و جشنواره همه
+ * سمت سرور حل شده‌اند و فرانت فقط `unit_price_rial` و
+ * `compare_at_rial` را نشان می‌دهد — دو جا حساب کردن یعنی روزی دو عدد
+ * مختلف.
+ *
+ * @see api/app/Http/Controllers/Api/V1/Shop/CatalogController.php
+ * @see docs/SPEC.md بخش ۱۸
+ */
+
+import { useQuery } from "@tanstack/react-query";
+
+import { api, type ApiMeta } from "@/lib/api/client";
+
+/* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
+
+export type ItemType = "product" | "package";
+
+export interface ShopImage {
+  url: string;
+  thumb_url: string;
+  alt: string | null;
+  width?: number | null;
+  height?: number | null;
+  is_primary?: boolean;
+}
+
+/** کارت کالا — همان چیزی که هر فهرست فروشگاه نشان می‌دهد. */
+export interface ShopCard {
+  id: number;
+  type: ItemType;
+  name: string;
+  slug: string;
+  unit_price_rial: number;
+  /** قیمت خط‌خورده، یا null اگر چیزی برای خط زدن نیست. */
+  compare_at_rial: number | null;
+  price_source: string;
+  is_available: boolean;
+  image: ShopImage | null;
+  unit_name: string | null;
+}
+
+export interface ShopCategory {
+  id: number;
+  parent_id: number | null;
+  name: string;
+  slug: string;
+  description: string | null;
+  image: ShopImage | null;
+}
+
+export interface ShopBrand {
+  name: string;
+  tagline: string | null;
+  phone: string | null;
+  address: string | null;
+  primary_color: string | null;
+}
+
+export interface ShopFilter {
+  key: string;
+  name: string;
+  type: string;
+  options: string[] | null;
+  unit_label: string | null;
+}
+
+export interface SalesUnitOption {
+  unit_id: number | null;
+  name: string | null;
+  factor: number;
+}
+
+export interface ShopProduct {
+  id: number;
+  type: "product";
+  name: string;
+  slug: string;
+  description: string | null;
+  brand: string | null;
+  category: { name: string; slug: string } | null;
+  unit_name: string | null;
+  sales_units: SalesUnitOption[];
+  unit_price_rial: number;
+  compare_at_rial: number | null;
+  price_source: string;
+  is_tax_exempt: boolean;
+  is_available: boolean;
+  /** عدد دقیق فقط در صفحه محصول می‌آید. */
+  available_qty: number;
+  credit_per_unit_rial: number | null;
+  limits: { remaining_this_month: number | null };
+  gallery: ShopImage[];
+  attributes: { rows?: { name: string; value: unknown; unit_label: string | null }[] };
+  notes: { title: string; body: string }[];
+  festival_ends_at: string | null;
+}
+
+export interface ShopPackage {
+  id: number;
+  type: "package";
+  name: string;
+  slug: string;
+  description: string | null;
+  unit_price_rial: number;
+  compare_at_rial: number | null;
+  price_source: string;
+  is_available: boolean;
+  available_qty: number;
+  credit_per_unit_rial: number | null;
+  limits: { remaining_this_month: number | null };
+  gallery: ShopImage[];
+  items: {
+    product_name: string;
+    product_slug: string;
+    unit_name: string | null;
+    qty: number;
+  }[];
+  festival_ends_at: string | null;
+}
+
+export interface FestivalSection {
+  is_visible: boolean;
+  items: {
+    id: number;
+    type: ItemType;
+    name: string;
+    slug: string;
+    unit_price_rial: number;
+    compare_at_rial: number | null;
+    discount_rial: number;
+    ends_at: string | null;
+  }[];
+  ends_at: string | null;
+}
+
+export type CategoryFilters = {
+  /** `attr[voltage]=۲۲۰` — فقط مشخصه‌های «قابل فیلتر» اعمال می‌شوند. */
+  attr?: Record<string, string>;
+  page?: number;
+};
+
+/* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
+
+export const shopKeys = {
+  brand: ["shop", "brand"] as const,
+  home: ["shop", "home"] as const,
+  categories: ["shop", "categories"] as const,
+  category: (slug: string, filters: CategoryFilters) =>
+    ["shop", "category", slug, filters] as const,
+  product: (slug: string) => ["shop", "product", slug] as const,
+  package: (slug: string) => ["shop", "package", slug] as const,
+  search: (term: string) => ["shop", "search", term] as const,
+  festival: ["shop", "festival"] as const,
+};
+
+/* ─── خواندن ─────────────────────────────────────────────────────────── */
+
+export function useBrand() {
+  return useQuery({
+    queryKey: shopKeys.brand,
+    // نام و رنگ فروشگاه هر روز عوض نمی‌شوند؛ هدر در همه صفحه‌ها همین را
+    // می‌خواهد و نباید در هر جابجایی دوباره گرفته شود.
+    staleTime: 10 * 60_000,
+    queryFn: async () =>
+      (await api.get<{ brand: ShopBrand }>("/shop/brand")).data.brand,
+  });
+}
+
+export function useHome() {
+  return useQuery({
+    queryKey: shopKeys.home,
+    queryFn: async () =>
+      (
+        await api.get<{
+          categories: ShopCategory[];
+          newest: ShopCard[];
+          packages: ShopCard[];
+        }>("/shop/home")
+      ).data,
+  });
+}
+
+export function useShopCategories() {
+  return useQuery({
+    queryKey: shopKeys.categories,
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      (await api.get<{ categories: ShopCategory[] }>("/shop/categories")).data.categories,
+  });
+}
+
+export function useCategoryPage(slug: string, filters: CategoryFilters) {
+  return useQuery({
+    queryKey: shopKeys.category(slug, filters),
+    queryFn: async () => {
+      // `attr` یک شیء است و کلاینت فقط مقدار ساده می‌گیرد، پس به
+      // `attr[key]=value` باز می‌شود.
+      const query: Record<string, string | number | undefined> = {
+        page: filters.page,
+      };
+
+      for (const [key, value] of Object.entries(filters.attr ?? {})) {
+        if (value !== "") query[`attr[${key}]`] = value;
+      }
+
+      const result = await api.get<{
+        category: ShopCategory;
+        filters: ShopFilter[];
+        items: ShopCard[];
+      }>(`/shop/categories/${encodeURIComponent(slug)}`, { query });
+
+      return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
+  });
+}
+
+export function useShopProduct(slug: string) {
+  return useQuery({
+    queryKey: shopKeys.product(slug),
+    queryFn: async () =>
+      (
+        await api.get<{ product: ShopProduct }>(
+          `/shop/products/${encodeURIComponent(slug)}`,
+        )
+      ).data.product,
+  });
+}
+
+export function useShopPackage(slug: string) {
+  return useQuery({
+    queryKey: shopKeys.package(slug),
+    queryFn: async () =>
+      (
+        await api.get<{ package: ShopPackage }>(
+          `/shop/packages/${encodeURIComponent(slug)}`,
+        )
+      ).data.package,
+  });
+}
+
+export function useShopSearch(term: string) {
+  return useQuery({
+    queryKey: shopKeys.search(term),
+    enabled: term.trim() !== "",
+    queryFn: async () =>
+      (
+        await api.get<{ term: string; items: ShopCard[] }>("/shop/search", {
+          query: { q: term },
+        })
+      ).data,
+  });
+}
+
+export function useFestival() {
+  return useQuery({
+    queryKey: shopKeys.festival,
+    queryFn: async () => (await api.get<FestivalSection>("/shop/festival")).data,
+  });
+}
+
+/** آدرس صفحه یک کالا؛ محصول و پکیج مسیر جدا دارند. */
+export function itemHref(item: { type: ItemType; slug: string }): string {
+  const base = item.type === "package" ? "/packages" : "/products";
+
+  return `${base}/${encodeURIComponent(item.slug)}`;
+}
