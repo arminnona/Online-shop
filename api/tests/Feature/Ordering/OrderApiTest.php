@@ -311,3 +311,129 @@ it('keeps the admin order list away from a customer', function (): void {
 
     expect(Order::query()->count())->toBe(1);
 });
+
+/* ─── کانبان ─────────────────────────────────────────────────────── */
+
+/**
+ * ردیف سفارش کمینه برای تست‌های کانبان.
+ *
+ * `Order` فکتوری ندارد (و نباید داشته باشد: ثبت واقعی‌اش `PlaceOrder`
+ * است با رزرو و تخصیص). ولی کانبان فقط چیدن ردیف‌های موجود در ستون‌هاست
+ * و آزمودنش نیازی به یک سفارش واقعاً تخصیص‌یافته ندارد؛ یک ردیف ساده
+ * با همان مشتری آزمون کافی است.
+ */
+function minimalOrder(Customer $customer, OrderStage $stage, array $overrides = []): Order
+{
+    static $sequence = 0;
+    $sequence++;
+
+    return Order::query()->create(array_merge([
+        'number' => '14050710-TEST'.$sequence,
+        'customer_id' => $customer->id,
+        'group_id' => $customer->group_id,
+        'stage' => $stage,
+        'items_gross_rial' => 1_000_000,
+        'items_net_rial' => 1_000_000,
+        'vat_rial' => 0,
+        'shipping_rial' => 0,
+        'credit_used_rial' => 0,
+        'total_rial' => 1_000_000,
+        'paid_rial' => 0,
+        'vat_rate_bp' => 0,
+        'earned_credit_rial' => 0,
+        'placed_at' => now(),
+    ], $overrides));
+}
+
+it('places every order in the column of its own stage', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $response = $this->getJson('/api/v1/admin/orders/board');
+
+    $response->assertOk();
+
+    $columns = collect($response->json('data.columns'));
+
+    expect($columns)->toHaveCount(10)
+        ->and($columns->pluck('stage')->all())->toBe([
+            'placed', 'awaiting_payment', 'payment_review', 'confirmed',
+            'picking', 'packing', 'shipped', 'delivered', 'closed', 'cancelled',
+        ]);
+
+    $ownColumn = $columns->firstWhere('stage', $this->order->stage->value);
+
+    expect($ownColumn['total'])->toBe(1)
+        ->and($ownColumn['orders'])->toHaveCount(1)
+        ->and($ownColumn['orders'][0]['number'])->toBe($this->order->number)
+        ->and($ownColumn['orders'][0]['next_stages'])->not->toBeEmpty();
+
+    $emptyColumn = $columns->firstWhere('stage', 'closed');
+    expect($emptyColumn['total'])->toBe(0)
+        ->and($emptyColumn['orders'])->toBe([]);
+});
+
+it('caps a board column and still reports its real total', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    for ($i = 0; $i < 25; $i++) {
+        minimalOrder($this->buyer, OrderStage::Placed);
+    }
+
+    $response = $this->getJson('/api/v1/admin/orders/board');
+
+    $placedColumn = collect($response->json('data.columns'))->firstWhere('stage', 'placed');
+
+    expect($placedColumn['total'])->toBe(25)
+        ->and($placedColumn['orders'])->toHaveCount(20);
+});
+
+it('orders a board column oldest-first, unlike the newest-first list', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $older = minimalOrder($this->buyer, OrderStage::Placed, ['placed_at' => now()->subDays(3)]);
+    minimalOrder($this->buyer, OrderStage::Placed, ['placed_at' => now()]);
+
+    $response = $this->getJson('/api/v1/admin/orders/board');
+
+    $placedColumn = collect($response->json('data.columns'))->firstWhere('stage', 'placed');
+
+    expect($placedColumn['orders'][0]['number'])->toBe($older->number);
+});
+
+it('filters the board by the same search as the list', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $response = $this->getJson('/api/v1/admin/orders/board?q='.$this->order->number);
+
+    $ownColumn = collect($response->json('data.columns'))->firstWhere('stage', $this->order->stage->value);
+    expect($ownColumn['total'])->toBe(1);
+
+    $response = $this->getJson('/api/v1/admin/orders/board?q=نیست-چنین-شماره‌ای');
+
+    $ownColumn = collect($response->json('data.columns'))->firstWhere('stage', $this->order->stage->value);
+    expect($ownColumn['total'])->toBe(0);
+});
+
+it('keeps the board behind the same permission as the list', function (): void {
+    $user = User::factory()->create();
+    ($this->loginAs)($user);
+
+    $response = $this->getJson('/api/v1/admin/orders/board');
+
+    $response->assertForbidden();
+});
+
+it('carries the summary fields into board rows too', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $response = $this->getJson('/api/v1/admin/orders/board');
+
+    $column = collect($response->json('data.columns'))->firstWhere('stage', $this->order->stage->value);
+    $row = $column['orders'][0];
+
+    expect($row)->toHaveKeys([
+        'id', 'number', 'stage', 'stage_label', 'customer_name', 'customer_mobile',
+        'group_name', 'total_rial', 'outstanding_rial', 'placed_at', 'is_overdue',
+        'has_uncleared_cheque', 'next_stages',
+    ]);
+});

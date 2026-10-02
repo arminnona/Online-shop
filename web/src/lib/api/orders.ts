@@ -58,6 +58,9 @@ export interface OrderRow {
   /** مشتق است و ذخیره نشده؛ قاعده‌اش روی مدل سفارش است. */
   is_overdue: boolean;
   has_uncleared_cheque: boolean;
+
+  /** مرحله‌های مجاز بعدی؛ پنل (فهرست و کانبان) دکمه‌ها را از همین می‌سازد. */
+  next_stages: { value: OrderStage; label: string; permission: string }[];
 }
 
 export interface OrderShare {
@@ -176,9 +179,6 @@ export interface OrderDetail extends OrderRow {
     phone: string | null;
   };
 
-  /** مرحله‌های مجاز بعدی؛ پنل دکمه‌ها را از همین می‌سازد. */
-  next_stages: { value: OrderStage; label: string; permission: string }[];
-
   lines: OrderLine[];
   payments: OrderPayment[];
   timeline: OrderTimelineEntry[];
@@ -231,6 +231,7 @@ export type PaymentFilters = {
 export const orderKeys = {
   all: ["orders"] as const,
   list: (filters: OrderFilters) => ["orders", "list", filters] as const,
+  board: (q: string) => ["orders", "board", q] as const,
   detail: (id: number) => ["orders", "detail", id] as const,
   payments: (filters: PaymentFilters) => ["orders", "payments", filters] as const,
 };
@@ -257,6 +258,31 @@ export function useOrders(filters: OrderFilters) {
         stages: (result.meta?.stages ?? []) as Option[],
       };
     },
+  });
+}
+
+export interface OrderBoardColumn {
+  stage: OrderStage;
+  label: string;
+  /** تعداد واقعی این ستون؛ می‌تواند از طول `orders` بیشتر باشد (سقف نمایش). */
+  total: number;
+  orders: OrderRow[];
+}
+
+/**
+ * نمای کانبان — همان فهرست، چیده‌شده در ستون هر مرحله.
+ *
+ * @see api/app/Http/Controllers/Api/V1/Admin/OrderController.php — docs/ROADMAP.md
+ */
+export function useOrderBoard(q: string) {
+  return useQuery({
+    queryKey: orderKeys.board(q),
+    queryFn: async () =>
+      (
+        await api.get<{ columns: OrderBoardColumn[] }>("/admin/orders/board", {
+          query: { q: q === "" ? undefined : q },
+        })
+      ).data.columns,
   });
 }
 

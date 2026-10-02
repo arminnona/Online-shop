@@ -58,7 +58,26 @@ final class OrderResource
 
             'is_overdue' => $order->isOverdue(),
             'has_uncleared_cheque' => $order->hasUnclearedCheque(),
+
+            // کانبان با همین دکمه‌ها را می‌سازد، نه با فهرست دستی —
+            // همان دلیلی که `full()` این فیلد را دارد.
+            'next_stages' => self::nextStages($order),
         ];
+    }
+
+    /**
+     * @return list<array<string, string>>
+     */
+    private static function nextStages(Order $order): array
+    {
+        return array_map(
+            fn ($stage): array => [
+                'value' => $stage->value,
+                'label' => $stage->label(),
+                'permission' => $stage->permissionToEnter(),
+            ],
+            $order->stage->nextStages(),
+        );
     }
 
     /**
@@ -101,14 +120,7 @@ final class OrderResource
 
             // مرحله‌هایی که از اینجا می‌شود رفت — پنل با همین دکمه‌ها را
             // می‌سازد، نه با فهرست دستی.
-            'next_stages' => array_map(
-                fn ($stage): array => [
-                    'value' => $stage->value,
-                    'label' => $stage->label(),
-                    'permission' => $stage->permissionToEnter(),
-                ],
-                $order->stage->nextStages(),
-            ),
+            'next_stages' => self::nextStages($order),
 
             'lines' => $order->lines->map(fn (OrderLine $line): array => self::line($line))->all(),
             'payments' => $order->payments->map(fn (Payment $p): array => self::payment($p))->all(),

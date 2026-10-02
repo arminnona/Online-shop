@@ -486,6 +486,12 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('permission:orders.view')
                     ->name('index');
 
+                // پیش از `{order}` می‌آید، وگرنه «board» شناسه سفارش
+                // خوانده می‌شود (همان نکته‌ای که مسیر bulk محصول دارد).
+                Route::get('board', [OrderController::class, 'board'])
+                    ->middleware('permission:orders.view')
+                    ->name('board');
+
                 Route::get('{order}', [OrderController::class, 'show'])
                     ->middleware('permission:orders.view')
                     ->name('show');

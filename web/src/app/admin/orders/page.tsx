@@ -3,7 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { OrderBoard } from "@/components/admin/order-board";
 import { OrderDetailPanel } from "@/components/admin/order-detail";
+import { IconGrid, IconList } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,16 +15,23 @@ import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { useOrders, type OrderRow } from "@/lib/api/orders";
+import { cn } from "@/lib/cn";
 import { formatJalaliShort, formatToman } from "@/lib/format";
 
 /**
  * فهرست سفارش‌ها.
  *
- * صفحه کانبان به فاز ۲ رفت (تصمیم کاربر)؛ فیلتر مرحله همان کار را با
- * یک جدول انجام می‌دهد و روی موبایل هم کار می‌کند.
+ * **دو نما برای یک فهرست:** جدول برای مرور و فیلتر دقیق (موبایل هم
+ * کار می‌کند)، کانبان برای دیدن همه مرحله‌ها یکجا و جابجایی سریع. فاز ۱
+ * فقط جدول داشت (تصمیم کاربر)؛ کانبان در فاز ۲ اضافه شد.
+ *
+ * انتخاب نما در localStorage می‌ماند، نه در آدرس: مثل تم تاریک، یک
+ * ترجیح شخصی است و نه فیلتری که باید قابل اشتراک باشد.
  *
  * دو فیلتر «معوق» و «چک نقد نشده» کنار هم‌اند چون همان دو سؤالی هستند
- * که صبح اول وقت پرسیده می‌شوند (SPEC بخش ۱۳).
+ * که صبح اول وقت پرسیده می‌شوند (SPEC بخش ۱۳). این دو و فیلتر مرحله
+ * فقط در نمای جدول معنا دارند — کانبان خودش همه مرحله‌ها را کنار هم
+ * نشان می‌دهد.
  *
  * **فیلترها از آدرس خوانده می‌شوند.** داشبورد روی هر کارت عددی لینک
  * می‌دهد و آن لینک باید دقیقاً همان فهرستی را باز کند که عدد از آن
@@ -35,6 +44,8 @@ import { formatJalaliShort, formatToman } from "@/lib/format";
  *
  * @see docs/SPEC.md بخش ۱۳
  */
+const VIEW_KEY = "admin.orders.view";
+
 export default function OrdersPage() {
   // `useSearchParams` مرز رندر سمت کلاینت می‌خواهد.
   return (
@@ -55,6 +66,19 @@ function OrdersList() {
   );
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [view, setView] = useState<"list" | "board">(() => {
+    if (typeof window === "undefined") return "list";
+    return window.localStorage.getItem(VIEW_KEY) === "board" ? "board" : "list";
+  });
+
+  const setViewPersisted = (next: "list" | "board") => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // ترجیح نما مهم نیست که از دست برود.
+    }
+  };
 
   const orders = useOrders({
     q: search || undefined,
@@ -68,11 +92,51 @@ function OrdersList() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-brand text-2xl font-bold">سفارش‌ها</h1>
-        <p className="text-ink-muted mt-1 text-sm">
-          برچسب «معوق» لحظه‌ای حساب می‌شود و در جایی ذخیره نشده، پس همیشه درست است.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-brand text-2xl font-bold">سفارش‌ها</h1>
+          <p className="text-ink-muted mt-1 text-sm">
+            برچسب «معوق» لحظه‌ای حساب می‌شود و در جایی ذخیره نشده، پس همیشه درست است.
+          </p>
+        </div>
+
+        <div
+          className="border-line bg-surface/50 inline-flex rounded-2xl border p-0.5"
+          role="radiogroup"
+          aria-label="نمای سفارش‌ها"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={view === "list"}
+            onClick={() => setViewPersisted("list")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
+              view === "list"
+                ? "bg-brand text-white"
+                : "text-ink-muted hover:bg-page-tint",
+            )}
+          >
+            <IconList className="size-4" />
+            جدول
+          </button>
+
+          <button
+            type="button"
+            role="radio"
+            aria-checked={view === "board"}
+            onClick={() => setViewPersisted("board")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
+              view === "board"
+                ? "bg-brand text-white"
+                : "text-ink-muted hover:bg-page-tint",
+            )}
+          >
+            <IconGrid className="size-4" />
+            کانبان
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -87,51 +151,57 @@ function OrdersList() {
           }}
         />
 
-        <select
-          className={inputClass + " max-w-[12rem]"}
-          aria-label="مرحله سفارش"
-          value={stage}
-          onChange={(event) => {
-            setStage(event.target.value);
-            reset();
-          }}
-        >
-          <option value="">همه مرحله‌ها</option>
-          {(orders.data?.stages ?? []).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        {view === "list" && (
+          <>
+            <select
+              className={inputClass + " max-w-[12rem]"}
+              aria-label="مرحله سفارش"
+              value={stage}
+              onChange={(event) => {
+                setStage(event.target.value);
+                reset();
+              }}
+            >
+              <option value="">همه مرحله‌ها</option>
+              {(orders.data?.stages ?? []).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={overdue}
-            onChange={(event) => {
-              setOverdue(event.target.checked);
-              reset();
-            }}
-          />
-          معوق
-        </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={overdue}
+                onChange={(event) => {
+                  setOverdue(event.target.checked);
+                  reset();
+                }}
+              />
+              معوق
+            </label>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={unclearedCheque}
-            onChange={(event) => {
-              setUnclearedCheque(event.target.checked);
-              reset();
-            }}
-          />
-          چک نقد نشده
-        </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={unclearedCheque}
+                onChange={(event) => {
+                  setUnclearedCheque(event.target.checked);
+                  reset();
+                }}
+              />
+              چک نقد نشده
+            </label>
+          </>
+        )}
       </div>
 
-      {orders.isError && <Alert tone="error">{errorMessage(orders.error)}</Alert>}
-
-      {orders.isLoading ? (
+      {view === "board" ? (
+        <OrderBoard search={search} />
+      ) : orders.isError ? (
+        <Alert tone="error">{errorMessage(orders.error)}</Alert>
+      ) : orders.isLoading ? (
         <LoadingBlock />
       ) : (
         <div className="plain-surface overflow-x-auto rounded-2xl">
@@ -165,12 +235,14 @@ function OrdersList() {
         </div>
       )}
 
-      <Pagination
-        page={Number(orders.data?.meta.page ?? 1)}
-        lastPage={Number(orders.data?.meta.last_page ?? 1)}
-        total={Number(orders.data?.meta.total ?? 0)}
-        onChange={setPage}
-      />
+      {view === "list" && (
+        <Pagination
+          page={Number(orders.data?.meta.page ?? 1)}
+          lastPage={Number(orders.data?.meta.last_page ?? 1)}
+          total={Number(orders.data?.meta.total ?? 0)}
+          onChange={setPage}
+        />
+      )}
 
       {openId !== null && (
         <Modal

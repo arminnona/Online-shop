@@ -33,6 +33,9 @@ use Illuminate\Validation\Rule;
  */
 class OrderController extends Controller
 {
+    /** سقف نمایش هر ستون کانبان؛ بیشترش «دیدن همه» را می‌زند. */
+    private const BOARD_COLUMN_CAP = 20;
+
     public function __construct(
         private readonly AdvanceStage $advanceStage,
         private readonly InvoicePdf $invoicePdf,
@@ -88,6 +91,61 @@ class OrderController extends Controller
     public function show(Order $order): JsonResponse
     {
         return ApiResponse::ok(['order' => OrderResource::full($order)]);
+    }
+
+    /**
+     * نمای کانبان: همان فهرست، چیده‌شده در ستون هر مرحله.
+     *
+     * نمای دیگری از همان فهرست است، نه داده دیگر (تصمیم کاربر، ثبت‌شده
+     * در ROADMAP). هر ستون **سقف دارد** — کانبان برای نگاه سریع است، نه
+     * برای دیدن هزار سفارش بسته‌شده؛ کسی که بیشتر از سقف لازم دارد،
+     * «دیدن همه» را می‌زند و همان فهرست فیلترشده صفحه‌بندی‌شده را باز
+     * می‌کند. `total` واقعی هر ستون هم می‌آید تا این دکمه فقط وقتی باشد
+     * که چیزی برای دیدن بیشتر هست.
+     *
+     * ترتیب داخل ستون **قدیمی‌ترین اول** است، برخلاف فهرست معمولی که
+     * تازه‌ترین اول را نشان می‌دهد: کانبان صف کار است، و سفارشی که
+     * زودتر به این مرحله رسیده، زودتر باید از آن بیرون برود.
+     *
+     * @see docs/SPEC.md بخش ۱۳
+     */
+    public function board(Request $request): JsonResponse
+    {
+        $term = $request->filled('q') ? $request->string('q')->toString() : null;
+
+        $columns = [];
+
+        foreach (OrderStage::cases() as $stage) {
+            $query = Order::query()
+                ->with(['customer.user', 'group', 'payments'])
+                ->where('stage', $stage->value);
+
+            if ($term !== null) {
+                $query->where(function ($inner) use ($term): void {
+                    $inner->where('number', 'ilike', "%{$term}%")
+                        ->orWhereHas('customer.user', fn ($user) => $user
+                            ->where('name', 'ilike', "%{$term}%")
+                            ->orWhere('mobile', 'ilike', "%{$term}%"));
+                });
+            }
+
+            $total = (clone $query)->count();
+
+            $orders = $query
+                ->orderBy('placed_at')
+                ->orderBy('id')
+                ->limit(self::BOARD_COLUMN_CAP)
+                ->get();
+
+            $columns[] = [
+                'stage' => $stage->value,
+                'label' => $stage->label(),
+                'total' => $total,
+                'orders' => $orders->map(fn (Order $order): array => OrderResource::summary($order))->all(),
+            ];
+        }
+
+        return ApiResponse::ok(['columns' => $columns]);
     }
 
     /**
