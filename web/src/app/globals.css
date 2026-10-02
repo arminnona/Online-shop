@@ -1,19 +1,26 @@
 @import "tailwindcss";
 
 /* ══════════════════════════════════════════════════════════════════════
-   سبک شیشه‌ای ساده با رنگ اصلی سرمه‌ای.
-   افکت شیشه فقط روی کارت‌ها، هدر و منوها است. جدول‌ها و فرم‌های
-   پرجزئیات زمینه ساده دارند تا خوانا بمانند.
+   بنیاد طراحی فروشگاه.
 
-   نام فروشگاه، لوگو و رنگ اصلی از تنظیمات قابل تغییرند: ادمین که رنگ
-   را عوض کند، متغیر --brand روی <html> بازنویسی می‌شود و بقیه رنگ‌ها
-   از همان مشتق می‌شوند.
+   سه لایه دارد و همین ترتیب را هم نگه می‌دارد:
+
+   ۱. توکن‌های ثابت (`@theme`) — طیف رنگ پیش‌فرض، فونت، شعاع، سایه و
+      انیمیشن. اینها طراحی پایه‌اند و از تنظیمات عوض نمی‌شوند.
+   ۲. توکن‌های سطح صفحه (`:root`) — زمینه، متن، خط، شیشه. دو حالت روشن
+      و تاریک دارند.
+   ۳. ابزارها (`@utility`) — شیشه، برجستگی، ریل افقی، اسکلت بارگذاری.
+
+   رنگ اصلی فروشگاه از تنظیمات می‌آید: ادمین که رنگ را عوض کند، `--brand`
+   روی `<html>` بازنویسی می‌شود. بقیه رنگ‌های برند (روشن، تیره، کم‌رنگ،
+   هاله) با `color-mix` از همان یکی مشتق می‌شوند، پس عوض کردن یک متغیر
+   کل سایت را هماهنگ عوض می‌کند و هیچ‌جا رنگ دوم دستی نوشته نمی‌شود.
 
    @see docs/SPEC.md بخش ۲۰
    ══════════════════════════════════════════════════════════════════════ */
 
 @theme {
-  /* ─── رنگ برند (سرمه‌ای) ─────────────────────────────────────────── */
+  /* ─── طیف برند پیش‌فرض (سرمه‌ای) ─────────────────────────────────── */
   --color-brand-50: #eff4fb;
   --color-brand-100: #dbe6f5;
   --color-brand-200: #bcd0ea;
@@ -36,16 +43,29 @@
 
   /* عدد فارسی در متن، عدد انگلیسی در جدول و فرم */
   --font-numeric: var(--font-vazirmatn), system-ui, sans-serif;
+
+  /* ─── شعاع ───────────────────────────────────────────────────────── */
+  /* کارت‌های بزرگ شعاع بزرگ‌تری از پیش‌فرض تیلویند می‌خواهند. */
+  --radius-4xl: 1.75rem;
+  --radius-5xl: 2.25rem;
+
+  /* ─── انیمیشن ────────────────────────────────────────────────────── */
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-pulse-soft: pulse-soft 2.6s ease-in-out infinite;
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   توکن‌های سطح صفحه. هر دو حالت روشن و تاریک تعریف می‌شوند.
+   توکن‌های سطح صفحه
    ══════════════════════════════════════════════════════════════════════ */
 
 :root {
   --page: #f4f6fb;
   --page-tint: #e7ecf6;
   --surface: #ffffff;
+  /* سطح دوم: برای ردیف‌های یک‌درمیان و سربرگ جدول */
+  --surface-2: #f8fafd;
   --ink: #0b1f3a;
   --ink-muted: #56617a;
   --line: #d7deec;
@@ -54,10 +74,31 @@
   --glass-bg: rgb(255 255 255 / 0.68);
   --glass-border: rgb(255 255 255 / 0.75);
   --glass-blur: 16px;
+  --glass-sheen: rgb(255 255 255 / 0.35);
 
-  /* رنگ برند قابل بازنویسی از تنظیمات */
+  /* رنگ برند، قابل بازنویسی از تنظیمات */
   --brand: var(--color-brand-900);
   --brand-soft: var(--color-brand-600);
+
+  /*
+   | رنگ‌های مشتق‌شده از برند.
+   |
+   | با `color-mix` حساب می‌شوند تا ادمین که `--brand` را عوض کرد، همه
+   | اینها هم با او بیایند. `in oklab` انتخاب شد و نه `srgb`: آمیختن در
+   | فضای ادراکی، رنگ میانی را گل‌آلود نمی‌کند.
+   */
+  --brand-tint: color-mix(in oklab, var(--brand) 7%, var(--surface));
+  --brand-tint-2: color-mix(in oklab, var(--brand) 14%, var(--surface));
+  --brand-ring: color-mix(in oklab, var(--brand) 32%, transparent);
+  --brand-ink: #ffffff;
+
+  /* ─── سایه ─────────────────────────────────────────────────────────
+   | سایه‌ها رنگ خاکستری خالص ندارند بلکه ته‌رنگ سرمه‌ای دارند: سایه
+   | خنثی روی زمینه آبی‌فام کثیف به نظر می‌رسد.
+   */
+  --elev-soft: 0 1px 2px rgb(11 31 58 / 0.04), 0 8px 24px -12px rgb(11 31 58 / 0.18);
+  --elev-lift: 0 2px 4px rgb(11 31 58 / 0.05), 0 18px 40px -18px rgb(11 31 58 / 0.3);
+  --elev-pop: 0 4px 8px rgb(11 31 58 / 0.06), 0 32px 64px -24px rgb(11 31 58 / 0.38);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -65,12 +106,21 @@
     --page: #07142a;
     --page-tint: #0b1f3a;
     --surface: #10203c;
+    --surface-2: #0d1b33;
     --ink: #e8eefb;
     --ink-muted: #94a3c4;
     --line: #1f3358;
 
     --glass-bg: rgb(16 32 60 / 0.62);
     --glass-border: rgb(148 163 196 / 0.22);
+    --glass-sheen: rgb(255 255 255 / 0.06);
+
+    --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
+    --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
+
+    --elev-soft: 0 8px 24px -12px rgb(0 0 0 / 0.5);
+    --elev-lift: 0 18px 40px -18px rgb(0 0 0 / 0.6);
+    --elev-pop: 0 32px 64px -24px rgb(0 0 0 / 0.7);
   }
 }
 
@@ -78,23 +128,39 @@
   --page: #07142a;
   --page-tint: #0b1f3a;
   --surface: #10203c;
+  --surface-2: #0d1b33;
   --ink: #e8eefb;
   --ink-muted: #94a3c4;
   --line: #1f3358;
 
   --glass-bg: rgb(16 32 60 / 0.62);
   --glass-border: rgb(148 163 196 / 0.22);
+  --glass-sheen: rgb(255 255 255 / 0.06);
+
+  --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
+  --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
+
+  --elev-soft: 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --elev-lift: 0 18px 40px -18px rgb(0 0 0 / 0.6);
+  --elev-pop: 0 32px 64px -24px rgb(0 0 0 / 0.7);
 }
 
 @theme inline {
   --color-page: var(--page);
   --color-page-tint: var(--page-tint);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-2: var(--brand-tint-2);
+
+  --shadow-soft: var(--elev-soft);
+  --shadow-lift: var(--elev-lift);
+  --shadow-pop: var(--elev-pop);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -107,10 +173,25 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /*
+   | زمینه صفحه سه لایه نور دارد: یک هاله گرم بالا-راست، یک هاله سرد
+   | پایین-چپ، و رنگ پایه. ثابت است و اسکرول نمی‌کند، پس صفحه بلند هم
+   | ته‌رنگ یکدستی دارد و هیچ تصویری هم بارگذاری نمی‌شود.
+   */
   body {
     background:
-      radial-gradient(1200px 600px at 100% -10%, var(--page-tint) 0%, transparent 60%),
+      radial-gradient(
+        1100px 540px at 100% -8%,
+        color-mix(in oklab, var(--brand) 12%, transparent) 0%,
+        transparent 62%
+      ),
+      radial-gradient(
+        900px 520px at -10% 108%,
+        color-mix(in oklab, var(--color-accent-500) 10%, transparent) 0%,
+        transparent 60%
+      ),
       var(--page);
+    background-attachment: fixed;
     color: var(--ink);
   }
 
@@ -129,15 +210,71 @@
     outline: 2px solid var(--color-accent-500);
     outline-offset: 2px;
   }
+
+  /*
+   | بریدن متن چندخطی.
+   |
+   | `line-clamp-N` تیلویند هم هست، ولی این را به‌شکل صفت می‌نویسیم تا
+   | در کامپوننت‌هایی که کلاسشان را از بیرون می‌گیرند قابل تنظیم بماند.
+   */
+  [data-clamp] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  [data-clamp="1"] {
+    -webkit-line-clamp: 1;
+  }
+
+  [data-clamp="2"] {
+    -webkit-line-clamp: 2;
+  }
+
+  [data-clamp="3"] {
+    -webkit-line-clamp: 3;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   ابزارهای سبک شیشه‌ای
+   شیشه
+
+   افکت شیشه فقط روی کارت‌ها، هدر و منوها است. جدول‌ها و فرم‌های
+   پرجزئیات زمینه ساده دارند تا خوانا بمانند (SPEC بخش ۲۰).
    ══════════════════════════════════════════════════════════════════════ */
 
 @utility glass {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+
+/* کارت شیشه‌ای با حاشیه نوری: لبه روشن بالا و سایه نرم پایین، همان
+   حسی که شیشه واقعی زیر نور دارد. */
+@utility glass-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-sheen),
+    var(--elev-soft);
+}
+
+/* شیشه کم‌رنگ‌تر، برای لایه دوم: چیزی که **داخل** یک کارت شیشه‌ای
+   می‌نشیند نباید همان غلظت را داشته باشد وگرنه مرزها گم می‌شوند. */
+@utility glass-soft {
+  background: color-mix(in oklab, var(--surface) 55%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* هدر چسبان: شیشه فقط وقتی معنا دارد که چیزی زیرش رد شود. */
+@utility glass-bar {
+  background: var(--glass-bg);
+  border-bottom: 1px solid var(--glass-border);
   backdrop-filter: blur(var(--glass-blur)) saturate(140%);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
 }
@@ -150,46 +287,17 @@
 
 /* مرورگری که blur را پشتیبانی نمی‌کند، زمینه مات می‌گیرد */
 @supports not (backdrop-filter: blur(1px)) {
-  .glass {
+  .glass,
+  .glass-card,
+  .glass-bar,
+  .glass-soft {
     background: var(--surface);
   }
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   اجزای فروشگاه
-
-   اینجا جایی است که «شیشه» واقعاً دیده می‌شود: کارت محصول، هدر و منو.
-   جدول‌ها و فرم‌های پنل ادمین عمداً `plain-surface` می‌مانند — قاعده
-   خوانایی SPEC بخش ۲۰.
+   اجزای تکرارشونده
    ══════════════════════════════════════════════════════════════════════ */
-
-/* کارت شیشه‌ای با حاشیه نوری: لبه روشن بالا و سایه نرم پایین، همان
-   حسی که شیشه واقعی زیر نور دارد. */
-@utility glass-card {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.35),
-    0 1px 2px rgb(11 31 58 / 0.04),
-    0 8px 24px -12px rgb(11 31 58 / 0.18);
-}
-
-:root[data-theme="dark"] .glass-card,
-.dark-glass {
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.06),
-    0 8px 24px -12px rgb(0 0 0 / 0.5);
-}
-
-/* هدر چسبان: شیشه فقط وقتی معنا دارد که چیزی زیرش رد شود. */
-@utility glass-bar {
-  background: var(--glass-bg);
-  border-bottom: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-}
 
 /* برچسب روی تصویر (تخفیف، ناموجود): باید روی هر تصویری خوانا بماند،
    پس خودش زمینه تیره شیشه‌ای دارد و به رنگ تصویر تکیه نمی‌کند. */
@@ -206,7 +314,7 @@
 }
 
 /*
- | شیب برند برای بنر صفحه اصلی.
+ | شیب برند برای بنر و لوگو.
  |
  | رنگ پایه از --brand می‌آید که ادمین از تنظیمات عوضش می‌کند، پس بنر
  | هم با رنگ فروشگاه هماهنگ می‌ماند و جای دومی برای رنگ ساخته نمی‌شود.
@@ -215,6 +323,128 @@
   background:
     radial-gradient(120% 140% at 85% -20%, var(--color-accent-500) 0%, transparent 55%),
     linear-gradient(135deg, var(--brand) 0%, var(--brand-soft) 100%);
+}
+
+/* همان شیب، ولی روی متن: برای تیترهایی که باید بدرخشند. */
+@utility brand-text {
+  background: linear-gradient(
+    120deg,
+    var(--brand) 0%,
+    var(--brand-soft) 45%,
+    var(--color-accent-500) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/*
+ | برجسته شدن با نشانگر.
+ |
+ | جابجایی عمودی **یک** پیکسل است و نه چهار: کارت‌هایی که زیر موشواره
+ | می‌پرند، شبکه را بی‌قرار می‌کنند. کار اصلی را سایه می‌کند نه حرکت.
+ */
+@utility hover-lift {
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s;
+}
+
+.hover-lift:hover,
+.hover-lift:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--elev-lift);
+}
+
+/*
+ | ریل افقی: ردیفی که با انگشت کشیده می‌شود و روی هر کارت می‌ایستد.
+ |
+ | برای «دسته‌ها» و «پیشنهادها» از شبکه بهتر است: روی گوشی یک ردیف
+ | می‌ماند و ارتفاع صفحه را نمی‌خورد، و لبه کارتِ نیمه‌دیده خودش
+ | می‌گوید ادامه دارد.
+ */
+@utility rail {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 0.25rem;
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail > * {
+  scroll-snap-align: start;
+  flex: 0 0 auto;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ | محو شدن لبه.
+ |
+ | ریلی که با لبه تیز قطع شود، به نظر می‌رسد تمام شده. ماسک، آخرین
+ | کارت را محو می‌کند و همین یعنی «ادامه دارد» — بدون افزودن فلش.
+ */
+@utility edge-fade {
+  mask-image: linear-gradient(
+    to left,
+    transparent 0,
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to left,
+    transparent 0,
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    transparent 100%
+  );
+}
+
+/*
+ | درخشش عبوری.
+ |
+ | یک نوار نور که با نشانگر از روی کارت رد می‌شود. تزئینی است، پس
+ | `pointer-events: none` دارد و با `prefers-reduced-motion` خاموش
+ | می‌شود.
+ */
+@utility shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklab, #fff 45%, transparent) 50%,
+    transparent 70%
+  );
+  pointer-events: none;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shine:hover::after {
+  transform: translateX(120%);
 }
 
 /*
@@ -234,6 +464,30 @@
   animation: skeleton-sweep 1.4s ease-in-out infinite;
 }
 
+/*
+ | نشانه بخش دمو.
+ |
+ | بخش‌هایی از ظاهر پیش از داده‌شان ساخته شده‌اند. این نوار راه‌راه
+ | کم‌رنگ، آنها را از بخش واقعی جدا می‌کند تا کسی عدد نمونه را عدد
+ | فروشگاه نخواند. با فعال شدن هر بخش، همین یک کلاس برداشته می‌شود.
+ */
+@utility demo-zone {
+  position: relative;
+}
+
+.demo-zone::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: 1.5rem;
+  pointer-events: none;
+  border: 1px dashed color-mix(in oklab, var(--ink-muted) 35%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   حرکت
+   ══════════════════════════════════════════════════════════════════════ */
+
 @keyframes skeleton-sweep {
   from {
     background-position: 200% 0;
@@ -243,10 +497,53 @@
   }
 }
 
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-14px) scale(1.04);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* نوار متحرک برای نوار اعلان. در راست‌به‌چپ جهت حرکت هم برعکس است. */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(50%);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
 /* کسی که حرکت را آزاردهنده می‌داند، نباید مجبور به دیدنش شود. */
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton,
+  .shine::after {
     animation: none;
+    transition: none;
   }
 
   *,
@@ -254,16 +551,6 @@
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
-  }
-}
-
-@layer base {
-  /* نام کالا در کارت دو خط می‌شود و بیشترش «…» می‌گیرد، تا کارت‌های
-     یک ردیف هم‌قد بمانند. */
-  [data-clamp="2"] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    animation-iteration-count: 1 !important;
   }
 }
