@@ -49,7 +49,15 @@ interface NavItem {
   icon: IconComponent;
   /** دسترسی لازم؛ نبودنش یعنی برای همه کارمندان. */
   permission?: string;
-  /** بخش‌هایی که هنوز ساخته نشده‌اند، غیرفعال نشان داده می‌شوند. */
+  /**
+   * بخش‌هایی که هنوز ساخته نشده‌اند، غیرفعال نشان داده می‌شوند.
+   *
+   * **این پرچم دستی است و با ساخته شدن صفحه خودکار عوض نمی‌شود.** یک
+   * بار همین باعث شد «قیمت‌ها» و «تنظیمات» که کامل ساخته شده بودند،
+   * ماه‌ها «به‌زودی» بمانند و از دسترس بیرون. هر صفحه تازه در
+   * `src/app/admin/` که اضافه می‌شود، همین‌جا هم باید `ready: true`
+   * بگیرد.
+   */
   ready?: boolean;
 }
 
@@ -114,6 +122,7 @@ const NAV: NavGroup[] = [
         label: "قیمت‌ها و سقف‌ها",
         icon: IconTag,
         permission: "prices.view",
+        ready: true,
       },
       {
         href: "/admin/customers",
@@ -180,6 +189,7 @@ const NAV: NavGroup[] = [
         label: "تنظیمات",
         icon: IconShield,
         permission: "settings.manage",
+        ready: true,
       },
     ],
   },
