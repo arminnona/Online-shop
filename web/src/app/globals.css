@@ -71,10 +71,10 @@
   --line: #d7deec;
 
   /* شیشه: پس‌زمینه نیمه‌شفاف با blur */
-  --glass-bg: rgb(255 255 255 / 0.68);
-  --glass-border: rgb(255 255 255 / 0.75);
-  --glass-blur: 16px;
-  --glass-sheen: rgb(255 255 255 / 0.35);
+  --glass-bg: rgb(255 255 255 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.8);
+  --glass-blur: 22px;
+  --glass-sheen: rgb(255 255 255 / 0.55);
 
   /* رنگ برند، قابل بازنویسی از تنظیمات */
   --brand: var(--color-brand-900);
@@ -111,9 +111,9 @@
     --ink-muted: #94a3c4;
     --line: #1f3358;
 
-    --glass-bg: rgb(16 32 60 / 0.62);
-    --glass-border: rgb(148 163 196 / 0.22);
-    --glass-sheen: rgb(255 255 255 / 0.06);
+    --glass-bg: rgb(16 32 60 / 0.48);
+    --glass-border: rgb(148 163 196 / 0.28);
+    --glass-sheen: rgb(255 255 255 / 0.1);
 
     --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
     --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
@@ -133,9 +133,9 @@
   --ink-muted: #94a3c4;
   --line: #1f3358;
 
-  --glass-bg: rgb(16 32 60 / 0.62);
-  --glass-border: rgb(148 163 196 / 0.22);
-  --glass-sheen: rgb(255 255 255 / 0.06);
+  --glass-bg: rgb(16 32 60 / 0.48);
+  --glass-border: rgb(148 163 196 / 0.28);
+  --glass-sheen: rgb(255 255 255 / 0.1);
 
   --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
   --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
@@ -184,13 +184,18 @@
     background:
       radial-gradient(
         1100px 540px at 100% -8%,
-        color-mix(in oklab, var(--brand) 12%, transparent) 0%,
+        color-mix(in oklab, var(--brand) 22%, transparent) 0%,
         transparent 62%
       ),
       radial-gradient(
         900px 520px at -10% 108%,
-        color-mix(in oklab, var(--color-accent-500) 10%, transparent) 0%,
+        color-mix(in oklab, var(--color-accent-500) 20%, transparent) 0%,
         transparent 60%
+      ),
+      radial-gradient(
+        700px 420px at 100% 100%,
+        color-mix(in oklab, var(--color-accent-400) 14%, transparent) 0%,
+        transparent 55%
       ),
       var(--page);
     background-attachment: fixed;
@@ -248,8 +253,8 @@
 @utility glass {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
 }
 
 /* کارت شیشه‌ای با حاشیه نوری: لبه روشن بالا و سایه نرم پایین، همان
@@ -257,8 +262,9 @@
 @utility glass-card {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-radius: var(--radius-4xl);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
   box-shadow:
     inset 0 1px 0 0 var(--glass-sheen),
     var(--elev-soft);
@@ -269,16 +275,19 @@
 @utility glass-soft {
   background: color-mix(in oklab, var(--surface) 55%, transparent);
   border: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border-radius: var(--radius-2xl);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  box-shadow: inset 0 1px 0 0 var(--glass-sheen);
 }
 
 /* هدر چسبان: شیشه فقط وقتی معنا دارد که چیزی زیرش رد شود. */
 @utility glass-bar {
   background: var(--glass-bg);
   border-bottom: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  box-shadow: inset 0 -1px 0 0 var(--glass-sheen);
 }
 
 /* برای جدول‌ها و فرم‌های پرجزئیات: زمینه ساده و خوانا */

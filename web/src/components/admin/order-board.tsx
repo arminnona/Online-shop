@@ -29,22 +29,26 @@ import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
  * فهرست معمولی صفحه‌بندی انجام می‌دهد. اینجا هیچ قاعده‌ای (چه کسی چه
  * مرحله‌ای را می‌بیند، کدام گذار مجاز است) دوباره نوشته نمی‌شود.
  *
- * **جابجایی با کشیدن نیست، با دکمه است.** کشیدن‌و‌رهاکردن روی لمس و با
- * صفحه‌کلید دردسر دارد (همان دلیلی که ترتیب تصویر کالا هم دکمه‌ای شد)،
- * و اینجا عدد مالی پشت هر جابجایی است — یک رهاسازی اشتباه نباید سفارش
- * کسی را جابجا کند.
+ * **جابجایی هم با کشیدن ممکن است هم با دکمه.** کارت را می‌شود روی ستون
+ * مقصد کشید؛ ولی فقط وقتی آن مرحله واقعاً در `next_stages` سفارش و در
+ * دسترسی کاربر باشد — رهاسازی روی ستونی که مجاز نیست، بی‌اثر می‌ماند
+ * (و کارت برمی‌گردد). دکمه‌ها هم می‌مانند، چون کشیدن روی لمس و با
+ * صفحه‌کلید دردسر دارد.
  *
  * **لغو از کارت ممکن است ولی با یک پنجره،** چون سرور دلیل لغو را
- * اجباری می‌داند؛ جابجایی‌های دیگر مستقیم انجام می‌شوند چون یادداشتشان
- * اختیاری است.
+ * اجباری می‌داند؛ جابجایی‌های دیگر (چه با کشیدن، چه با دکمه) مستقیم
+ * انجام می‌شوند چون یادداشتشان اختیاری است.
  *
  * @see docs/ROADMAP.md — api/app/Http/Controllers/Api/V1/Admin/OrderController.php
  */
 export function OrderBoard({ search }: { search: string }) {
   const board = useOrderBoard(search);
   const { can } = useAuth();
+  const advance = useAdvanceStage();
 
   const [cancelling, setCancelling] = useState<OrderRow | null>(null);
+  const [dragging, setDragging] = useState<OrderRow | null>(null);
+  const [overStage, setOverStage] = useState<string | null>(null);
 
   if (board.isLoading) {
     return (
@@ -62,11 +66,52 @@ export function OrderBoard({ search }: { search: string }) {
 
   const columns = board.data ?? [];
 
+  function handleDrop(targetStage: string) {
+    setOverStage(null);
+
+    if (dragging === null) return;
+
+    const target = dragging.next_stages.find(
+      (stage) => stage.value === targetStage && can(stage.permission),
+    );
+    setDragging(null);
+
+    if (target === undefined) return;
+
+    if (target.value === "cancelled") {
+      setCancelling(dragging);
+      return;
+    }
+
+    advance.mutate({ orderId: dragging.id, stage: target.value as OrderStage });
+  }
+
   return (
     <>
       <div className="flex items-start gap-3 overflow-x-auto pb-2">
         {columns.map((column) => (
-          <Column key={column.stage} column={column} can={can} onCancel={setCancelling} />
+          <Column
+            key={column.stage}
+            column={column}
+            can={can}
+            onCancel={setCancelling}
+            draggable={dragging !== null}
+            canAccept={
+              dragging !== null &&
+              dragging.next_stages.some(
+                (stage) => stage.value === column.stage && can(stage.permission),
+              )
+            }
+            isOver={overStage === column.stage}
+            onDragEnter={() => setOverStage(column.stage)}
+            onDragLeave={() => setOverStage((current) => (current === column.stage ? null : current))}
+            onDrop={() => handleDrop(column.stage)}
+            onCardDragStart={setDragging}
+            onCardDragEnd={() => {
+              setDragging(null);
+              setOverStage(null);
+            }}
+          />
         ))}
       </div>
 
@@ -81,10 +126,26 @@ function Column({
   column,
   can,
   onCancel,
+  draggable,
+  canAccept,
+  isOver,
+  onDragEnter,
+  onDragLeave,
+  onDrop,
+  onCardDragStart,
+  onCardDragEnd,
 }: {
   column: OrderBoardColumn;
   can: (permission: string) => boolean;
   onCancel: (order: OrderRow) => void;
+  draggable: boolean;
+  canAccept: boolean;
+  isOver: boolean;
+  onDragEnter: () => void;
+  onDragLeave: () => void;
+  onDrop: () => void;
+  onCardDragStart: (order: OrderRow) => void;
+  onCardDragEnd: () => void;
 }) {
   const hidden = column.total - column.orders.length;
 
@@ -95,12 +156,37 @@ function Column({
         <Badge tone="neutral">{toPersianDigits(column.total)}</Badge>
       </div>
 
-      <div className="plain-surface flex min-h-24 flex-col gap-2 rounded-2xl p-2">
+      <div
+        onDragOver={(event) => {
+          if (!draggable) return;
+          event.preventDefault();
+        }}
+        onDragEnter={() => draggable && onDragEnter()}
+        onDragLeave={() => draggable && onDragLeave()}
+        onDrop={(event) => {
+          if (!draggable) return;
+          event.preventDefault();
+          onDrop();
+        }}
+        className={cn(
+          "glass-soft flex min-h-24 flex-col gap-2 p-2 transition",
+          draggable && canAccept && "ring-brand-ring ring-2",
+          draggable && !canAccept && "opacity-40",
+          isOver && canAccept && "bg-brand-tint-2",
+        )}
+      >
         {column.orders.length === 0 ? (
           <p className="text-ink-muted px-2 py-6 text-center text-xs">سفارشی نیست</p>
         ) : (
           column.orders.map((order) => (
-            <Card key={order.id} order={order} can={can} onCancel={onCancel} />
+            <Card
+              key={order.id}
+              order={order}
+              can={can}
+              onCancel={onCancel}
+              onDragStart={() => onCardDragStart(order)}
+              onDragEnd={onCardDragEnd}
+            />
           ))
         )}
 
@@ -122,16 +208,33 @@ function Card({
   order,
   can,
   onCancel,
+  onDragStart,
+  onDragEnd,
 }: {
   order: OrderRow;
   can: (permission: string) => boolean;
   onCancel: (order: OrderRow) => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }) {
   const advance = useAdvanceStage();
   const allowed = order.next_stages.filter((stage) => can(stage.permission));
+  const canDrag = allowed.length > 0;
 
   return (
-    <div className="bg-surface border-line space-y-2 rounded-xl border p-3 text-sm">
+    <div
+      draggable={canDrag}
+      onDragStart={(event) => {
+        if (!canDrag) return;
+        event.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      className={cn(
+        "glass-card hover-lift space-y-2 p-3 text-sm",
+        canDrag && "cursor-grab active:cursor-grabbing",
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <Link
           href={`/admin/orders?q=${encodeURIComponent(order.number)}`}

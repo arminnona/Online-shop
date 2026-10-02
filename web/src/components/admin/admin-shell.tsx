@@ -243,7 +243,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6">
         {/* منوی دسکتاپ: ستون ثابت کنار محتوا. */}
         <div className="hidden w-60 shrink-0 lg:block">
-          <div className="sticky top-24">
+          <div className="glass-card sticky top-24 p-3">
             <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
@@ -261,7 +261,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
           />
 
-          <aside className="bg-surface shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col">
+          <aside className="glass shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col rounded-none">
             <header className="border-line flex items-center gap-2 border-b px-4 py-3">
               <span className="flex-1 font-bold">پنل ادمین</span>
               <button
