@@ -206,12 +206,13 @@ export function usePayOrder(orderId: number) {
   return useMutation({
     mutationFn: async (input: Record<string, unknown>) =>
       (
-        await api.post<{ payment: { id: number } }>(
+        await api.post<{ payment: { id: number; status: string; status_label: string } }>(
           `/account/orders/${orderId}/payments`,
           input,
         )
       ).data.payment,
     onSuccess: () => {
+      // پرداخت از اعتبار بی‌درنگ مانده کیف اعتبار را هم عوض می‌کند.
       void queryClient.invalidateQueries({ queryKey: accountKeys.all });
     },
   });

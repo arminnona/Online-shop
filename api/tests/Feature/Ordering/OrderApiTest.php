@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Identity\Roles;
 use App\Domain\Ordering\OrderStage;
+use App\Models\CreditEntry;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
@@ -281,14 +282,75 @@ it('lets the customer upload their own receipt', function (): void {
         ->and($this->order->fresh()->stage)->toBe(OrderStage::PaymentReview);
 });
 
-it('refuses a credit payment from the customer panel', function (): void {
-    // مصرف اعتبار فاز ۲ است و قاعده‌هایش هنوز اجرا نشده‌اند.
+it('lets a customer pay with their own available credit', function (): void {
+    CreditEntry::query()->create([
+        'customer_id' => $this->buyer->id,
+        'source' => 'manual',
+        'status' => 'available',
+        'amount_rial' => 3_000_000,
+        'reason' => 'اعتبار آزمون',
+    ]);
+
     ($this->loginAs)($this->buyer->user);
 
-    $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
+    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
         'method' => 'credit',
         'amount_rial' => 1_000_000,
-    ])->assertForbidden();
+    ]);
+
+    $response->assertCreated();
+    expect($response->json('data.payment.status'))->toBe('approved');
+
+    // پرداخت با اعتبار همان لحظه تأییدشده است؛ مبلغ پرداخت‌شده سفارش
+    // بی‌نیاز به تأیید حسابدار بالا می‌رود.
+    expect($this->order->fresh()->paid_rial)->toBe(1_000_000)
+        // مانده قابل خرج ۲ میلیون کم شد.
+        ->and((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
+        ->toBe(2_000_000);
+});
+
+it('refuses a credit payment larger than the available balance', function (): void {
+    CreditEntry::query()->create([
+        'customer_id' => $this->buyer->id,
+        'source' => 'manual',
+        'status' => 'available',
+        'amount_rial' => 500_000,
+        'reason' => 'اعتبار آزمون',
+    ]);
+
+    ($this->loginAs)($this->buyer->user);
+
+    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
+        'method' => 'credit',
+        'amount_rial' => 1_000_000,
+    ]);
+
+    $response->assertStatus(409);
+    expect($response->json('code'))->toBe('CREDIT_INSUFFICIENT');
+
+    // رد شدن نباید نیم‌اعتباری خرج کرده باشد.
+    expect((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
+        ->toBe(500_000);
+});
+
+it('refuses a credit payment larger than the order debt', function (): void {
+    CreditEntry::query()->create([
+        'customer_id' => $this->buyer->id,
+        'source' => 'manual',
+        'status' => 'available',
+        'amount_rial' => 999_000_000,
+        'reason' => 'اعتبار آزمون',
+    ]);
+
+    ($this->loginAs)($this->buyer->user);
+
+    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
+        'method' => 'credit',
+        'amount_rial' => $this->order->total_rial + 1,
+    ]);
+
+    $response->assertStatus(422);
+    expect($response->json('code'))->toBe('PAYMENT_AMOUNT_MISMATCH');
 });
 
 it('will not let a customer pay for someone else order', function (): void {

@@ -9,7 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { LoadingBlock } from "@/components/ui/spinner";
-import { accountInvoiceUrl, useAccountOrder, usePayOrder } from "@/lib/api/account";
+import {
+  accountInvoiceUrl,
+  useAccountOrder,
+  usePayOrder,
+  useWallet,
+} from "@/lib/api/account";
 import { errorMessage, fieldError } from "@/lib/api/errors";
 import { stageTone, type OrderDetail, type PaymentMethod } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
@@ -150,6 +155,7 @@ function Cell({
  */
 function PayForm({ order }: { order: OrderDetail }) {
   const pay = usePayOrder(order.id);
+  const wallet = useWallet();
 
   const [method, setMethod] = useState<PaymentMethod>("receipt");
   const [amount, setAmount] = useState(String(order.outstanding_rial));
@@ -160,10 +166,26 @@ function PayForm({ order }: { order: OrderDetail }) {
   const [chequeBank, setChequeBank] = useState("");
   const [note, setNote] = useState("");
 
+  const availableCredit = wallet.data?.available_rial ?? 0;
+  const creditCap = Math.min(order.outstanding_rial, availableCredit);
+
+  /*
+   | اعتبار فقط وقتی گزینه است که چیزی برای خرج داشته باشد. دکمه‌ای که
+   | همیشه حاضر باشد و همیشه با «اعتبار کافی نیست» رد شود، یک گزینه
+   | نیست — یک تله است.
+   */
   const methods: { value: PaymentMethod; label: string }[] = [
     { value: "receipt", label: "فیش بانکی" },
     { value: "card_transfer", label: "کارت‌به‌کارت" },
     { value: "cheque", label: "چک" },
+    ...(availableCredit > 0
+      ? [
+          {
+            value: "credit" as PaymentMethod,
+            label: `اعتبار (${formatToman(availableCredit)})`,
+          },
+        ]
+      : []),
   ];
 
   const submit = () => {
@@ -194,7 +216,11 @@ function PayForm({ order }: { order: OrderDetail }) {
   if (pay.isSuccess) {
     return (
       <Alert tone="success">
-        پرداخت ثبت شد و در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود.
+        {pay.data.status === "approved"
+          ? // اعتبار همان لحظه تأییدشده است؛ گفتن «در انتظار بررسی» به
+            // پرداختی که دیگر منتظر هیچ‌چیز نیست، دروغ است.
+            "پرداخت از اعتبار انجام شد."
+          : "پرداخت ثبت شد و در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."}
       </Alert>
     );
   }
@@ -209,7 +235,13 @@ function PayForm({ order }: { order: OrderDetail }) {
             key={one.value}
             type="button"
             aria-pressed={method === one.value}
-            onClick={() => setMethod(one.value)}
+            onClick={() => {
+              setMethod(one.value);
+              // روی اعتبار، مبلغ خودش را با سقف واقعی هماهنگ می‌کند.
+              if (one.value === "credit") {
+                setAmount(String(creditCap));
+              }
+            }}
             className={cn(
               "rounded-xl border px-3 py-1.5 text-sm transition",
               method === one.value
@@ -223,7 +255,16 @@ function PayForm({ order }: { order: OrderDetail }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="مبلغ (ریال)" required error={fieldError(pay.error, "amount_rial")}>
+        <Field
+          label="مبلغ (ریال)"
+          required
+          error={fieldError(pay.error, "amount_rial")}
+          hint={
+            method === "credit"
+              ? `حداکثر قابل استفاده: ${formatToman(creditCap)}`
+              : undefined
+          }
+        >
           {(props) => (
             <input
               {...props}
@@ -256,7 +297,7 @@ function PayForm({ order }: { order: OrderDetail }) {
           </Field>
         )}
 
-        {method !== "cheque" && (
+        {method !== "cheque" && method !== "credit" && (
           <Field label="شماره پیگیری" error={fieldError(pay.error, "reference")}>
             {(props) => (
               <input

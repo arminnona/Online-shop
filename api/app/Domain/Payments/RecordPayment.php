@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Payments;
 
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Ordering\SpendCredit;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\OrderStageChange;
@@ -29,10 +30,20 @@ use Illuminate\Support\Facades\DB;
  * ثبت پرداخت، سفارش را از «در انتظار پرداخت» به «بررسی پرداخت» می‌برد
  * تا در صف حسابدار دیده شود.
  *
- * @see docs/SPEC.md بخش ۱۴
+ * **اعتبار استثناست:** مبلغش همان لحظه از دفتر اعتبار مشتری کم
+ * می‌شود (`SpendCredit`) و پرداختش **تأییدشده** ثبت می‌شود، نه در
+ * انتظار — سامانه همان لحظه با قطعیت کامل می‌داند مشتری چقدر اعتبار
+ * دارد، برخلاف فیشی که تا دیده نشود پول نیست.
+ *
+ * @see docs/SPEC.md بخش ۱۴ — docs/ACCOUNTING.md بخش ۶
  */
 final class RecordPayment
 {
+    public function __construct(
+        private readonly SpendCredit $spendCredit,
+        private readonly ReviewPayment $reviewPayment,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -43,11 +54,22 @@ final class RecordPayment
 
             $this->assertAcceptable($order, $method);
 
+            $amount = (int) $data['amount_rial'];
+            $isCredit = $method === PaymentMethod::Credit;
+
+            if ($isCredit) {
+                // اعتبار کافی نبودن یا بیشتر از بدهی سفارش بودن همین‌جا
+                // رد می‌شود؛ ردیف Payment ساخته نمی‌شود مگر خرج واقعاً
+                // انجام شده باشد.
+                $order->loadMissing('customer');
+                ($this->spendCredit)($order->customer, $order, $amount, $userId);
+            }
+
             $payment = Payment::query()->create([
                 'order_id' => $order->id,
                 'method' => $method,
-                'status' => PaymentStatus::Pending,
-                'amount_rial' => (int) $data['amount_rial'],
+                'status' => $isCredit ? PaymentStatus::Approved : PaymentStatus::Pending,
+                'amount_rial' => $amount,
                 'paid_at' => $data['paid_at'] ?? now(),
                 'reference' => $data['reference'] ?? null,
                 'card_last4' => $data['card_last4'] ?? null,
@@ -63,7 +85,13 @@ final class RecordPayment
                 'media_id' => $data['media_id'] ?? null,
                 'note' => $data['note'] ?? null,
                 'created_by' => $userId,
+                'reviewed_by' => $isCredit ? $userId : null,
+                'reviewed_at' => $isCredit ? now() : null,
             ]);
+
+            if ($isCredit) {
+                $this->reviewPayment->refreshOrderPaidAmount($order->id);
+            }
 
             $this->moveToReview($order, $userId);
 
