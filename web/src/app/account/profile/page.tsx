@@ -59,7 +59,7 @@ function Form({
 
   return (
     <div className="max-w-xl space-y-5">
-      <section className="glass-card space-y-4 rounded-2xl p-4">
+      <section className="glass-card space-y-4 rounded-3xl p-5">
         <h2 className="font-bold">حساب</h2>
 
         <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -81,7 +81,7 @@ function Form({
         </p>
       </section>
 
-      <section className="glass-card space-y-4 rounded-2xl p-4">
+      <section className="glass-card space-y-4 rounded-3xl p-5">
         <h2 className="font-bold">نام و اطلاعات فاکتور</h2>
 
         {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
@@ -142,6 +142,7 @@ function Form({
         </div>
 
         <Button
+          className="h-11 rounded-2xl"
           loading={save.isPending}
           onClick={() =>
             save.mutate({

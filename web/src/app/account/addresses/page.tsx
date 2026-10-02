@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 
+import { IconPin } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import { LoadingBlock } from "@/components/ui/spinner";
 import {
   useAddresses,
   useDeleteAddress,
@@ -36,7 +36,13 @@ export default function AddressesPage() {
   const [editing, setEditing] = useState<AccountAddress | null | undefined>(undefined);
 
   if (addresses.isLoading) {
-    return <LoadingBlock />;
+    return (
+      <div className="grid gap-3 sm:grid-cols-2" aria-hidden>
+        {Array.from({ length: 2 }, (_, index) => (
+          <div key={index} className="skeleton h-40 rounded-3xl" />
+        ))}
+      </div>
+    );
   }
 
   const rows = addresses.data ?? [];
@@ -54,14 +60,36 @@ export default function AddressesPage() {
       {remove.isError && <Alert tone="error">{errorMessage(remove.error)}</Alert>}
 
       {rows.length === 0 ? (
-        <Alert tone="info">
-          آدرسی ثبت نکرده‌اید. برای ثبت سفارش به یک آدرس تحویل نیاز دارید.
-        </Alert>
+        <div className="glass-card flex flex-col items-center gap-3 rounded-4xl px-6 py-12 text-center">
+          <span className="bg-page-tint text-ink-muted/60 grid size-16 place-items-center rounded-full">
+            <IconPin className="size-7" />
+          </span>
+          <p className="text-ink-muted text-sm">
+            آدرسی ثبت نکرده‌اید. برای ثبت سفارش به یک آدرس تحویل نیاز دارید.
+          </p>
+          <Button className="rounded-2xl" onClick={() => setEditing(null)}>
+            افزودن آدرس
+          </Button>
+        </div>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {rows.map((address) => (
-            <li key={address.id} className="glass-card space-y-2 rounded-2xl p-4">
+            <li
+              key={address.id}
+              className="glass-card space-y-2 rounded-3xl p-4"
+              // آدرس پیش‌فرض خط رنگی می‌گیرد: در فهرستی از چند کارت
+              // یکسان، نشان متنی تنها به چشم نمی‌آید.
+              style={
+                address.is_default
+                  ? {
+                      borderInlineStartWidth: "3px",
+                      borderInlineStartColor: "var(--brand)",
+                    }
+                  : undefined
+              }
+            >
               <div className="flex items-center gap-2">
+                <IconPin className="text-ink-muted size-4 shrink-0" />
                 <span className="font-medium">
                   {address.province} — {address.city}
                 </span>

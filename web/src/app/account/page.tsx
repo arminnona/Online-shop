@@ -2,12 +2,19 @@
 
 import Link from "next/link";
 
+import {
+  IconArrowLeft,
+  IconClock,
+  IconReceipt,
+  IconTruck,
+  IconWallet,
+} from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { LoadingBlock } from "@/components/ui/spinner";
 import { useAccountDashboard, useAccountOrders } from "@/lib/api/account";
-import { stageTone } from "@/lib/api/orders";
 import { errorMessage } from "@/lib/api/errors";
+import { stageTone } from "@/lib/api/orders";
+import { cn } from "@/lib/cn";
 import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
 
 /**
@@ -18,7 +25,9 @@ import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
  * سفارش‌ها» کاری نمی‌خواهد و جایش فهرست سفارش‌هاست.
  *
  * معوق اگر صفر نباشد پررنگ می‌شود: فوری‌ترین چیزی است که مشتری باید
- * ببیند.
+ * ببیند. و اگر صفر باشد، **خاکستری عادی** می‌ماند و نه سبز — «صفر
+ * معوق» دستاورد نیست، حالت عادی است، و رنگ سبز روی آن، رنگ را برای
+ * جایی که واقعاً معنا دارد بی‌ارزش می‌کند.
  *
  * @see docs/SPEC.md بخش ۱۸
  */
@@ -27,7 +36,13 @@ export default function AccountDashboard() {
   const orders = useAccountOrders(1);
 
   if (summary.isLoading) {
-    return <LoadingBlock />;
+    return (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-hidden>
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="skeleton h-28 rounded-3xl" />
+        ))}
+      </div>
+    );
   }
 
   if (summary.isError) {
@@ -36,62 +51,86 @@ export default function AccountDashboard() {
 
   const data = summary.data;
   const recent = (orders.data?.rows ?? []).slice(0, 5);
+  const overdue = data?.overdue ?? 0;
+  const pendingCredit = data?.credit_pending_rial ?? 0;
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
+          icon={<IconClock />}
           label="منتظر پرداخت"
           value={toPersianDigits(data?.awaiting_payment ?? 0)}
           href="/account/orders"
         />
         <Stat
+          icon={<IconReceipt />}
           label="معوق"
-          value={toPersianDigits(data?.overdue ?? 0)}
+          value={toPersianDigits(overdue)}
           href="/account/orders"
-          urgent={(data?.overdue ?? 0) > 0}
+          urgent={overdue > 0}
         />
         <Stat
+          icon={<IconTruck />}
           label="در جریان"
           value={toPersianDigits(data?.in_progress ?? 0)}
           href="/account/orders"
         />
         <Stat
+          icon={<IconWallet />}
           label="اعتبار قابل استفاده"
           value={formatToman(data?.credit_available_rial ?? 0)}
-          hint={
-            (data?.credit_pending_rial ?? 0) > 0
-              ? `${formatToman(data?.credit_pending_rial ?? 0)} در انتظار`
-              : undefined
-          }
+          hint={pendingCredit > 0 ? `${formatToman(pendingCredit)} در انتظار` : undefined}
           href="/account/credit"
         />
       </div>
 
+      {overdue > 0 && (
+        <Alert tone="warning">
+          {toPersianDigits(overdue)} سفارش از مهلت پرداختش گذشته است. برای جلوگیری از لغو،
+          فیش یا چک را ثبت کنید.
+        </Alert>
+      )}
+
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
           <h2 className="font-bold">سفارش‌های اخیر</h2>
-          <Link href="/account/orders" className="text-brand text-sm hover:underline">
+          <Link
+            href="/account/orders"
+            className="text-brand flex items-center gap-1 text-sm hover:gap-1.5"
+          >
             همه سفارش‌ها
+            <IconArrowLeft className="size-3.5" />
           </Link>
         </div>
 
         {orders.isLoading ? (
-          <LoadingBlock />
+          <div className="space-y-2" aria-hidden>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} className="skeleton h-14 rounded-2xl" />
+            ))}
+          </div>
         ) : recent.length === 0 ? (
-          <Alert tone="info">
-            هنوز سفارشی ندارید.{" "}
-            <Link href="/" className="font-medium underline">
-              رفتن به فروشگاه
+          <div className="glass-card flex flex-col items-center gap-3 rounded-3xl px-6 py-10 text-center">
+            <span className="bg-page-tint text-ink-muted/60 grid size-14 place-items-center rounded-full">
+              <IconReceipt className="size-6" />
+            </span>
+            <p className="text-ink-muted text-sm">هنوز سفارشی ثبت نکرده‌اید.</p>
+            <Link
+              href="/categories"
+              className="bg-brand inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold text-white transition hover:gap-3"
+            >
+              شروع خرید
+              <IconArrowLeft className="size-4" />
             </Link>
-          </Alert>
+          </div>
         ) : (
           <ul className="space-y-2">
             {recent.map((order) => (
               <li key={order.id}>
                 <Link
                   href={`/account/orders/${order.id}`}
-                  className="glass-card flex flex-wrap items-center gap-3 rounded-2xl p-3 text-sm transition hover:-translate-y-0.5"
+                  className="glass-card hover-lift flex flex-wrap items-center gap-3 rounded-2xl p-3.5 text-sm"
                 >
                   <span className="font-medium" dir="ltr" data-numeric>
                     {order.number}
@@ -101,13 +140,15 @@ export default function AccountDashboard() {
 
                   {order.is_overdue && <Badge tone="danger">معوق</Badge>}
 
-                  <span className="text-ink-muted ms-auto">
+                  <span className="text-ink-muted ms-auto text-xs">
                     {formatJalaliShort(order.placed_at)}
                   </span>
 
                   <span className="font-bold" data-numeric>
                     {formatToman(order.total_rial)}
                   </span>
+
+                  <IconArrowLeft className="text-ink-muted size-4" />
                 </Link>
               </li>
             ))}
@@ -119,12 +160,14 @@ export default function AccountDashboard() {
 }
 
 function Stat({
+  icon,
   label,
   value,
   hint,
   href,
   urgent = false,
 }: {
+  icon: React.ReactNode;
   label: string;
   value: string;
   hint?: string;
@@ -134,19 +177,34 @@ function Stat({
   return (
     <Link
       href={href}
-      className="glass-card flex flex-col gap-1 rounded-2xl p-4 transition hover:-translate-y-0.5"
+      className={cn(
+        "glass-card hover-lift flex flex-col gap-2 rounded-3xl p-4",
+        urgent && "border-rose-300 dark:border-rose-900",
+      )}
     >
-      <span className="text-ink-muted text-xs">{label}</span>
       <span
-        className={
+        className={cn(
+          "grid size-9 place-items-center rounded-2xl",
           urgent
-            ? "text-xl font-bold text-rose-600 dark:text-rose-400"
-            : "text-xl font-bold"
-        }
+            ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
+            : "bg-brand-tint text-brand",
+        )}
+      >
+        {icon}
+      </span>
+
+      <span className="text-ink-muted text-xs">{label}</span>
+
+      <span
+        className={cn(
+          "text-xl leading-7 font-bold",
+          urgent && "text-rose-600 dark:text-rose-400",
+        )}
         data-numeric
       >
         {value}
       </span>
+
       {hint !== undefined && <span className="text-ink-muted text-xs">{hint}</span>}
     </Link>
   );

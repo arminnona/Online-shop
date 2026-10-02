@@ -1,8 +1,8 @@
 "use client";
 
+import { IconWallet } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { LoadingBlock } from "@/components/ui/spinner";
 import { useWallet, type CreditEntryRow } from "@/lib/api/account";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBasisPoints, formatJalaliShort, formatToman } from "@/lib/format";
@@ -26,7 +26,12 @@ export default function CreditPage() {
   const wallet = useWallet();
 
   if (wallet.isLoading) {
-    return <LoadingBlock />;
+    return (
+      <div className="space-y-3" aria-hidden>
+        <div className="skeleton h-36 rounded-4xl" />
+        <div className="skeleton h-48 rounded-3xl" />
+      </div>
+    );
   }
 
   if (wallet.isError) {
@@ -37,32 +42,48 @@ export default function CreditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="glass-card rounded-2xl p-4">
-          <p className="text-ink-muted text-xs">قابل استفاده</p>
-          <p
-            className="text-2xl font-bold text-emerald-700 dark:text-emerald-400"
-            data-numeric
-          >
+      {/*
+        کارت اصلی کیف: عدد «قابل استفاده» بزرگ و تنها می‌ماند. دو عدد
+        دیگر زیرش و کوچک‌ترند، چون جنسشان فرق دارد — یکی پولی است که
+        هست، دوتای دیگر وعده و نرخ‌اند.
+      */}
+      <section className="brand-wash relative overflow-hidden rounded-4xl p-6 text-white sm:p-8">
+        <div
+          aria-hidden
+          className="absolute -end-12 -top-16 size-56 rounded-full bg-white/10 blur-3xl"
+        />
+
+        <div className="relative space-y-5">
+          <div className="flex items-center gap-2 text-sm text-white/85">
+            <IconWallet className="size-4.5" />
+            اعتبار قابل استفاده
+          </div>
+
+          <p className="text-3xl leading-tight font-bold sm:text-4xl" data-numeric>
             {formatToman(data?.available_rial ?? 0)}
           </p>
-        </div>
 
-        <div className="glass-card rounded-2xl p-4">
-          <p className="text-ink-muted text-xs">در انتظار</p>
-          <p className="text-2xl font-bold" data-numeric>
-            {formatToman(data?.pending_rial ?? 0)}
-          </p>
-          <p className="text-ink-muted mt-1 text-xs">پس از بسته شدن سفارش باز می‌شود.</p>
-        </div>
+          <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t border-white/20 pt-4 text-sm">
+            <div>
+              <dt className="text-xs text-white/70">در انتظار</dt>
+              <dd className="font-bold" data-numeric>
+                {formatToman(data?.pending_rial ?? 0)}
+              </dd>
+            </div>
 
-        <div className="glass-card rounded-2xl p-4">
-          <p className="text-ink-muted text-xs">نرخ اعتبار شما</p>
-          <p className="text-2xl font-bold" data-numeric>
-            {formatBasisPoints(data?.rate_bp ?? 0)}
+            <div>
+              <dt className="text-xs text-white/70">نرخ اعتبار شما</dt>
+              <dd className="font-bold" data-numeric>
+                {formatBasisPoints(data?.rate_bp ?? 0)}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="text-xs leading-6 text-white/70">
+            اعتبار «در انتظار» پس از بسته شدن سفارش باز می‌شود.
           </p>
         </div>
-      </div>
+      </section>
 
       <Alert tone="info">
         اعتبار فعلاً قابل مشاهده است. استفاده از آن در سفارش بعدی در مرحله بعدی سامانه
@@ -75,7 +96,7 @@ export default function CreditPage() {
         {(data?.entries ?? []).length === 0 ? (
           <Alert tone="info">هنوز اعتباری ثبت نشده است.</Alert>
         ) : (
-          <ul className="glass-card divide-line divide-y rounded-2xl">
+          <ul className="glass-card divide-line divide-y rounded-3xl">
             {(data?.entries ?? []).map((entry) => (
               <Row key={entry.id} entry={entry} />
             ))}
@@ -95,7 +116,7 @@ function Row({ entry }: { entry: CreditEntryRow }) {
         : "neutral";
 
   return (
-    <li className="flex flex-wrap items-center gap-2 p-3 text-sm">
+    <li className="flex flex-wrap items-center gap-2 p-3.5 text-sm">
       <Badge tone={tone}>{entry.status_label}</Badge>
 
       {entry.order_number !== null && (

@@ -4,8 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+import {
+  IconArrowLeft,
+  IconPin,
+  IconReceipt,
+  IconUser,
+  IconWallet,
+} from "@/components/shop/icons";
+import { IconGrid } from "@/components/shop/icons";
 import { ShopShell } from "@/components/shop/shop-shell";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { AuthProvider, useAuth, useLogout } from "@/lib/auth";
@@ -17,6 +24,10 @@ import { cn } from "@/lib/cn";
  * **داخل پوسته فروشگاه** می‌نشیند و نه در یک پوسته جدا: مشتری بین
  * «سفارش‌های من» و خرید بعدی مدام جابجا می‌شود، و هدر و سبد باید سر
  * جایشان بمانند. پنل ادمین پوسته خودش را دارد چون کار دیگری است.
+ *
+ * **ناوبری روی دسکتاپ یک ستون کناری است و روی گوشی یک ریل افقی.** پنج
+ * بخش در یک ردیف قرص‌مانند، روی گوشی سرریز می‌کرد و روی دسکتاپ نصف عرض
+ * صفحه را خالی می‌گذاشت.
  *
  * نبودن نشست اینجا **خطا نیست، دعوت به ورود است.** صفحه‌ای که ۴۰۱
  * نشان بدهد، به مشتری نمی‌گوید چه کند.
@@ -34,11 +45,11 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
 }
 
 const TABS = [
-  { href: "/account", label: "داشبورد" },
-  { href: "/account/orders", label: "سفارش‌ها" },
-  { href: "/account/credit", label: "کیف اعتبار" },
-  { href: "/account/addresses", label: "آدرس‌ها" },
-  { href: "/account/profile", label: "پروفایل" },
+  { href: "/account", label: "داشبورد", icon: IconGrid },
+  { href: "/account/orders", label: "سفارش‌ها", icon: IconReceipt },
+  { href: "/account/credit", label: "کیف اعتبار", icon: IconWallet },
+  { href: "/account/addresses", label: "آدرس‌ها", icon: IconPin },
+  { href: "/account/profile", label: "پروفایل", icon: IconUser },
 ] as const;
 
 function Guard({ children }: { children: ReactNode }) {
@@ -52,63 +63,96 @@ function Guard({ children }: { children: ReactNode }) {
 
   if (user === null) {
     return (
-      <div className="mx-auto max-w-md space-y-4 py-8 text-center">
-        <Alert tone="info">برای دیدن پنل خود وارد شوید.</Alert>
-        <Button asChild>
-          <Link href={`/login?next=${encodeURIComponent(pathname)}`}>ورود</Link>
+      <div className="glass-card mx-auto max-w-md space-y-4 rounded-4xl px-6 py-12 text-center">
+        <span className="bg-brand-tint text-brand mx-auto grid size-16 place-items-center rounded-full">
+          <IconUser className="size-7" />
+        </span>
+
+        <div className="space-y-1">
+          <h1 className="text-lg font-bold">برای دیدن پنل خود وارد شوید</h1>
+          <p className="text-ink-muted text-sm">
+            سفارش‌ها، کیف اعتبار و آدرس‌هایتان اینجاست.
+          </p>
+        </div>
+
+        <Button asChild className="h-11 rounded-2xl">
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`}>
+            ورود
+            <IconArrowLeft className="size-4" />
+          </Link>
         </Button>
       </div>
     );
   }
 
+  const isActive = (href: string) =>
+    href === "/account" ? pathname === "/account" : pathname.startsWith(href);
+
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold">{user.name}</h1>
-          {user.customer != null && (
-            <p className="text-ink-muted text-sm">گروه {user.customer.group_name}</p>
-          )}
+    <div className="grid gap-6 lg:grid-cols-[15rem_1fr] lg:items-start">
+      {/* ستون کناری: روی دسکتاپ می‌چسبد تا در صفحه بلند سفارش‌ها هم در
+          دسترس بماند. */}
+      <aside className="space-y-3 lg:sticky lg:top-40">
+        <div className="glass-card flex items-center gap-3 rounded-3xl p-4">
+          <span className="brand-wash grid size-11 shrink-0 place-items-center rounded-2xl text-base font-bold text-white">
+            {user.name.slice(0, 1)}
+          </span>
+
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-bold">{user.name}</span>
+            {user.customer != null && (
+              <span className="text-ink-muted block truncate text-xs">
+                گروه {user.customer.group_name}
+              </span>
+            )}
+          </span>
         </div>
+
+        <nav aria-label="بخش‌های پنل">
+          {/* روی گوشی ریل افقی، روی دسکتاپ ستون. */}
+          <ul className="rail glass-card -mx-4 rounded-none px-4 py-2 lg:mx-0 lg:block lg:space-y-1 lg:rounded-3xl lg:p-2">
+            {TABS.map((tab) => {
+              const on = isActive(tab.href);
+
+              return (
+                <li key={tab.href} className="lg:w-full">
+                  <Link
+                    href={tab.href}
+                    aria-current={on ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm whitespace-nowrap transition",
+                      on
+                        ? "bg-brand-tint text-brand font-medium"
+                        : "text-ink-muted hover:bg-page-tint hover:text-ink",
+                    )}
+                  >
+                    <tab.icon className="size-4.5 shrink-0" />
+                    {tab.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
         <Button
           variant="ghost"
           size="sm"
+          className="w-full"
           loading={logout.isPending}
           onClick={() => logout.mutate()}
         >
-          خروج
+          خروج از حساب
         </Button>
-      </header>
+      </aside>
 
-      <nav className="-mx-4 overflow-x-auto px-4" aria-label="بخش‌های پنل">
-        <ul className="bg-page-tint inline-flex gap-1 rounded-xl p-1">
-          {TABS.map((tab) => {
-            // «سفارش‌ها» باید در صفحه یک سفارش هم فعال بماند، ولی
-            // «داشبورد» که ریشه است نباید همیشه فعال باشد.
-            const on =
-              tab.href === "/account"
-                ? pathname === "/account"
-                : pathname.startsWith(tab.href);
+      <div className="min-w-0 space-y-6">
+        <h1 className="text-xl font-bold sm:text-2xl">
+          {TABS.find((tab) => isActive(tab.href))?.label ?? "پنل من"}
+        </h1>
 
-            return (
-              <li key={tab.href}>
-                <Link
-                  href={tab.href}
-                  className={cn(
-                    "block rounded-lg px-3 py-2 text-sm whitespace-nowrap transition",
-                    on ? "bg-surface font-medium shadow-sm" : "text-ink-muted",
-                  )}
-                >
-                  {tab.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      {children}
+        {children}
+      </div>
     </div>
   );
 }
