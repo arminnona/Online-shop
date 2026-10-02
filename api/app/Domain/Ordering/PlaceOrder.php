@@ -57,6 +57,7 @@ final class PlaceOrder
         private readonly ReserveStock $reserveStock,
         private readonly PackageShares $shares,
         private readonly LineAccounting $accounting,
+        private readonly AbsorbCredit $absorbCredit,
         private readonly OrderNumber $numbers,
     ) {}
 
@@ -316,10 +317,14 @@ final class PlaceOrder
         }
 
         foreach ($result->ownerShares as $row) {
-            OrderLineOwnerShare::query()->create([
+            $share = OrderLineOwnerShare::query()->create([
                 'order_line_id' => $orderLine->id,
                 ...$row,
             ]);
+
+            // جذب: بدهی «اعتبار جذب‌نشده» همین شریک، از سود همین ردیف
+            // (پس از کسر اعتبار همان ردیف) حداکثر تا صفر پس داده می‌شود.
+            ($this->absorbCredit)($share);
         }
 
         $orderLine->update(['earned_credit_rial' => $result->earnedCreditRial]);

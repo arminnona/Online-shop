@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderControlle
 use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\CreditController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OrderController;
@@ -414,6 +415,26 @@ Route::prefix('v1')->group(function (): void {
              | درصد سهم شریک را نمی‌بیند، و مدیر فروش موجودی را می‌بیند
              | ولی رسید نمی‌زند.
              */
+            /*
+             | ─── اعتبار دستی ───────────────────────────────────────
+             |
+             | جستجوی مشتری پیش از `{credit?}`‌دار نیست چون این
+             | کنترلر شناسه در URL نمی‌گیرد؛ ترتیب مسیرها مهم نیست.
+             */
+            Route::prefix('credit')->name('credit.')->group(function (): void {
+                Route::get('customers', [CreditController::class, 'searchCustomers'])
+                    ->middleware('permission:credit.grant')
+                    ->name('customers');
+
+                Route::get('/', [CreditController::class, 'index'])
+                    ->middleware('permission:credit.view')
+                    ->name('index');
+
+                Route::post('grant', [CreditController::class, 'grant'])
+                    ->middleware('permission:credit.grant')
+                    ->name('grant');
+            });
+
             Route::prefix('owners')->name('owners.')->group(function (): void {
                 Route::get('/', [OwnerController::class, 'index'])
                     ->middleware('permission:partners.view')

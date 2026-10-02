@@ -160,6 +160,7 @@ const NAV: NavGroup[] = [
         label: "اعتبار",
         icon: IconWallet,
         permission: "credit.view",
+        ready: true,
       },
     ],
   },
