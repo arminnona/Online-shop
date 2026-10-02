@@ -169,7 +169,7 @@ function Column({
           onDrop();
         }}
         className={cn(
-          "glass-soft flex min-h-24 flex-col gap-2 p-2 transition",
+          "admin-glass-1 flex min-h-24 flex-col gap-2 p-2 transition duration-300",
           draggable && canAccept && "ring-brand-ring ring-2",
           draggable && !canAccept && "opacity-40",
           isOver && canAccept && "bg-brand-tint-2",
@@ -231,7 +231,10 @@ function Card({
       }}
       onDragEnd={onDragEnd}
       className={cn(
-        "glass-card hover-lift space-y-2 p-3 text-sm",
+        // کارت معوق کار دیگری دارد (باید چشم را بگیرد) و شیشه‌اش هم
+        // غلیظ‌تر است؛ کارت معمولی کم‌رنگ‌تر می‌ماند تا رقابت نکند.
+        order.is_overdue ? "admin-glass-3" : "admin-glass-2",
+        "hover-lift enter-fade space-y-2 p-3 text-sm transition-transform duration-300",
         canDrag && "cursor-grab active:cursor-grabbing",
       )}
     >

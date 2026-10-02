@@ -307,6 +307,118 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
+   شیشهٔ پنل ادمین — سه درجه غلظت، همیشه سفید.
+
+   پس‌زمینهٔ پنل ادمین یک تصویر است، نه رنگ تخت؛ شیشه روی آن باید رنگ
+   خودش را از برند نگیرد وگرنه هم رنگ تصویر و هم رنگ برند هم‌زمان زیر
+   کارت می‌جنگند. هر سه درجه سفید می‌مانند (در تاریک هم) و فقط غلظت و
+   بلور فرق می‌کند — کارتی که کار مهم‌تر یا جزئی‌تری دارد، شیشه‌اش
+   غلیظ‌تر یا کم‌رنگ‌تر است، نه رنگی‌تر.
+   ══════════════════════════════════════════════════════════════════════ */
+
+@utility admin-glass-1 {
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: var(--radius-2xl);
+  backdrop-filter: blur(6px) saturate(140%);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.25);
+}
+
+@utility admin-glass-2 {
+  background: rgb(255 255 255 / 0.3);
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: var(--radius-3xl);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.4),
+    0 8px 32px -12px rgb(11 31 58 / 0.25);
+}
+
+@utility admin-glass-3 {
+  background: rgb(255 255 255 / 0.5);
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: var(--radius-4xl);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.65),
+    0 16px 48px -16px rgb(11 31 58 / 0.3);
+}
+
+/* زمینهٔ عکسی پنل ادمین: ثابت پشت همه چیز، با یک لایهٔ نرم روی خودش تا
+   رنگ‌های شلوغ عکس زیر شیشه آرام بمانند و شیشه هنوز «شیشه» دیده شود. */
+.admin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--brand) 20%, transparent) 0%,
+      rgb(255 255 255 / 0.25) 45%,
+      color-mix(in oklab, var(--color-accent-500) 16%, transparent) 100%
+    ),
+    url('/back.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .admin-backdrop {
+    background-image:
+      linear-gradient(
+        165deg,
+        rgb(7 20 42 / 0.72) 0%,
+        rgb(7 20 42 / 0.55) 45%,
+        rgb(7 20 42 / 0.75) 100%
+      ),
+      url('/back.jpg');
+  }
+}
+
+:root[data-theme="dark"] .admin-backdrop {
+  background-image:
+    linear-gradient(
+      165deg,
+      rgb(7 20 42 / 0.72) 0%,
+      rgb(7 20 42 / 0.55) 45%,
+      rgb(7 20 42 / 0.75) 100%
+    ),
+    url('/back.jpg');
+}
+
+/* همه چیز با یک تاخیر کوچک و پیوسته جان می‌گیرد، نه یک‌دفعه. */
+@utility enter-fade {
+  animation: var(--animate-fade-up);
+}
+
+/* شناوری خیلی ریز — برای عنصرهایی که باید «زنده» باشند ولی نباید حواس
+   را از محتوا پرت کنند. */
+@utility drift {
+  animation: drift 9s ease-in-out infinite;
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter-fade,
+  .drift {
+    animation: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
    اجزای تکرارشونده
    ══════════════════════════════════════════════════════════════════════ */
 

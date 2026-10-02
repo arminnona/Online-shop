@@ -238,17 +238,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
+      <div className="admin-backdrop" aria-hidden />
+
       <AdminHeader onToggleMenu={() => setMenuOpen((open) => !open)} />
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6">
         {/* منوی دسکتاپ: ستون ثابت کنار محتوا. */}
         <div className="hidden w-60 shrink-0 lg:block">
-          <div className="glass-card sticky top-24 p-3">
+          <div className="admin-glass-2 enter-fade sticky top-24 p-3">
             <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="enter-fade min-w-0 flex-1">{children}</main>
       </div>
 
       {/* منوی موبایل: کشو، نه یک بلوک که محتوا را پایین می‌راند. */}
@@ -261,7 +263,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
           />
 
-          <aside className="glass shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col rounded-none">
+          <aside className="admin-glass-3 shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col rounded-none">
             <header className="border-line flex items-center gap-2 border-b px-4 py-3">
               <span className="flex-1 font-bold">پنل ادمین</span>
               <button
@@ -289,7 +291,7 @@ function AdminHeader({ onToggleMenu }: { onToggleMenu: () => void }) {
   const logout = useLogout();
 
   return (
-    <header className="glass-bar sticky top-0 z-30">
+    <header className="admin-glass-2 enter-fade sticky top-0 z-30 rounded-none border-x-0 border-t-0">
       <div className="mx-auto flex w-full max-w-[1600px] items-center gap-3 px-4 py-3">
         <button
           type="button"
@@ -384,10 +386,10 @@ function AdminNav({
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition",
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition duration-300",
                       active
-                        ? "bg-brand-tint text-brand font-medium"
-                        : "text-ink-muted hover:bg-page-tint hover:text-ink",
+                        ? "admin-glass-3 text-brand font-medium"
+                        : "text-ink-muted hover:admin-glass-1 hover:text-ink",
                     )}
                   >
                     {/*
