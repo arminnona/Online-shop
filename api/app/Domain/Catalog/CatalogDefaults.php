@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Catalog;
 
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Support\Settings;
 
 /**
@@ -64,15 +65,12 @@ final readonly class CatalogDefaults
         return OutOfStockBehavior::tryFrom($value) ?? OutOfStockBehavior::ShowLabel;
     }
 
-    private function allocationStrategy(): string
+    private function allocationStrategy(): AllocationStrategyType
     {
         $value = (string) $this->settings->get('inventory.default_allocation_strategy');
 
-        /** @var list<string> $allowed */
-        $allowed = config('shop.allocation_strategies', []);
-
-        return in_array($value, $allowed, true)
-            ? $value
-            : (string) config('shop.default_allocation_strategy');
+        // تنظیم خراب نباید ثبت کالا را بخواباند؛ همان قاعده‌ای که
+        // «رفتار در ناموجودی» بالا دارد.
+        return AllocationStrategyType::tryFrom($value) ?? AllocationStrategyType::EqualRoundRobin;
     }
 }

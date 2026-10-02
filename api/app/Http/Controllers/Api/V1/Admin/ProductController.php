@@ -9,6 +9,7 @@ use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductAttributeValidator;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Catalog\SaveProduct;
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ProductRequest;
@@ -166,7 +167,13 @@ class ProductController extends Controller
                 ],
                 OutOfStockBehavior::cases(),
             ),
-            'allocation_strategies' => config('shop.allocation_strategies'),
+            'allocation_strategies' => array_map(
+                static fn (AllocationStrategyType $strategy): array => [
+                    'value' => $strategy->value,
+                    'label' => $strategy->label(),
+                ],
+                AllocationStrategyType::cases(),
+            ),
             'attribute_definitions' => AttributeDefinitionResource::collection($definitions),
 
             /*
@@ -242,10 +249,7 @@ class ProductController extends Controller
             'changes.is_tax_exempt' => ['sometimes', 'boolean'],
             'changes.out_of_stock_behavior' => ['sometimes', Rule::enum(OutOfStockBehavior::class)],
             'changes.low_stock_threshold' => ['sometimes', 'integer', 'min:0', 'max:999999'],
-            'changes.allocation_strategy' => [
-                'sometimes', 'string',
-                Rule::in(config('shop.allocation_strategies')),
-            ],
+            'changes.allocation_strategy' => ['sometimes', Rule::enum(AllocationStrategyType::class)],
             'changes.visible_group_ids' => ['sometimes', 'array'],
             'changes.visible_group_ids.*' => ['integer', 'exists:customer_groups,id'],
         ]);

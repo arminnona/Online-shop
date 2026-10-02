@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Identity\Roles;
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
@@ -76,7 +77,7 @@ it('fills the fields the form no longer asks from the global settings', function
 
     expect($product->out_of_stock_behavior)->toBe(OutOfStockBehavior::Hide);
     expect($product->low_stock_threshold)->toBe(7);
-    expect($product->allocation_strategy)->toBe('equal_round_robin');
+    expect($product->allocation_strategy)->toBe(AllocationStrategyType::EqualRoundRobin);
 });
 
 /**
@@ -108,7 +109,7 @@ it('ignores a broken setting instead of refusing the product', function (): void
 
     // به پیش‌فرض محافظه‌کارانه برمی‌گردد، چون کالا را از فروشگاه حذف نمی‌کند.
     expect($product->out_of_stock_behavior)->toBe(OutOfStockBehavior::ShowLabel);
-    expect($product->allocation_strategy)->toBe('equal_round_robin');
+    expect($product->allocation_strategy)->toBe(AllocationStrategyType::EqualRoundRobin);
 });
 
 /*

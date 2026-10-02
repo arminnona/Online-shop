@@ -222,3 +222,83 @@ it('will not let an adjustment eat into reserved stock', function (): void {
 
     expect($lot->refresh()->qty_on_hand)->toBe(10);
 });
+
+/* ─── روش کسر موجودی (SPEC بخش ۱۰) ──────────────────────────────── */
+
+it('splits proportionally to free stock when the product uses that strategy', function (): void {
+    $this->product->update(['allocation_strategy' => 'proportional_to_stock']);
+
+    $big = Owner::factory()->create(['sort' => 1]);
+    $small = Owner::factory()->create(['sort' => 2]);
+
+    StockLot::factory()->of($this->product)->ownedBy($big)->holding(20)->create();
+    StockLot::factory()->of($this->product)->ownedBy($small)->holding(10)->create();
+
+    ($this->reserve)($this->product, 9);
+
+    $reservedOf = fn (Owner $owner): int => (int) StockLot::query()
+        ->where('product_id', $this->product->id)
+        ->where('owner_id', $owner->id)
+        ->sum('qty_reserved');
+
+    // نسبت موجودی ۲ به ۱ است؛ سهم هم باید همان نسبت را داشته باشد.
+    expect($reservedOf($big))->toBe(6)
+        ->and($reservedOf($small))->toBe(3);
+});
+
+it('drains owners in priority order when the product uses that strategy', function (): void {
+    $this->product->update(['allocation_strategy' => 'priority']);
+
+    $first = Owner::factory()->create(['sort' => 1]);
+    $second = Owner::factory()->create(['sort' => 2]);
+
+    StockLot::factory()->of($this->product)->ownedBy($first)->holding(5)->create();
+    StockLot::factory()->of($this->product)->ownedBy($second)->holding(10)->create();
+
+    ($this->reserve)($this->product, 7);
+
+    $reservedOf = fn (Owner $owner): int => (int) StockLot::query()
+        ->where('product_id', $this->product->id)
+        ->where('owner_id', $owner->id)
+        ->sum('qty_reserved');
+
+    // مالک اول (سورت ۱) باید کامل خالی شود؛ باقی از دومی.
+    expect($reservedOf($first))->toBe(5)
+        ->and($reservedOf($second))->toBe(2);
+});
+
+it('drains the oldest lot across owners when the product uses FIFO', function (): void {
+    $this->product->update(['allocation_strategy' => 'first_in_first_out']);
+
+    // مالک دوم در ترتیب نوبت (sort) بعد از اولی است، ولی دسته‌اش
+    // **قدیمی‌تر** ساخته می‌شود — اگر روش واقعاً روی سن دسته باشد و نه
+    // روی نوبت مالک، باید همین مالک دوم اول مصرف شود.
+    $first = Owner::factory()->create(['sort' => 1]);
+    $second = Owner::factory()->create(['sort' => 2]);
+
+    $olderLotOfSecondOwner = StockLot::factory()->of($this->product)->ownedBy($second)->holding(5)->create();
+    $newerLotOfFirstOwner = StockLot::factory()->of($this->product)->ownedBy($first)->holding(10)->create();
+
+    expect($olderLotOfSecondOwner->id)->toBeLessThan($newerLotOfFirstOwner->id);
+
+    ($this->reserve)($this->product, 8);
+
+    expect($olderLotOfSecondOwner->refresh()->qty_reserved)->toBe(5)
+        ->and($newerLotOfFirstOwner->refresh()->qty_reserved)->toBe(3);
+});
+
+it('keeps the usual no-turn behaviour for the three non-round-robin strategies', function (): void {
+    /*
+     | این سه روش حافظه‌ای بین فروش‌ها ندارند؛ دو فروش پشت سر هم نباید
+     | ردیف `allocation_turns` بسازد.
+     */
+    $this->product->update(['allocation_strategy' => 'proportional_to_stock']);
+
+    $owner = Owner::factory()->create();
+    StockLot::factory()->of($this->product)->ownedBy($owner)->holding(20)->create();
+
+    ($this->reserve)($this->product, 3);
+    ($this->reserve)($this->product, 3);
+
+    expect(AllocationTurn::query()->find($this->product->id))->toBeNull();
+});

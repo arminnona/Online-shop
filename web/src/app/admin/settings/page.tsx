@@ -58,9 +58,14 @@ const DESCRIPTIONS: Record<string, SettingMeta> = {
 
   "inventory.default_allocation_strategy": {
     kind: "choice",
-    choices: [{ value: "equal_round_robin", label: "مساوی با چرخش" }],
+    choices: [
+      { value: "equal_round_robin", label: "مساوی با چرخش" },
+      { value: "proportional_to_stock", label: "به نسبت موجودی" },
+      { value: "priority", label: "اولویت‌دار" },
+      { value: "first_in_first_out", label: "اول‌ورود (FIFO)" },
+    ],
     label: "روش کسر موجودی بین مالک‌ها",
-    help: "در فاز ۱ فقط «مساوی با چرخش» ساخته شده؛ سه روش دیگر در فاز ۲ می‌آیند.",
+    help: "کالای تازه همین روش را می‌گیرد؛ روش یک کالای مشخص را از ویرایش گروهی در فهرست محصول‌ها عوض کنید.",
   },
 };
 

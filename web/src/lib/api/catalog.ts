@@ -243,7 +243,7 @@ export function useProductFormOptions(categoryId?: number) {
         await api.get<{
           statuses: LabelledValue[];
           out_of_stock_behaviors: LabelledValue[];
-          allocation_strategies: string[];
+          allocation_strategies: LabelledValue[];
           attribute_definitions: AttributeDefinition[];
           customer_groups: { id: number; name: string }[];
         }>("/admin/products/form-options", {

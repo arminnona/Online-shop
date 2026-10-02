@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Models\Concerns\HasPricing;
 use App\Support\SearchText;
 use App\Support\Slug;
@@ -39,7 +40,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int|null $unit_id
  * @property int $base_price_rial
  * @property int|null $credit_cap_per_unit_rial
- * @property string $allocation_strategy
+ * @property AllocationStrategyType $allocation_strategy
  * @property int $allocation_cursor
  * @property int $reserved_for_packages
  * @property int $low_stock_threshold
@@ -108,6 +109,7 @@ class Product extends Model
         return [
             'status' => ProductStatus::class,
             'out_of_stock_behavior' => OutOfStockBehavior::class,
+            'allocation_strategy' => AllocationStrategyType::class,
             'is_tax_exempt' => 'boolean',
             'base_price_rial' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',

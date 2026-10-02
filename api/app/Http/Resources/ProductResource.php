@@ -50,7 +50,8 @@ class ProductResource extends JsonResource
             'base_price_rial' => $product->base_price_rial,
             'credit_cap_per_unit_rial' => $product->credit_cap_per_unit_rial,
 
-            'allocation_strategy' => $product->allocation_strategy,
+            'allocation_strategy' => $product->allocation_strategy->value,
+            'allocation_strategy_label' => $product->allocation_strategy->label(),
             'reserved_for_packages' => $product->reserved_for_packages,
             'low_stock_threshold' => $product->low_stock_threshold,
 

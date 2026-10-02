@@ -149,8 +149,8 @@ export function BulkEditForm({
 
             <Picker label="روش کسر موجودی" value={strategy} onChange={setStrategy}>
               {(options.data?.allocation_strategies ?? []).map((one) => (
-                <option key={one} value={one}>
-                  {one}
+                <option key={one.value} value={one.value}>
+                  {one.label}
                 </option>
               ))}
             </Picker>

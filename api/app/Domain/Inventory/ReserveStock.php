@@ -23,10 +23,13 @@ use Illuminate\Support\Facades\DB;
  *      بار فروخته می‌شود. قفل روی دسته‌هاست، نه روی محصول، تا دو خرید
  *      از دو محصول مختلف معطل هم نشوند.
  *
- *   ۲. **تقسیم بین مالک‌ها** با «مساوی با چرخش» (بخش ۱۰ SPEC).
+ *   ۲. **تقسیم بین مالک‌ها**، به روش خودِ محصول (`allocation_strategy`،
+ *      بخش ۱۰ SPEC). سه روش فقط جمع هر مالک را می‌خواهند؛ «اول‌ورود»
+ *      تنها روشی است که به سطح دسته نیاز دارد (`FirstInFirstOutAcrossOwners`).
  *
- *   ۳. **داخل سهم هر مالک، اول‌ورود** (FIFO): قدیمی‌ترین دسته همان مالک
- *      اول خالی می‌شود. اولویت تاریخ انقضا فاز ۳ است.
+ *   ۳. **داخل سهم هر مالک، همیشه اول‌ورود** (FIFO): قدیمی‌ترین دسته همان
+ *      مالک اول خالی می‌شود — این قدم مستقل از روش تقسیم بالاست و با
+ *      هر چهار روش یکسان اجرا می‌شود. اولویت تاریخ انقضا فاز ۳ است.
  *
  * رزرو تا **لغو دستی** سفارش باقی می‌ماند؛ انقضای خودکار نداریم.
  *
@@ -36,7 +39,10 @@ final class ReserveStock
 {
     public function __construct(
         private readonly RecordMovement $record,
-        private readonly EqualRoundRobin $allocator,
+        private readonly EqualRoundRobin $equalRoundRobin,
+        private readonly ProportionalToStock $proportionalToStock,
+        private readonly PriorityOrder $priorityOrder,
+        private readonly FirstInFirstOutAcrossOwners $firstInFirstOut,
     ) {}
 
     /**
@@ -89,7 +95,26 @@ final class ReserveStock
 
             $turn = AllocationTurn::query()->find($product->id);
 
-            $allocation = $this->allocator->split($qty, $freeByOwner, $turn?->last_owner_id);
+            $allocation = match ($product->allocation_strategy) {
+                AllocationStrategyType::EqualRoundRobin => $this->equalRoundRobin->split(
+                    $qty,
+                    $freeByOwner,
+                    $turn?->last_owner_id,
+                ),
+                AllocationStrategyType::ProportionalToStock => $this->proportionalToStock->split(
+                    $qty,
+                    $freeByOwner,
+                ),
+                AllocationStrategyType::Priority => $this->priorityOrder->split($qty, $freeByOwner),
+                // تنها روشی که به سطح دسته نیاز دارد، نه جمع هر مالک —
+                // ترتیب سنی از همان دسته‌هایی می‌آید که بالا خوانده شدیم.
+                AllocationStrategyType::FirstInFirstOut => $this->firstInFirstOut->split(
+                    $qty,
+                    $lots->map(
+                        fn (StockLot $lot): LotStock => new LotStock($lot->id, $lot->owner_id, $lot->free()),
+                    )->all(),
+                ),
+            };
 
             if (! $allocation->isComplete()) {
                 throw $this->notEnough($allocation->total());

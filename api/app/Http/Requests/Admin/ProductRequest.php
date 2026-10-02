@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Models\Product;
 use App\Support\Digits;
 use App\Support\Slug;
@@ -105,10 +106,7 @@ class ProductRequest extends FormRequest
             'base_price_rial' => [$this->requiredness('base_price_rial'), 'integer', 'min:0', 'max:999999999999'],
             'credit_cap_per_unit_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
 
-            'allocation_strategy' => [
-                'nullable', 'string',
-                Rule::in(config('shop.allocation_strategies')),
-            ],
+            'allocation_strategy' => ['nullable', Rule::enum(AllocationStrategyType::class)],
             'reserved_for_packages' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:999999'],
 

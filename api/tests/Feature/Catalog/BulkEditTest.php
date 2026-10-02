@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Identity\Roles;
+use App\Domain\Inventory\AllocationStrategyType;
 use App\Models\AttributeDefinition;
 use App\Models\Category;
 use App\Models\CustomerGroup;
@@ -227,4 +228,26 @@ it('keeps bulk editing behind the catalog edit permission', function (): void {
     $this->actingAs($clerk);
 
     ($this->bulk)([$product->id], ['is_tax_exempt' => true])->assertForbidden();
+});
+
+it('accepts any of the four real allocation strategies', function (): void {
+    $product = ($this->make)();
+
+    ($this->bulk)([$product->id], ['allocation_strategy' => 'priority'])->assertOk();
+
+    expect($product->fresh()->allocation_strategy)->toBe(AllocationStrategyType::Priority);
+});
+
+it('refuses an allocation strategy that is not one of the real four', function (): void {
+    /*
+     | این سه نام زمانی در تنظیمات بودند ولی هیچ‌وقت با SPEC بخش ۱۰
+     | یکی نبودند (تصمیم ۱۴۴). اینجا تثبیت می‌شود که دیگر پذیرفته
+     | نمی‌شوند، نه اینکه بی‌صدا به یک رفتار ناشناخته منجر شوند.
+     */
+    $product = ($this->make)();
+
+    ($this->bulk)([$product->id], ['allocation_strategy' => 'largest_stock_first'])
+        ->assertStatus(422);
+
+    expect($product->fresh()->allocation_strategy)->toBe(AllocationStrategyType::EqualRoundRobin);
 });
