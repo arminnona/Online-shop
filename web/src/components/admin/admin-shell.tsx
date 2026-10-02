@@ -242,15 +242,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
       <AdminHeader onToggleMenu={() => setMenuOpen((open) => !open)} />
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6 lg:pr-72">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6 lg:pr-64">
         {/*
           منوی دسکتاپ: دیگر ستونی داخل ردیف نیست — ثابت به لبهٔ راست
           تصویر چسبیده (flush، بدون شعاع آن‌طرف، گویی از همان‌جا بیرون
           آمده)، ولی از بالا و پایین آزاد شناور است. فاصلهٔ خودِ محتوا
-          از `lg:pr-72` بالا تامین می‌شود.
+          از `lg:pr-64` بالا تامین می‌شود.
         */}
-        <aside className="admin-navy enter-from-edge hidden lg:fixed lg:top-24 lg:bottom-6 lg:right-0 lg:flex lg:w-64 lg:flex-col lg:rounded-l-[2rem] lg:rounded-r-none lg:border-e-0 lg:p-3">
-          <div className="flex-1 overflow-y-auto">
+        <aside className="admin-navy enter-from-edge hidden lg:fixed lg:top-24 lg:right-0 lg:flex lg:max-h-[calc(100vh-7rem)] lg:w-56 lg:flex-col lg:rounded-l-3xl lg:rounded-r-none lg:border-e-0 lg:p-3">
+          <div className="overflow-y-auto">
             <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
           </div>
         </aside>
