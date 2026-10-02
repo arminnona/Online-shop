@@ -19,6 +19,7 @@ import {
   IconUser,
   IconWallet,
 } from "@/components/shop/icons";
+import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -307,6 +308,8 @@ function AdminHeader({ onToggleMenu }: { onToggleMenu: () => void }) {
         >
           دیدن فروشگاه ↗
         </Link>
+
+        <ThemeToggle className="hidden sm:inline-flex" />
 
         <span className="border-line hidden items-center gap-2 rounded-2xl border px-3 py-1.5 text-sm sm:flex">
           <IconUser className="size-4" />

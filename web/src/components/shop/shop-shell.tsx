@@ -21,6 +21,7 @@ import {
   IconUser,
 } from "@/components/shop/icons";
 import { SearchBox } from "@/components/shop/search-box";
+import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { useCart } from "@/lib/api/cart";
 import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
@@ -758,8 +759,12 @@ function ShopFooter({
       </div>
 
       <div className="border-line/60 border-t">
-        <div className="text-ink-muted mx-auto max-w-7xl px-4 py-4 text-center text-xs">
-          © {toPersianDigits(new Date().getFullYear())} {name}
+        <div className="text-ink-muted mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs">
+          <span className="flex-1">
+            © {toPersianDigits(new Date().getFullYear())} {name}
+          </span>
+
+          <ThemeToggle />
         </div>
       </div>
     </footer>

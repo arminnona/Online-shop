@@ -39,6 +39,25 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fa" dir="rtl" className={`${vazirmatn.variable} h-full antialiased`}>
+      <head>
+        {/*
+          اسکریپت ضدپرش.
+
+          انتخاب روشن/تاریک کاربر پیش از **اولین رنگ‌آمیزی** روی <html>
+          نوشته می‌شود. اگر این کار را به React بسپاریم، کسی که حالت
+          تاریک انتخاب کرده یک لحظه صفحه سفید می‌بیند و بعد تاریک
+          می‌شود — همان پرشی که روی چشم می‌زند.
+
+          به همین دلیل inline و همگام است و `dangerouslySetInnerHTML`
+          لازم دارد: متن ثابت است و هیچ ورودی کاربری در آن نمی‌رود.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("shop.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();`,
+          }}
+        />
+      </head>
+
       <body className="flex min-h-full flex-col font-sans">
         <QueryProvider>{children}</QueryProvider>
       </body>
