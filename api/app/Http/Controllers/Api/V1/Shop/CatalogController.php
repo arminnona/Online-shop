@@ -53,6 +53,23 @@ class CatalogController extends Controller
     /** تعداد کالای هر بخش صفحه اصلی. */
     private const HOME_SECTION_SIZE = 12;
 
+    /**
+     * بیشترین تعداد کالایی که برای مرتب‌سازی قیمتی یکجا قیمت‌گذاری می‌شود.
+     *
+     * مرتب‌سازی بر اساس قیمت، قیمتِ **همه** کالاهای فیلترشده را لازم
+     * دارد و نه فقط یک صفحه (توضیحش در `pageSortedByPrice`). این سقف
+     * جلوی قیمت‌گذاری چندهزار ردیف در یک درخواست را می‌گیرد؛ دسته‌ای
+     * بزرگ‌تر از این، گزینه قیمت را اصلاً پیشنهاد نمی‌دهد و پاسخ هم
+     * همین را می‌گوید، پس فرانت دکمه‌ای نشان نمی‌دهد که کار نکند.
+     */
+    private const PRICE_SORT_CEILING = 1000;
+
+    /** @var list<string> */
+    private const SORTS = ['newest', 'name', 'price_asc', 'price_desc'];
+
+    /** @var list<string> */
+    private const SORTS_WITHOUT_PRICE = ['newest', 'name'];
+
     public function __construct(
         private readonly ShopCards $cards,
         private readonly ResolvePrice $resolver,
@@ -147,19 +164,42 @@ class CatalogController extends Controller
 
         $this->applyAttributeFilters($query, $request);
 
-        $products = $query
-            ->orderByDesc('id')
-            ->paginate(min(48, max(6, $request->integer('per_page', 24))));
+        $perPage = min(48, max(6, $request->integer('per_page', 24)));
+        $page = max(1, $request->integer('page', 1));
+
+        /*
+         | مرتب‌سازی بر اساس قیمت فقط تا یک سقف پیشنهاد می‌شود، و خودِ
+         | سقف در پاسخ می‌آید تا فرانت گزینه‌ای را نشان ندهد که کار
+         | نمی‌کند.
+         */
+        $matches = (clone $query)->count();
+        $byPrice = $matches <= self::PRICE_SORT_CEILING;
+
+        $sort = $this->sortKey($request, $byPrice);
+
+        $payload = [
+            'category' => $this->categoryPayload($category),
+            'filters' => $this->filterOptions($category),
+            'sorts' => $byPrice ? self::SORTS : self::SORTS_WITHOUT_PRICE,
+            'sort' => $sort,
+        ];
+
+        if ($sort === 'price_asc' || $sort === 'price_desc') {
+            return $this->pageSortedByPrice($query, $groupId, $sort, $page, $perPage, $payload);
+        }
+
+        match ($sort) {
+            'name' => $query->orderBy('name')->orderBy('id'),
+            default => $query->orderByDesc('id'),
+        };
+
+        $products = $query->paginate($perPage, ['*'], 'page', $page);
 
         /** @var EloquentCollection<int, Product> $collection */
         $collection = $products->getCollection();
 
         return ApiResponse::ok(
-            [
-                'category' => $this->categoryPayload($category),
-                'filters' => $this->filterOptions($category),
-                'items' => $this->cards->forMany($collection, $groupId),
-            ],
+            [...$payload, 'items' => $this->cards->forMany($collection, $groupId)],
             [
                 'page' => $products->currentPage(),
                 'per_page' => $products->perPage(),
@@ -167,6 +207,69 @@ class CatalogController extends Controller
                 'last_page' => $products->lastPage(),
             ],
         );
+    }
+
+    /**
+     * مرتب‌سازی قیمتی: **کل** مجموعه فیلترشده قیمت‌گذاری و بعد صفحه‌بندی
+     * می‌شود.
+     *
+     * قیمت ستون دیتابیس نیست. قیمت گروه مشتری، پله تعداد و جشنواره هر
+     * کدام می‌توانند عددی بدهند که با `base_price_rial` فرق دارد، پس
+     * `ORDER BY base_price_rial` فهرستی می‌ساخت که ترتیبش با عددهای روی
+     * همان صفحه نمی‌خواند — بدترین نوع اشتباه، چون به چشم می‌آید.
+     *
+     * جنبی ولی مهم: این مسیر شمارش را هم **درست** می‌کند. در مسیر
+     * معمولی، کالای ناموجودی که تنظیمش «مخفی شود» است پس از صفحه‌بندی
+     * کنار گذاشته می‌شود و صفحه ۲۴تایی می‌تواند ۲۱ ردیف نشان بدهد؛
+     * اینجا چون کارت‌ها پیش از برش ساخته می‌شوند، `total` همان تعداد
+     * واقعیِ دیدنی است.
+     *
+     * @param  Builder<Product>  $query
+     * @param  array<string, mixed>  $payload
+     */
+    private function pageSortedByPrice(
+        Builder $query,
+        ?int $groupId,
+        string $sort,
+        int $page,
+        int $perPage,
+        array $payload,
+    ): JsonResponse {
+        /** @var EloquentCollection<int, Product> $all */
+        $all = $query->orderByDesc('id')->get();
+
+        $cards = $this->cards->forMany($all, $groupId);
+
+        usort($cards, function (array $a, array $b) use ($sort): int {
+            /** @var int $left */
+            $left = $a['unit_price_rial'];
+            /** @var int $right */
+            $right = $b['unit_price_rial'];
+
+            return $sort === 'price_asc' ? $left <=> $right : $right <=> $left;
+        });
+
+        $total = count($cards);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        return ApiResponse::ok(
+            [...$payload, 'items' => array_slice($cards, ($page - 1) * $perPage, $perPage)],
+            [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+            ],
+        );
+    }
+
+    /** مرتب‌سازی خواسته‌شده، یا «تازه‌ترین» اگر ناشناخته یا در دسترس نباشد. */
+    private function sortKey(Request $request, bool $priceAllowed): string
+    {
+        $asked = $request->string('sort')->toString();
+        $allowed = $priceAllowed ? self::SORTS : self::SORTS_WITHOUT_PRICE;
+
+        return in_array($asked, $allowed, true) ? $asked : 'newest';
     }
 
     /** صفحه محصول. */

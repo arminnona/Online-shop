@@ -3,24 +3,38 @@
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { Breadcrumbs } from "@/components/shop/breadcrumbs";
+import { IconClose, IconFilter, IconSort } from "@/components/shop/icons";
 import { CardGrid, CardGridSkeleton } from "@/components/shop/product-card";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { errorMessage } from "@/lib/api/errors";
-import { useCategoryPage, type ShopFilter } from "@/lib/api/shop";
+import {
+  SORT_LABELS,
+  useCategoryPage,
+  type ShopFilter,
+  type SortKey,
+} from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
 import { toPersianDigits } from "@/lib/format";
 
 /**
- * فهرست یک دسته، با فیلتر مشخصات.
+ * فهرست یک دسته، با فیلتر مشخصات و مرتب‌سازی.
  *
  * **گزینه‌های فیلتر از سرور می‌آیند** و فقط مشخصه‌هایی که دسته «قابل
  * فیلتر» تعریف کرده. ساختن فهرست از روی کالاهای همین صفحه غلط بود:
  * صفحه دوم گزینه‌های دیگری می‌داد.
  *
- * فیلتر که عوض شود صفحه به ۱ برمی‌گردد. ماندن روی صفحه ۵ با فیلتر تازه
- * یعنی فهرستی خالی که دلیلش معلوم نیست.
+ * **فهرست مرتب‌سازی‌ها هم از سرور می‌آید.** مرتب‌سازی قیمتی برای دسته
+ * بزرگ در دسترس نیست (قیمت ستون نیست و باید حساب شود)، و سرور خودش
+ * می‌گوید چه چیزی می‌تواند بدهد. فرانت گزینه‌ای نمی‌سازد که کار نکند.
+ *
+ * **فیلترها روی دسکتاپ یک ستون کنار فهرست‌اند و روی گوشی یک کشو.** نوار
+ * افقی قبلی با پنج مشخصه و هر کدام شش گزینه، نصف صفحه را می‌گرفت.
+ *
+ * فیلتر یا مرتب‌سازی که عوض شود صفحه به ۱ برمی‌گردد. ماندن روی صفحه ۵
+ * با فیلتر تازه یعنی فهرستی خالی که دلیلش معلوم نیست.
  *
  * @see docs/SPEC.md بخش ۱۸
  */
@@ -29,9 +43,11 @@ export default function CategoryPage() {
   const slug = decodeURIComponent(params.slug);
 
   const [attr, setAttr] = useState<Record<string, string>>({});
+  const [sort, setSort] = useState<SortKey>("newest");
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const result = useCategoryPage(slug, { attr, page });
+  const result = useCategoryPage(slug, { attr, page, sort });
 
   const pick = (key: string, value: string) => {
     setPage(1);
@@ -49,79 +65,270 @@ export default function CategoryPage() {
     });
   };
 
+  const clear = () => {
+    setAttr({});
+    setPage(1);
+  };
+
   const category = result.data?.category;
   const filters = result.data?.filters ?? [];
   const items = result.data?.items ?? [];
+  const sorts = result.data?.sorts ?? ["newest", "name"];
   const chosen = Object.keys(attr).length;
+  const total = result.data?.meta.total ?? items.length;
+
+  const usableFilters = filters.filter(
+    (one) => one.options !== null && one.options.length > 0,
+  );
 
   return (
     <div className="space-y-6">
+      <Breadcrumbs
+        trail={[
+          { label: "فروشگاه", href: "/" },
+          { label: "دسته‌ها", href: "/categories" },
+          { label: category?.name ?? "…" },
+        ]}
+      />
+
       <header className="space-y-2">
         <h1 className="text-2xl font-bold">{category?.name ?? "…"}</h1>
 
         {category?.description !== null && category?.description !== undefined && (
-          <p className="text-ink-muted max-w-2xl text-sm leading-6">
+          <p className="text-ink-muted max-w-2xl text-sm leading-7">
             {category.description}
-          </p>
-        )}
-
-        {result.data !== undefined && (
-          <p className="text-ink-muted text-xs">
-            {toPersianDigits(result.data.meta.total ?? items.length)} کالا
           </p>
         )}
       </header>
 
       {result.isError && <Alert tone="error">{errorMessage(result.error)}</Alert>}
 
-      {filters.length > 0 && (
-        <FilterBar
-          filters={filters}
-          chosen={attr}
-          onPick={pick}
-          onClear={
-            chosen > 0
-              ? () => {
-                  setAttr({});
-                  setPage(1);
-                }
-              : undefined
-          }
-        />
-      )}
+      <div className="grid gap-6 lg:grid-cols-[16rem_1fr] lg:items-start">
+        {/* ستون فیلتر — روی دسکتاپ می‌چسبد تا با اسکرول فهرست نرود. */}
+        {usableFilters.length > 0 && (
+          <aside className="hidden lg:sticky lg:top-40 lg:block">
+            <FilterPanel
+              filters={usableFilters}
+              chosen={attr}
+              onPick={pick}
+              onClear={chosen > 0 ? clear : undefined}
+            />
+          </aside>
+        )}
 
-      {result.isLoading ? (
-        <CardGridSkeleton />
-      ) : items.length === 0 ? (
-        <Alert tone="info">
-          {chosen > 0
-            ? "با این فیلترها کالایی پیدا نشد. یکی از فیلترها را بردارید."
-            : "این دسته هنوز کالایی ندارد."}
-        </Alert>
-      ) : (
-        <>
-          <CardGrid items={items} />
-
-          <Pagination
-            page={result.data?.meta.page ?? 1}
-            lastPage={result.data?.meta.last_page ?? 1}
-            total={result.data?.meta.total ?? 0}
-            onChange={setPage}
+        <div className={cn("space-y-4", usableFilters.length === 0 && "lg:col-span-2")}>
+          <Toolbar
+            total={total}
+            chosen={chosen}
+            sort={sort}
+            sorts={sorts}
+            onSort={(next) => {
+              setSort(next);
+              setPage(1);
+            }}
+            onOpenFilters={
+              usableFilters.length > 0 ? () => setFiltersOpen(true) : undefined
+            }
           />
-        </>
+
+          {chosen > 0 && (
+            <ChosenChips
+              chosen={attr}
+              filters={usableFilters}
+              onRemove={(key) => pick(key, attr[key])}
+              onClear={clear}
+            />
+          )}
+
+          {result.isLoading ? (
+            <CardGridSkeleton count={8} />
+          ) : items.length === 0 ? (
+            <Alert tone="info">
+              {chosen > 0
+                ? "با این فیلترها کالایی پیدا نشد. یکی از فیلترها را بردارید."
+                : "این دسته هنوز کالایی ندارد."}
+            </Alert>
+          ) : (
+            <>
+              <CardGrid items={items} />
+
+              <Pagination
+                page={result.data?.meta.page ?? 1}
+                lastPage={result.data?.meta.last_page ?? 1}
+                total={total}
+                onChange={setPage}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* کشوی فیلتر روی گوشی. */}
+      {filtersOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="بستن فیلترها"
+            onClick={() => setFiltersOpen(false)}
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+          />
+
+          <div className="bg-surface absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mb-4 flex items-center gap-2">
+              <h2 className="flex-1 font-bold">فیلترها</h2>
+              <button
+                type="button"
+                aria-label="بستن"
+                onClick={() => setFiltersOpen(false)}
+                className="hover:bg-page-tint rounded-xl p-2"
+              >
+                <IconClose />
+              </button>
+            </div>
+
+            <FilterPanel
+              filters={usableFilters}
+              chosen={attr}
+              onPick={pick}
+              onClear={chosen > 0 ? clear : undefined}
+            />
+
+            <Button
+              className="mt-4 w-full justify-center"
+              onClick={() => setFiltersOpen(false)}
+            >
+              دیدن {toPersianDigits(total)} کالا
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   نوار ابزار
+   ══════════════════════════════════════════════════════════════════════ */
+
 /**
- * نوار فیلتر.
+ * شمار نتیجه، مرتب‌سازی، و دکمه فیلتر روی گوشی.
+ *
+ * مرتب‌سازی یک `select` بومی است و نه یک منوی ساختگی: روی گوشی،
+ * انتخابگر بومی چرخ خود سیستم را باز می‌کند که از هر منوی دست‌سازی
+ * بهتر کار می‌کند.
+ */
+function Toolbar({
+  total,
+  chosen,
+  sort,
+  sorts,
+  onSort,
+  onOpenFilters,
+}: {
+  total: number;
+  chosen: number;
+  sort: SortKey;
+  sorts: SortKey[];
+  onSort: (next: SortKey) => void;
+  onOpenFilters?: () => void;
+}) {
+  return (
+    <div className="glass-card flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5">
+      <span className="text-ink-muted text-xs" data-numeric>
+        {toPersianDigits(total)} کالا
+      </span>
+
+      <div className="ms-auto flex items-center gap-2">
+        {onOpenFilters !== undefined && (
+          <button
+            type="button"
+            onClick={onOpenFilters}
+            className="border-line hover:bg-page-tint flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs lg:hidden"
+          >
+            <IconFilter className="size-3.5" />
+            فیلتر
+            {chosen > 0 && (
+              <span className="bg-brand grid size-4 place-items-center rounded-full text-[10px] text-white">
+                {toPersianDigits(chosen)}
+              </span>
+            )}
+          </button>
+        )}
+
+        <label className="flex items-center gap-1.5">
+          <IconSort className="text-ink-muted size-3.5" />
+          <span className="sr-only">مرتب‌سازی</span>
+          <select
+            value={sort}
+            onChange={(event) => onSort(event.target.value as SortKey)}
+            className="border-line bg-surface/60 rounded-xl border px-2 py-1.5 text-xs outline-none"
+          >
+            {sorts.map((one) => (
+              <option key={one} value={one}>
+                {SORT_LABELS[one]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * فیلترهای انتخاب‌شده، به‌شکل برچسب قابل حذف.
+ *
+ * فیلتری که فقط در ستون کناری تیک خورده باشد، روی گوشی که ستون پنهان
+ * است نامرئی می‌ماند و مشتری نمی‌فهمد چرا فهرست خالی است.
+ */
+function ChosenChips({
+  chosen,
+  filters,
+  onRemove,
+  onClear,
+}: {
+  chosen: Record<string, string>;
+  filters: ShopFilter[];
+  onRemove: (key: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {Object.entries(chosen).map(([key, value]) => {
+        const filter = filters.find((one) => one.key === key);
+
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onRemove(key)}
+            className="bg-brand-tint text-brand hover:bg-brand-tint-2 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition"
+          >
+            {filter?.name ?? key}: {value}
+            <IconClose className="size-3" />
+          </button>
+        );
+      })}
+
+      <button
+        type="button"
+        onClick={onClear}
+        className="text-ink-muted hover:text-ink text-xs underline"
+      >
+        برداشتن همه
+      </button>
+    </div>
+  );
+}
+
+/**
+ * ستون فیلترها.
  *
  * مشخصه‌ای که گزینه‌های از پیش تعیین‌شده ندارد (متن آزاد، عدد) فیلتر
  * دکمه‌ای نمی‌گیرد: ساختن فهرست گزینه از مقدارهای واقعی یک پرسش سنگین
  * روی jsonb می‌خواست و فایده‌اش فقط حذف گزینه‌های بی‌نتیجه بود.
  */
-function FilterBar({
+function FilterPanel({
   filters,
   chosen,
   onPick,
@@ -132,49 +339,49 @@ function FilterBar({
   onPick: (key: string, value: string) => void;
   onClear?: () => void;
 }) {
-  const usable = filters.filter((one) => one.options !== null && one.options.length > 0);
-
-  if (usable.length === 0) {
-    return null;
-  }
-
   return (
-    <section className="glass-card space-y-3 rounded-2xl p-3">
-      {usable.map((filter) => (
-        <div key={filter.key} className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-muted w-24 shrink-0 text-xs">
+    <div className="glass-card divide-line divide-y rounded-3xl">
+      {filters.map((filter) => (
+        <fieldset key={filter.key} className="space-y-2 p-4">
+          <legend className="text-sm font-medium">
             {filter.name}
-            {filter.unit_label !== null && ` (${filter.unit_label})`}
-          </span>
+            {filter.unit_label !== null && (
+              <span className="text-ink-muted"> ({filter.unit_label})</span>
+            )}
+          </legend>
 
-          {(filter.options ?? []).map((option) => {
-            const on = chosen[filter.key] === option;
+          <div className="flex flex-wrap gap-1.5">
+            {(filter.options ?? []).map((option) => {
+              const on = chosen[filter.key] === option;
 
-            return (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onPick(filter.key, option)}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-xs transition",
-                  on
-                    ? "bg-brand border-brand text-white"
-                    : "border-line hover:bg-page-tint",
-                )}
-              >
-                {option}
-              </button>
-            );
-          })}
-        </div>
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onPick(filter.key, option)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs transition",
+                    on
+                      ? "bg-brand border-brand text-white"
+                      : "border-line hover:border-brand/50 hover:bg-page-tint",
+                  )}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
       ))}
 
       {onClear !== undefined && (
-        <Button variant="ghost" size="sm" onClick={onClear}>
-          برداشتن همه فیلترها
-        </Button>
+        <div className="p-3">
+          <Button variant="ghost" size="sm" className="w-full" onClick={onClear}>
+            برداشتن همه فیلترها
+          </Button>
+        </div>
       )}
-    </section>
+    </div>
   );
 }

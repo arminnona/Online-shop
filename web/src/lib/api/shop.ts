@@ -138,10 +138,28 @@ export interface FestivalSection {
   ends_at: string | null;
 }
 
+/**
+ * مرتب‌سازی فهرست.
+ *
+ * `price_asc` و `price_desc` **همیشه در دسترس نیستند**: قیمت ستون
+ * دیتابیس نیست و سرور برای مرتب کردن باید کل مجموعه فیلترشده را
+ * قیمت‌گذاری کند. برای دسته‌ای بزرگ‌تر از سقف، سرور این دو را از فهرست
+ * `sorts` بیرون می‌گذارد و فرانت هم نشانشان نمی‌دهد.
+ */
+export type SortKey = "newest" | "name" | "price_asc" | "price_desc";
+
+export const SORT_LABELS: Record<SortKey, string> = {
+  newest: "تازه‌ترین",
+  name: "بر اساس نام",
+  price_asc: "ارزان‌ترین",
+  price_desc: "گران‌ترین",
+};
+
 export type CategoryFilters = {
   /** `attr[voltage]=۲۲۰` — فقط مشخصه‌های «قابل فیلتر» اعمال می‌شوند. */
   attr?: Record<string, string>;
   page?: number;
+  sort?: SortKey;
 };
 
 /* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
@@ -201,6 +219,7 @@ export function useCategoryPage(slug: string, filters: CategoryFilters) {
       // `attr[key]=value` باز می‌شود.
       const query: Record<string, string | number | undefined> = {
         page: filters.page,
+        sort: filters.sort,
       };
 
       for (const [key, value] of Object.entries(filters.attr ?? {})) {
@@ -211,6 +230,8 @@ export function useCategoryPage(slug: string, filters: CategoryFilters) {
         category: ShopCategory;
         filters: ShopFilter[];
         items: ShopCard[];
+        sorts: SortKey[];
+        sort: SortKey;
       }>(`/shop/categories/${encodeURIComponent(slug)}`, { query });
 
       return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };

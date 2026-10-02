@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { IconShield, IconTruck, IconWallet } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -68,14 +69,23 @@ function LoginCard() {
 
   return (
     <div className="mx-auto max-w-md space-y-5 py-6">
-      <header className="space-y-1 text-center">
-        <h1 className="text-2xl font-bold">ورود به حساب</h1>
-        <p className="text-ink-muted text-sm">
-          شماره‌ای که حساب ندارد، با همین ورود ساخته می‌شود.
-        </p>
-      </header>
+      {/* بنر کوچک بالای فرم: به مشتری می‌گوید **چرا** وارد می‌شود. در
+          خرید عمده، دلیل ورود «دیدن قیمت خودم» است و نه رسم سایت. */}
+      <section className="brand-wash relative overflow-hidden rounded-4xl px-6 py-8 text-center text-white">
+        <div
+          aria-hidden
+          className="absolute -end-10 -top-14 size-44 rounded-full bg-white/10 blur-2xl"
+        />
 
-      <div className="glass-card space-y-5 rounded-2xl p-5">
+        <div className="relative space-y-1.5">
+          <h1 className="text-2xl font-bold">ورود به حساب</h1>
+          <p className="text-sm text-white/85">
+            شماره‌ای که حساب ندارد، با همین ورود ساخته می‌شود.
+          </p>
+        </div>
+      </section>
+
+      <div className="glass-card space-y-5 rounded-3xl p-5">
         <div className="bg-page-tint flex rounded-xl p-1">
           <Tab on={mode === "otp"} onClick={() => setMode("otp")}>
             کد پیامکی
@@ -91,6 +101,22 @@ function LoginCard() {
           <PasswordForm onDone={afterLogin} />
         )}
       </div>
+
+      <ul className="grid gap-2 sm:grid-cols-3">
+        {[
+          { icon: IconWallet, label: "قیمت گروه خودتان" },
+          { icon: IconTruck, label: "پیگیری سفارش‌ها" },
+          { icon: IconShield, label: "کیف اعتبار" },
+        ].map((one) => (
+          <li
+            key={one.label}
+            className="glass-card flex items-center gap-2 rounded-2xl px-3 py-2.5 text-xs"
+          >
+            <one.icon className="text-brand size-4 shrink-0" />
+            {one.label}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -208,7 +234,7 @@ function OtpForm({ onDone }: { onDone: (user: AuthUser) => void }) {
 
       <Button
         type="submit"
-        className="w-full justify-center"
+        className="h-12 w-full justify-center rounded-2xl"
         loading={request.isPending || verify.isPending}
       >
         {sent ? "ورود" : "فرستادن کد"}

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { IconCheck, IconPin } from "@/components/shop/icons";
+import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
-import { LoadingBlock } from "@/components/ui/spinner";
 import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
@@ -39,12 +40,18 @@ export default function CheckoutPage() {
   const [note, setNote] = useState("");
 
   if (authLoading || (user !== null && info.isLoading)) {
-    return <LoadingBlock />;
+    return (
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]" aria-hidden>
+        <div className="skeleton h-64 rounded-3xl" />
+        <div className="skeleton h-72 rounded-3xl" />
+      </div>
+    );
   }
 
   if (user === null) {
     return (
       <div className="space-y-4">
+        <Steps current={2} />
         <h1 className="text-2xl font-bold">پرداخت</h1>
         <Alert tone="info">برای ثبت سفارش باید وارد شوید.</Alert>
         <Button asChild>
@@ -69,7 +76,9 @@ export default function CheckoutPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">پرداخت</h1>
+      <Steps current={2} />
+
+      <h1 className="text-2xl font-bold">ثبت سفارش</h1>
 
       {data.blocked_lines.length > 0 && (
         <Alert tone="warning">
@@ -96,7 +105,10 @@ export default function CheckoutPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
         <div className="space-y-6">
           <section className="space-y-3">
-            <h2 className="font-bold">آدرس تحویل</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <IconPin className="text-brand size-4.5" />
+              آدرس تحویل
+            </h2>
 
             {data.addresses.length === 0 ? (
               <Alert tone="info">
@@ -106,7 +118,12 @@ export default function CheckoutPage() {
                 </Link>
               </Alert>
             ) : (
-              <ul className="space-y-2">
+              /*
+                گروه رادیویی واقعی و نه چند دکمه با aria-pressed:
+                انتخاب یکی از چند، معنای رادیو است و صفحه‌خوان همین را
+                می‌خواند — «۲ از ۳» را خودش می‌گوید.
+              */
+              <ul role="radiogroup" aria-label="آدرس تحویل" className="space-y-2">
                 {data.addresses.map((address) => {
                   const on = chosen === address.id;
 
@@ -114,26 +131,48 @@ export default function CheckoutPage() {
                     <li key={address.id}>
                       <button
                         type="button"
-                        aria-pressed={on}
+                        role="radio"
+                        aria-checked={on}
                         onClick={() => setAddressId(address.id)}
                         className={cn(
-                          "w-full rounded-2xl border p-3 text-start text-sm transition",
+                          "flex w-full items-start gap-3 rounded-3xl border p-4 text-start text-sm transition",
                           on
-                            ? "border-brand ring-brand ring-1"
-                            : "border-line hover:bg-page-tint",
+                            ? "border-brand bg-brand-tint"
+                            : "border-line hover:border-brand/40 hover:bg-page-tint",
                         )}
                       >
-                        <span className="font-medium">
-                          {address.province} — {address.city}
+                        <span
+                          className={cn(
+                            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition",
+                            on ? "border-brand bg-brand text-white" : "border-line",
+                          )}
+                          aria-hidden
+                        >
+                          {on && <IconCheck className="size-3" />}
                         </span>
-                        <span className="text-ink-muted mt-1 block leading-6">
-                          {address.address}
-                        </span>
-                        {address.phone !== null && (
-                          <span className="text-ink-muted block" dir="ltr" data-numeric>
-                            {address.phone}
+
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">
+                              {address.province} — {address.city}
+                            </span>
+                            {address.is_default && (
+                              <span className="pill bg-page-tint text-ink-muted">
+                                پیش‌فرض
+                              </span>
+                            )}
                           </span>
-                        )}
+
+                          <span className="text-ink-muted mt-1 block leading-6">
+                            {address.address}
+                          </span>
+
+                          {address.phone !== null && (
+                            <span className="text-ink-muted block" dir="ltr" data-numeric>
+                              {address.phone}
+                            </span>
+                          )}
+                        </span>
                       </button>
                     </li>
                   );
@@ -154,7 +193,7 @@ export default function CheckoutPage() {
           </section>
         </div>
 
-        <aside className="glass-card space-y-3 rounded-2xl p-4 lg:sticky lg:top-24">
+        <aside className="glass-card space-y-3 rounded-3xl p-4 lg:sticky lg:top-40">
           <h2 className="font-bold">جمع سفارش</h2>
 
           <dl className="space-y-2 text-sm">
@@ -167,7 +206,7 @@ export default function CheckoutPage() {
 
             <div className="border-line flex items-baseline justify-between border-t pt-2">
               <dt className="font-medium">قابل پرداخت</dt>
-              <dd className="font-bold" data-numeric>
+              <dd className="text-lg font-bold" data-numeric>
                 {formatToman(data.totals.total_rial)}
               </dd>
             </div>
@@ -191,7 +230,7 @@ export default function CheckoutPage() {
           {place.isError && <Alert tone="error">{errorMessage(place.error)}</Alert>}
 
           <Button
-            className="w-full justify-center"
+            className="h-12 w-full justify-center rounded-2xl"
             loading={place.isPending}
             disabled={blocked}
             onClick={() =>

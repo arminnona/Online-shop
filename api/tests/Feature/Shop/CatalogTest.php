@@ -437,3 +437,73 @@ it('lists products without a query per product', function (): void {
     // عدد دقیق شکننده است؛ مهم این است که با تعداد کالا رشد نکند.
     expect($before)->toBeLessThan(20);
 });
+
+/* ─── مرتب‌سازی ──────────────────────────────────────────────────── */
+
+it('sorts a category by the price the viewer actually sees', function (): void {
+    ($this->sellable)(['name' => 'گران', 'base_price_rial' => 90_000_000]);
+    ($this->sellable)(['name' => 'ارزان', 'base_price_rial' => 10_000_000]);
+    ($this->sellable)(['name' => 'میانه', 'base_price_rial' => 50_000_000]);
+
+    $up = $this->getJson('/api/v1/shop/categories/masrafi?sort=price_asc');
+    $up->assertOk();
+    expect(array_column($up->json('data.items'), 'unit_price_rial'))
+        ->toBe([10_000_000, 50_000_000, 90_000_000]);
+
+    $down = $this->getJson('/api/v1/shop/categories/masrafi?sort=price_desc');
+    expect(array_column($down->json('data.items'), 'unit_price_rial'))
+        ->toBe([90_000_000, 50_000_000, 10_000_000]);
+});
+
+it('sorts a category by name', function (): void {
+    ($this->sellable)(['name' => 'ب']);
+    ($this->sellable)(['name' => 'الف']);
+
+    $response = $this->getJson('/api/v1/shop/categories/masrafi?sort=name');
+
+    expect(array_column($response->json('data.items'), 'name'))->toBe(['الف', 'ب']);
+});
+
+it('falls back to newest for an unknown sort instead of failing', function (): void {
+    ($this->sellable)();
+
+    $response = $this->getJson('/api/v1/shop/categories/masrafi?sort=رقص');
+
+    $response->assertOk();
+    expect($response->json('data.sort'))->toBe('newest');
+});
+
+it('tells the shop which sorts it may offer', function (): void {
+    ($this->sellable)();
+
+    $response = $this->getJson('/api/v1/shop/categories/masrafi');
+
+    expect($response->json('data.sorts'))
+        ->toBe(['newest', 'name', 'price_asc', 'price_desc']);
+});
+
+it('counts only the items it really shows when sorting by price', function (): void {
+    ($this->sellable)(['name' => 'هست']);
+    ($this->sellable)([
+        'name' => 'نیست',
+        'out_of_stock_behavior' => OutOfStockBehavior::Hide,
+    ], stock: 0);
+
+    $response = $this->getJson('/api/v1/shop/categories/masrafi?sort=price_asc');
+
+    // کالای مخفی‌شونده نه در فهرست می‌آید و نه در شمارش.
+    expect($response->json('data.items'))->toHaveCount(1)
+        ->and($response->json('meta.total'))->toBe(1);
+});
+
+it('keeps the price sort working across pages', function (): void {
+    foreach ([30, 10, 20] as $price) {
+        ($this->sellable)(['base_price_rial' => $price * 1_000_000]);
+    }
+
+    $first = $this->getJson('/api/v1/shop/categories/masrafi?sort=price_asc&per_page=6&page=1');
+    $second = $this->getJson('/api/v1/shop/categories/masrafi?sort=price_asc&per_page=6&page=2');
+
+    expect($first->json('meta.last_page'))->toBe(1)
+        ->and($second->json('data.items'))->toBe([]);
+});
