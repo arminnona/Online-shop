@@ -368,6 +368,34 @@ export function useUpdateChequeStatus() {
   );
 }
 
+/**
+ * رنگ نشان مرحله سفارش.
+ *
+ * `statusTone` وضعیت **کالا** را رنگ می‌کند (فعال/پیش‌نویس/مخفی) و
+ * مرحله سفارش معنای دیگری دارد، پس نقشه جدا است و نه شرط اضافه در آن
+ * یکی.
+ *
+ * منطق: کاری که دست **ما**ست آبی، کاری که منتظر **مشتری** است زرد،
+ * تمام‌شده سبز، و لغو خاکستری. قرمز فقط برای معوق می‌ماند، که مرحله
+ * نیست و مشتق است.
+ */
+export function stageTone(
+  stage: OrderStage,
+): "neutral" | "brand" | "success" | "warning" {
+  switch (stage) {
+    case "awaiting_payment":
+    case "payment_review":
+      return "warning";
+    case "delivered":
+    case "closed":
+      return "success";
+    case "cancelled":
+      return "neutral";
+    default:
+      return "brand";
+  }
+}
+
 /** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
 export function invoiceUrl(orderId: number): string {
   return `/api/v1/admin/orders/${orderId}/invoice`;

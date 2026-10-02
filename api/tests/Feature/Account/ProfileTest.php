@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Address;
 use App\Models\Customer;
 use App\Models\User;
+use App\Support\ErrorCode;
 use Database\Seeders\CustomerGroupSeeder;
 use Laravel\Sanctum\Sanctum;
 
@@ -187,4 +188,21 @@ it('needs a session at all', function (): void {
     $this->app['auth']->forgetGuards();
 
     $this->getJson('/api/v1/account/credit')->assertUnauthorized();
+});
+
+it('answers 401 to a browser navigation with no session, not a server error', function (): void {
+    /*
+     | لینک فاکتور PDF در تب تازه باز می‌شود و ناوبری مرورگر هدر
+     | `Accept: application/json` ندارد. لاراول برای چنین درخواستی
+     | می‌خواست به مسیر `login` ریدایرکت کند که وجود ندارد، و پاسخ ۵۰۰
+     | می‌شد. مشتری‌ای که نشستش تمام شده و لینک را باز می‌کند باید
+     | «وارد شوید» ببیند، نه «خطای سرور».
+     */
+    $this->app['auth']->forgetGuards();
+
+    $response = $this->get('/api/v1/account/credit', ['Accept' => 'text/html']);
+
+    $response->assertStatus(401);
+
+    expect($response->json('code'))->toBe(ErrorCode::UNAUTHENTICATED);
 });

@@ -1,0 +1,199 @@
+/**
+ * سبد خرید و پرداخت.
+ *
+ * **هر عمل سبد، کل سبد را برمی‌گرداند** و فرانت حالت را از صفر
+ * می‌گیرد. دلیلش این است که افزودن یک ردیف می‌تواند قیمت پله‌ای همان
+ * ردیف را عوض کند و مبلغ ارسال و حد نصاب را هم؛ بازسازی آن در مرورگر
+ * یعنی همان قاعده در دو جا.
+ *
+ * هیچ مبلغی در سبد ذخیره نشده: سرور هر بار همه ردیف‌ها را دوباره
+ * قیمت‌گذاری می‌کند، چون قیمت گروه و پله و جشنواره بین افزودن و پرداخت
+ * عوض می‌شوند.
+ *
+ * @see api/app/Http/Controllers/Api/V1/Shop/CartController.php
+ * @see docs/SPEC.md بخش ۱۲ و ۱۳
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "@/lib/api/client";
+import type { ItemType } from "@/lib/api/shop";
+
+/* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
+
+export interface CartLine {
+  id: number;
+  item_type: ItemType;
+  item_id: number;
+  name: string;
+  slug: string;
+  qty: number;
+  /** تعداد به واحد پایه — سقف‌ها با این سنجیده می‌شوند. */
+  base_qty: number;
+  factor: number;
+  unit_id: number | null;
+  unit_name: string | null;
+  unit_price_rial: number;
+  compare_at_rial: number | null;
+  price_source: string;
+  price_source_label: string;
+  gross_rial: number;
+  net_rial: number;
+  vat_rial: number;
+  available: number | null;
+  /** دلیل اینکه این ردیف خریدنی نیست، یا null. */
+  problem: string | null;
+}
+
+export interface CartTotals {
+  items_gross_rial: number;
+  items_net_rial: number;
+  vat_rial: number;
+  shipping_rial: number;
+  total_rial: number;
+  vat_rate_bp: number;
+  base_unit_count: number;
+  /** یک ردیف دست‌کم مشکل دارد و از جمع بیرون است. */
+  has_problem: boolean;
+  below_minimum: boolean;
+  min_total_rial: number;
+}
+
+export interface Cart {
+  id: number | null;
+  lines: CartLine[];
+  totals: CartTotals;
+}
+
+export interface CheckoutAddress {
+  id: number;
+  province: string | null;
+  city: string | null;
+  address: string | null;
+  postal_code: string | null;
+  phone: string | null;
+  is_default: boolean;
+}
+
+export interface CheckoutInfo {
+  totals: CartTotals;
+  blocked_lines: { name: string; problem: string | null }[];
+  addresses: CheckoutAddress[];
+  group: {
+    name: string;
+    allow_cheque: boolean;
+    payment_deadline_hours: number | null;
+  };
+}
+
+export interface PlacedOrder {
+  id: number;
+  number: string;
+  stage: string;
+  stage_label: string;
+}
+
+/* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
+
+export const cartKeys = {
+  cart: ["cart"] as const,
+  checkout: ["cart", "checkout"] as const,
+};
+
+/* ─── خواندن ─────────────────────────────────────────────────────────── */
+
+export function useCart() {
+  return useQuery({
+    queryKey: cartKeys.cart,
+    queryFn: async () => (await api.get<{ cart: Cart }>("/shop/cart")).data.cart,
+  });
+}
+
+export function useCheckout(enabled = true) {
+  return useQuery({
+    queryKey: cartKeys.checkout,
+    enabled,
+    queryFn: async () => (await api.get<CheckoutInfo>("/shop/checkout")).data,
+  });
+}
+
+/* ─── نوشتن ──────────────────────────────────────────────────────────── */
+
+/**
+ * پاسخ هر عمل، خودِ سبد تازه است و مستقیم در کش می‌نشیند — یک رفت‌وبرگشت
+ * کمتر از «باطل کن و دوباره بگیر».
+ */
+function useCartMutation<TInput>(mutationFn: (input: TInput) => Promise<Cart>) {
+  const queryClient = useQueryClient();
+
+  return useMutation<Cart, unknown, TInput>({
+    mutationFn,
+    onSuccess: (cart) => {
+      queryClient.setQueryData(cartKeys.cart, cart);
+      // صفحه پرداخت هم جمع و ردیف‌های مشکل‌دار را از همین سبد می‌سازد.
+      void queryClient.invalidateQueries({ queryKey: cartKeys.checkout });
+    },
+  });
+}
+
+export function useAddToCart() {
+  return useCartMutation<{
+    itemType: ItemType;
+    itemId: number;
+    qty: number;
+    unitId?: number | null;
+  }>(
+    async ({ itemType, itemId, qty, unitId }) =>
+      (
+        await api.post<{ cart: Cart }>("/shop/cart/items", {
+          item_type: itemType,
+          item_id: itemId,
+          qty,
+          unit_id: unitId ?? undefined,
+        })
+      ).data.cart,
+  );
+}
+
+export function useUpdateCartLine() {
+  return useCartMutation<{ lineId: number; qty: number }>(
+    async ({ lineId, qty }) =>
+      (await api.put<{ cart: Cart }>(`/shop/cart/items/${lineId}`, { qty })).data.cart,
+  );
+}
+
+export function useRemoveCartLine() {
+  return useCartMutation<number>(
+    async (lineId) =>
+      (await api.delete<{ cart: Cart }>(`/shop/cart/items/${lineId}`)).data.cart,
+  );
+}
+
+export function useClearCart() {
+  return useCartMutation<void>(
+    async () => (await api.delete<{ cart: Cart }>("/shop/cart")).data.cart,
+  );
+}
+
+export function usePlaceOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<PlacedOrder, unknown, { addressId?: number | null; note?: string }>({
+    mutationFn: async ({ addressId, note }) =>
+      (
+        await api.post<{ order: PlacedOrder }>("/shop/checkout", {
+          address_id: addressId ?? undefined,
+          note: note === "" ? undefined : note,
+        })
+      ).data.order,
+    onSuccess: () => {
+      /*
+       | ثبت سفارش سبد را خالی می‌کند، موجودی را رزرو می‌کند و یک سفارش
+       | تازه می‌سازد. هر سه شاخه باطل می‌شوند، چون هر سه عوض شده‌اند.
+       */
+      void queryClient.invalidateQueries({ queryKey: cartKeys.cart });
+      void queryClient.invalidateQueries({ queryKey: ["account"] });
+      void queryClient.invalidateQueries({ queryKey: ["shop"] });
+    },
+  });
+}

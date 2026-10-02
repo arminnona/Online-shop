@@ -51,6 +51,21 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
         ]);
 
+        /*
+         | مهمان هیچ‌وقت ریدایرکت نمی‌شود.
+         |
+         | لاراول برای درخواستی که JSON نمی‌خواهد، آدرس `route('login')`
+         | را **پیش از** ساختن استثنا حساب می‌کند. این برنامه مسیری به
+         | نام `login` ندارد (ورود یک صفحه نکست است و یک مسیر API)، پس
+         | آن فراخوانی خودش `RouteNotFoundException` می‌انداخت و پاسخ
+         | ۵۰۰ می‌شد — جای ۴۰۱.
+         |
+         | این حالت تئوری نیست: لینک فاکتور PDF در تب تازه باز می‌شود و
+         | ناوبری مرورگر هدر `Accept: application/json` ندارد. مشتری که
+         | نشستش تمام شده و آن لینک را باز می‌کند، «خطای سرور» می‌دید.
+         */
+        $middleware->redirectGuestsTo(fn (): ?string => null);
+
         // پشت Caddy اجرا می‌شود، پس هدرهای forwarded باید معتبر شمرده شوند.
         $middleware->trustProxies(at: '*');
     })

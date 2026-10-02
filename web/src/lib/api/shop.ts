@@ -166,8 +166,7 @@ export function useBrand() {
     // نام و رنگ فروشگاه هر روز عوض نمی‌شوند؛ هدر در همه صفحه‌ها همین را
     // می‌خواهد و نباید در هر جابجایی دوباره گرفته شود.
     staleTime: 10 * 60_000,
-    queryFn: async () =>
-      (await api.get<{ brand: ShopBrand }>("/shop/brand")).data.brand,
+    queryFn: async () => (await api.get<{ brand: ShopBrand }>("/shop/brand")).data.brand,
   });
 }
 

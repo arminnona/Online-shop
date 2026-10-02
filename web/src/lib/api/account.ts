@@ -1,0 +1,223 @@
+/**
+ * نوع‌ها و hookهای پنل مشتری.
+ *
+ * سفارش‌ها همان نوع‌های `orders.ts` را دارند — پنل ادمین و پنل مشتری
+ * یک شکل می‌گیرند و سرور فقط سود و قیمت خرید شرکا را از پاسخ مشتری
+ * برمی‌دارد (`allocations` و `owner_shares` در پنل مشتری نمی‌آیند).
+ * نوع جدا ساختن یعنی هر فیلد تازه باید دو جا اضافه شود.
+ *
+ * @see api/app/Http/Controllers/Api/V1/Account
+ * @see docs/SPEC.md بخش ۱۸
+ */
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, type ApiMeta } from "@/lib/api/client";
+import type { OrderDetail, OrderRow } from "@/lib/api/orders";
+
+/* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
+
+export interface AccountSummary {
+  awaiting_payment: number;
+  overdue: number;
+  in_progress: number;
+  credit_available_rial: number;
+  credit_pending_rial: number;
+}
+
+export interface AccountAddress {
+  id: number;
+  province: string | null;
+  city: string | null;
+  address: string | null;
+  postal_code: string | null;
+  phone: string | null;
+  is_default: boolean;
+}
+
+export interface AddressInput {
+  province: string;
+  city: string;
+  address: string;
+  postal_code?: string | null;
+  phone?: string | null;
+  is_default?: boolean;
+}
+
+export interface AccountProfile {
+  name: string;
+  mobile: string;
+  group_name: string;
+  invoice_name: string | null;
+  national_id: string | null;
+  economic_code: string | null;
+}
+
+export interface CreditEntryRow {
+  id: number;
+  amount_rial: number;
+  status: string;
+  status_label: string;
+  source: string;
+  reason: string | null;
+  order_number: string | null;
+  expires_at: string | null;
+  created_at: string | null;
+}
+
+export interface CreditWallet {
+  available_rial: number;
+  pending_rial: number;
+  rate_bp: number;
+  entries: CreditEntryRow[];
+}
+
+/* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
+
+export const accountKeys = {
+  all: ["account"] as const,
+  dashboard: ["account", "dashboard"] as const,
+  orders: (page: number) => ["account", "orders", page] as const,
+  order: (id: number) => ["account", "order", id] as const,
+  addresses: ["account", "addresses"] as const,
+  profile: ["account", "profile"] as const,
+  credit: ["account", "credit"] as const,
+};
+
+/* ─── خواندن ─────────────────────────────────────────────────────────── */
+
+export function useAccountDashboard() {
+  return useQuery({
+    queryKey: accountKeys.dashboard,
+    queryFn: async () =>
+      (await api.get<{ summary: AccountSummary }>("/account/dashboard")).data.summary,
+  });
+}
+
+export function useAccountOrders(page = 1) {
+  return useQuery({
+    queryKey: accountKeys.orders(page),
+    queryFn: async () => {
+      const result = await api.get<OrderRow[]>("/account/orders", { query: { page } });
+
+      return { rows: result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
+  });
+}
+
+export function useAccountOrder(id: number | null) {
+  return useQuery({
+    queryKey: accountKeys.order(id ?? 0),
+    enabled: id !== null,
+    queryFn: async () =>
+      (await api.get<{ order: OrderDetail }>(`/account/orders/${id}`)).data.order,
+  });
+}
+
+export function useAddresses() {
+  return useQuery({
+    queryKey: accountKeys.addresses,
+    queryFn: async () =>
+      (await api.get<{ addresses: AccountAddress[] }>("/account/addresses")).data
+        .addresses,
+  });
+}
+
+export function useProfile() {
+  return useQuery({
+    queryKey: accountKeys.profile,
+    queryFn: async () =>
+      (await api.get<{ profile: AccountProfile }>("/account/profile")).data.profile,
+  });
+}
+
+export function useWallet() {
+  return useQuery({
+    queryKey: accountKeys.credit,
+    queryFn: async () => (await api.get<CreditWallet>("/account/credit")).data,
+  });
+}
+
+/* ─── نوشتن ──────────────────────────────────────────────────────────── */
+
+/**
+ * پاسخ هر عمل آدرس، **فهرست کامل** آدرس‌هاست: افزودن یا حذف یک آدرس
+ * می‌تواند پرچم «پیش‌فرض» ردیف دیگری را عوض کند، و بازسازی آن در فرانت
+ * یعنی همان قاعده در دو جا.
+ */
+function useAddressMutation<TInput>(
+  mutationFn: (input: TInput) => Promise<AccountAddress[]>,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation<AccountAddress[], unknown, TInput>({
+    mutationFn,
+    onSuccess: (addresses) => {
+      queryClient.setQueryData(accountKeys.addresses, addresses);
+      // صفحه پرداخت فهرست آدرس را در خودش دارد.
+      void queryClient.invalidateQueries({ queryKey: ["cart", "checkout"] });
+    },
+  });
+}
+
+export function useSaveAddress() {
+  return useAddressMutation<{ id: number | null; input: AddressInput }>(
+    async ({ id, input }) =>
+      (
+        await (id === null
+          ? api.post<{ addresses: AccountAddress[] }>("/account/addresses", input)
+          : api.put<{ addresses: AccountAddress[] }>(`/account/addresses/${id}`, input))
+      ).data.addresses,
+  );
+}
+
+export function useDeleteAddress() {
+  return useAddressMutation<number>(
+    async (id) =>
+      (await api.delete<{ addresses: AccountAddress[] }>(`/account/addresses/${id}`)).data
+        .addresses,
+  );
+}
+
+export function useSaveProfile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: Partial<AccountProfile>) =>
+      (await api.put<{ profile: AccountProfile }>("/account/profile", input)).data
+        .profile,
+    onSuccess: (profile) => {
+      queryClient.setQueryData(accountKeys.profile, profile);
+      // نام در هدر از /me می‌آید، نه از اینجا.
+      void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    },
+  });
+}
+
+/**
+ * ثبت فیش یا چک توسط خود مشتری.
+ *
+ * قالب بدنه همان است که پنل ادمین می‌فرستد؛ سرور یک قاعده دارد و
+ * پرداخت در هر دو مسیر «در انتظار تأیید» ثبت می‌شود.
+ */
+export function usePayOrder(orderId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: Record<string, unknown>) =>
+      (
+        await api.post<{ payment: { id: number } }>(
+          `/account/orders/${orderId}/payments`,
+          input,
+        )
+      ).data.payment,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    },
+  });
+}
+
+/** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
+export function accountInvoiceUrl(orderId: number): string {
+  return `/api/v1/account/orders/${orderId}/invoice`;
+}

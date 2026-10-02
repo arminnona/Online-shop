@@ -154,3 +154,116 @@
     background: var(--surface);
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   اجزای فروشگاه
+
+   اینجا جایی است که «شیشه» واقعاً دیده می‌شود: کارت محصول، هدر و منو.
+   جدول‌ها و فرم‌های پنل ادمین عمداً `plain-surface` می‌مانند — قاعده
+   خوانایی SPEC بخش ۲۰.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* کارت شیشه‌ای با حاشیه نوری: لبه روشن بالا و سایه نرم پایین، همان
+   حسی که شیشه واقعی زیر نور دارد. */
+@utility glass-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.35),
+    0 1px 2px rgb(11 31 58 / 0.04),
+    0 8px 24px -12px rgb(11 31 58 / 0.18);
+}
+
+:root[data-theme="dark"] .glass-card,
+.dark-glass {
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.06),
+    0 8px 24px -12px rgb(0 0 0 / 0.5);
+}
+
+/* هدر چسبان: شیشه فقط وقتی معنا دارد که چیزی زیرش رد شود. */
+@utility glass-bar {
+  background: var(--glass-bg);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+
+/* برچسب روی تصویر (تخفیف، ناموجود): باید روی هر تصویری خوانا بماند،
+   پس خودش زمینه تیره شیشه‌ای دارد و به رنگ تصویر تکیه نمی‌کند. */
+@utility pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/*
+ | شیب برند برای بنر صفحه اصلی.
+ |
+ | رنگ پایه از --brand می‌آید که ادمین از تنظیمات عوضش می‌کند، پس بنر
+ | هم با رنگ فروشگاه هماهنگ می‌ماند و جای دومی برای رنگ ساخته نمی‌شود.
+ */
+@utility brand-wash {
+  background:
+    radial-gradient(120% 140% at 85% -20%, var(--color-accent-500) 0%, transparent 55%),
+    linear-gradient(135deg, var(--brand) 0%, var(--brand-soft) 100%);
+}
+
+/*
+ | اسکلت بارگذاری.
+ |
+ | چرخ گردان جای خودش را دارد، ولی برای شبکه کارت‌ها اسکلت بهتر است:
+ | چیدمان از همان لحظه اول جا می‌گیرد و صفحه با آمدن داده نمی‌پرد.
+ */
+@utility skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--page-tint) 25%,
+    var(--surface) 50%,
+    var(--page-tint) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* کسی که حرکت را آزاردهنده می‌داند، نباید مجبور به دیدنش شود. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  /* نام کالا در کارت دو خط می‌شود و بیشترش «…» می‌گیرد، تا کارت‌های
+     یک ردیف هم‌قد بمانند. */
+  [data-clamp="2"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
