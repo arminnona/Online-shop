@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { Alert } from "@/components/ui/alert";
@@ -23,13 +24,35 @@ import { formatJalaliShort, formatToman } from "@/lib/format";
  * دو فیلتر «معوق» و «چک نقد نشده» کنار هم‌اند چون همان دو سؤالی هستند
  * که صبح اول وقت پرسیده می‌شوند (SPEC بخش ۱۳).
  *
+ * **فیلترها از آدرس خوانده می‌شوند.** داشبورد روی هر کارت عددی لینک
+ * می‌دهد و آن لینک باید دقیقاً همان فهرستی را باز کند که عدد از آن
+ * آمده؛ وگرنه ادمین روی «۳ معوق» می‌زند و فهرست کامل می‌بیند و خودش
+ * باید دوباره فیلتر کند.
+ *
+ * آدرس فقط **مقدار اولیه** را می‌دهد و بعد از آن state داخلی حاکم است:
+ * نوشتن هر تغییر فیلتر در آدرس، تاریخچه مرورگر را با ده‌ها ورودی پر
+ * می‌کند و دکمه بازگشت را بی‌معنا.
+ *
  * @see docs/SPEC.md بخش ۱۳
  */
 export default function OrdersPage() {
-  const [search, setSearch] = useState("");
-  const [stage, setStage] = useState("");
-  const [overdue, setOverdue] = useState(false);
-  const [unclearedCheque, setUnclearedCheque] = useState(false);
+  // `useSearchParams` مرز رندر سمت کلاینت می‌خواهد.
+  return (
+    <Suspense fallback={<LoadingBlock />}>
+      <OrdersList />
+    </Suspense>
+  );
+}
+
+function OrdersList() {
+  const params = useSearchParams();
+
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  const [stage, setStage] = useState(() => params.get("stage") ?? "");
+  const [overdue, setOverdue] = useState(() => params.get("overdue") === "1");
+  const [unclearedCheque, setUnclearedCheque] = useState(
+    () => params.get("uncleared_cheque") === "1",
+  );
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
 

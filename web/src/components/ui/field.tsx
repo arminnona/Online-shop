@@ -38,7 +38,7 @@ export function Field({
       <label htmlFor={id} className="block text-sm font-medium">
         {label}
         {required === true && (
-          <span aria-hidden className="mr-1 text-red-600">
+          <span aria-hidden className="ms-1 text-red-600">
             *
           </span>
         )}
@@ -69,6 +69,8 @@ export function Field({
 export const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm " +
   "outline-none transition placeholder:text-ink-muted/60 " +
-  "focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 " +
+  // حلقه فوکوس از رنگ برند می‌آید، پس با عوض شدن رنگ فروشگاه، فرم‌ها هم
+  // با آن می‌آیند و جای دومی برای رنگ ساخته نمی‌شود.
+  "focus:border-brand focus:ring-3 focus:ring-brand-ring " +
   "aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:ring-red-500/20 " +
   "disabled:cursor-not-allowed disabled:opacity-60";

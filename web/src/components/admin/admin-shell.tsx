@@ -5,6 +5,20 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { AdminLogin } from "@/components/admin/admin-login";
+import {
+  IconBox,
+  IconClose,
+  IconGrid,
+  IconList,
+  IconMenu,
+  IconReceipt,
+  IconShield,
+  IconSpark,
+  IconTag,
+  IconTruck,
+  IconUser,
+  IconWallet,
+} from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -18,12 +32,20 @@ import { cn } from "@/lib/cn";
  * منو بر اساس دسترسی‌های کاربر فیلتر می‌شود — ولی این فقط راحتی است.
  * اگر کسی آدرس را دستی بزند، خود API با ۴۰۳ جلویش را می‌گیرد.
  *
- * @see docs/SPEC.md بخش ۱۷ و ۱۸
+ * **ظاهر اینجا عمداً آرام‌تر از فروشگاه است.** شیشه روی پوسته (سرصفحه،
+ * منو، کارت‌های خلاصه) می‌نشیند، ولی جدول‌ها و فرم‌های پرجزئیات
+ * `plain-surface` می‌مانند: پس‌زمینه نیمه‌شفاف زیر یک جدول بیست‌ستونی
+ * خواندن را سخت می‌کند، نه قشنگ (قاعده خوانایی SPEC بخش ۲۰).
+ *
+ * @see docs/SPEC.md بخش ۱۷ و ۱۸ و ۲۰
  */
+
+type IconComponent = (props: { className?: string }) => ReactNode;
 
 interface NavItem {
   href: string;
   label: string;
+  icon: IconComponent;
   /** دسترسی لازم؛ نبودنش یعنی برای همه کارمندان. */
   permission?: string;
   /** بخش‌هایی که هنوز ساخته نشده‌اند، غیرفعال نشان داده می‌شوند. */
@@ -42,24 +64,28 @@ const NAV: NavGroup[] = [
       {
         href: "/admin/categories",
         label: "دسته‌ها و مشخصات",
+        icon: IconGrid,
         permission: "catalog.view",
         ready: true,
       },
       {
         href: "/admin/products",
         label: "محصول‌ها",
+        icon: IconBox,
         permission: "catalog.view",
         ready: true,
       },
       {
         href: "/admin/packages",
         label: "پکیج‌ها",
+        icon: IconBox,
         permission: "catalog.view",
         ready: true,
       },
       {
         href: "/admin/units",
         label: "واحدهای فروش",
+        icon: IconList,
         permission: "catalog.view",
         ready: true,
       },
@@ -71,19 +97,27 @@ const NAV: NavGroup[] = [
       {
         href: "/admin/orders",
         label: "سفارش‌ها",
+        icon: IconReceipt,
         permission: "orders.view",
         ready: true,
       },
       {
         href: "/admin/payments",
         label: "پرداخت‌ها و چک‌ها",
+        icon: IconWallet,
         permission: "payments.view",
         ready: true,
       },
-      { href: "/admin/prices", label: "قیمت‌ها و سقف‌ها", permission: "prices.view" },
+      {
+        href: "/admin/prices",
+        label: "قیمت‌ها و سقف‌ها",
+        icon: IconTag,
+        permission: "prices.view",
+      },
       {
         href: "/admin/customers",
         label: "مشتری‌ها و گروه‌ها",
+        icon: IconUser,
         permission: "customers.view",
       },
     ],
@@ -94,26 +128,58 @@ const NAV: NavGroup[] = [
       {
         href: "/admin/inventory",
         label: "موجودی و رسیدها",
+        icon: IconTruck,
         permission: "inventory.view",
         ready: true,
       },
-      { href: "/admin/ownership", label: "دفتر مالکیت", permission: "ownership.view" },
+      {
+        href: "/admin/ownership",
+        label: "دفتر مالکیت",
+        icon: IconList,
+        permission: "ownership.view",
+      },
       {
         href: "/admin/partners",
         label: "شرکا",
+        icon: IconUser,
         permission: "partners.view",
         ready: true,
       },
-      { href: "/admin/credit", label: "اعتبار", permission: "credit.view" },
+      {
+        href: "/admin/credit",
+        label: "اعتبار",
+        icon: IconWallet,
+        permission: "credit.view",
+      },
     ],
   },
   {
     title: "سیستم",
     items: [
-      { href: "/admin/reports", label: "گزارش‌ها", permission: "reports.sales" },
-      { href: "/admin/users", label: "کاربران و نقش‌ها", permission: "users.manage" },
-      { href: "/admin/activity", label: "لاگ تغییرات", permission: "activity_log.view" },
-      { href: "/admin/settings", label: "تنظیمات", permission: "settings.manage" },
+      {
+        href: "/admin/reports",
+        label: "گزارش‌ها",
+        icon: IconSpark,
+        permission: "reports.sales",
+      },
+      {
+        href: "/admin/users",
+        label: "کاربران و نقش‌ها",
+        icon: IconUser,
+        permission: "users.manage",
+      },
+      {
+        href: "/admin/activity",
+        label: "لاگ تغییرات",
+        icon: IconList,
+        permission: "activity_log.view",
+      },
+      {
+        href: "/admin/settings",
+        label: "تنظیمات",
+        icon: IconShield,
+        permission: "settings.manage",
+      },
     ],
   },
 ];
@@ -163,14 +229,45 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <AdminHeader onToggleMenu={() => setMenuOpen((open) => !open)} />
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6">
-        <AdminSidebar
-          groups={groups}
-          open={menuOpen}
-          onNavigate={() => setMenuOpen(false)}
-        />
+        {/* منوی دسکتاپ: ستون ثابت کنار محتوا. */}
+        <div className="hidden w-60 shrink-0 lg:block">
+          <div className="sticky top-24">
+            <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </div>
 
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+
+      {/* منوی موبایل: کشو، نه یک بلوک که محتوا را پایین می‌راند. */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            type="button"
+            aria-label="بستن منو"
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+          />
+
+          <aside className="bg-surface shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col">
+            <header className="border-line flex items-center gap-2 border-b px-4 py-3">
+              <span className="flex-1 font-bold">پنل ادمین</span>
+              <button
+                type="button"
+                aria-label="بستن"
+                onClick={() => setMenuOpen(false)}
+                className="hover:bg-page-tint rounded-xl p-2"
+              >
+                <IconClose />
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto p-3">
+              <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
@@ -180,25 +277,41 @@ function AdminHeader({ onToggleMenu }: { onToggleMenu: () => void }) {
   const logout = useLogout();
 
   return (
-    <header className="glass sticky top-0 z-20 border-b">
+    <header className="glass-bar sticky top-0 z-30">
       <div className="mx-auto flex w-full max-w-[1600px] items-center gap-3 px-4 py-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="lg:hidden"
+        <button
+          type="button"
+          className="hover:bg-page-tint rounded-xl p-2 lg:hidden"
           onClick={onToggleMenu}
           aria-label="نمایش منو"
         >
-          منو
-        </Button>
+          <IconMenu />
+        </button>
 
-        <Link href="/admin" className="text-brand font-bold">
-          پنل ادمین
+        <Link href="/admin" className="flex items-center gap-2.5">
+          <span className="brand-wash grid size-9 shrink-0 place-items-center rounded-2xl text-white">
+            <IconShield className="size-4.5" />
+          </span>
+          <span className="font-bold">پنل ادمین</span>
         </Link>
 
         <div className="flex-1" />
 
-        <span className="text-ink-muted hidden text-sm sm:inline">{user?.name}</span>
+        {/* میان‌بر به خود فروشگاه: ادمینی که قیمتی را عوض کرده، معمولاً
+            می‌خواهد ببیند مشتری چه می‌بیند. */}
+        <Link
+          href="/"
+          target="_blank"
+          rel="noreferrer"
+          className="text-ink-muted hover:text-ink hidden text-xs sm:block"
+        >
+          دیدن فروشگاه ↗
+        </Link>
+
+        <span className="border-line hidden items-center gap-2 rounded-2xl border px-3 py-1.5 text-sm sm:flex">
+          <IconUser className="size-4" />
+          <span className="max-w-32 truncate">{user?.name}</span>
+        </span>
 
         <Button
           variant="secondary"
@@ -213,28 +326,20 @@ function AdminHeader({ onToggleMenu }: { onToggleMenu: () => void }) {
   );
 }
 
-function AdminSidebar({
+function AdminNav({
   groups,
-  open,
   onNavigate,
 }: {
   groups: NavGroup[];
-  open: boolean;
   onNavigate: () => void;
 }) {
   const pathname = usePathname();
 
   return (
-    <nav
-      className={cn(
-        "w-60 shrink-0 space-y-6",
-        // در موبایل منو با دکمه سرصفحه باز می‌شود.
-        open ? "block" : "hidden lg:block",
-      )}
-    >
+    <nav className="space-y-5">
       {groups.map((group) => (
         <div key={group.title}>
-          <p className="text-ink-muted px-3 pb-2 text-xs font-semibold tracking-wide">
+          <p className="text-ink-muted px-3 pb-1.5 text-[11px] font-semibold tracking-wide">
             {group.title}
           </p>
 
@@ -247,10 +352,11 @@ function AdminSidebar({
                 return (
                   <li key={item.href}>
                     <span
-                      className="text-ink-muted/60 flex cursor-not-allowed items-center justify-between rounded-xl px-3 py-2 text-sm"
+                      className="text-ink-muted/55 flex cursor-not-allowed items-center gap-2.5 rounded-xl px-3 py-2 text-sm"
                       title="این بخش در مرحله‌های بعدی ساخته می‌شود"
                     >
-                      {item.label}
+                      <item.icon className="size-4.5 shrink-0" />
+                      <span className="flex-1">{item.label}</span>
                       <span className="text-[10px]">به‌زودی</span>
                     </span>
                   </li>
@@ -264,10 +370,26 @@ function AdminSidebar({
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "block rounded-xl px-3 py-2 text-sm transition",
-                      active ? "bg-brand text-white" : "hover:bg-page-tint",
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition",
+                      active
+                        ? "bg-brand-tint text-brand font-medium"
+                        : "text-ink-muted hover:bg-page-tint hover:text-ink",
                     )}
                   >
+                    {/*
+                      نشان صفحه فعال یک خط رنگی کنار است و نه پر کردن کل
+                      دکمه با رنگ برند: در منویی با شانزده قلم، یک بلوک
+                      سرمه‌ای توپر سنگینی می‌کند و چشم را از محتوای صفحه
+                      می‌دزدد.
+                    */}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "h-5 w-0.5 rounded-full transition",
+                        active ? "bg-brand" : "bg-transparent",
+                      )}
+                    />
+                    <item.icon className="size-4.5 shrink-0" />
                     {item.label}
                   </Link>
                 </li>

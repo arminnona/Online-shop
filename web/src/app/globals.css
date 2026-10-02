@@ -157,6 +157,8 @@
   --color-brand-soft: var(--brand-soft);
   --color-brand-tint: var(--brand-tint);
   --color-brand-tint-2: var(--brand-tint-2);
+  /* تا `ring-brand-ring` و `border-brand-ring` کلاس شناخته‌شده باشند. */
+  --color-brand-ring: var(--brand-ring);
 
   --shadow-soft: var(--elev-soft);
   --shadow-lift: var(--elev-lift);
