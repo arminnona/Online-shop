@@ -63,6 +63,12 @@ fresh: ## پاک کردن و ساخت دوباره دیتابیس همراه د�
 seed: ## ساخت داده نمونه
 	$(DC) exec api php artisan db:seed
 
+# تا وقتی پنل پیامک واقعی وصل نشده، SMS_DRIVER=log است و متن پیام در لاگ
+# نوشته می‌شود. کد در دیتابیس هش شده نگه داشته می‌شود و از آنجا خواندنی
+# نیست، پس لاگ تنها جایی است که کد خام دیده می‌شود.
+otp: ## نمایش آخرین کد ورود پیامکی از لاگ (فقط در حالت SMS_DRIVER=log)
+	@$(DC) exec -T api sh -c "grep -A3 '\[sms\]' storage/logs/laravel.log | tail -4"
+
 test: ## تست بک‌اند و فرانت
 	$(DC) exec api php artisan test
 	$(DC) exec web npm run typecheck

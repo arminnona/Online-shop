@@ -1,5 +1,9 @@
-# ══════════════════════════════════════════════════════════════════════
+﻿# ══════════════════════════════════════════════════════════════════════
 #  جایگزین make برای ویندوز.  مثال:  .\dev.ps1 up     .\dev.ps1 logs api
+#
+#  این فایل باید با BOM ذخیره شود. Windows PowerShell 5.1 فایل UTF-8 بدون
+#  BOM را با کدپیج ANSI می‌خواند و آن وقت همه متن فارسی خراب می‌شود و
+#  جایی که نباید، رشته‌ها بسته نمی‌شوند و کل اسکریپت parse نمی‌شود.
 # ══════════════════════════════════════════════════════════════════════
 param(
 	[Parameter(Position = 0)][string]$Task = 'help',
@@ -50,6 +54,17 @@ switch ($Task) {
 	'migrate' { & docker @dc exec api php artisan migrate }
 	'fresh'   { & docker @dc exec api php artisan migrate:fresh --seed }
 	'seed'    { & docker @dc exec api php artisan db:seed }
+	# تا وقتی پنل پیامک واقعی وصل نشده، SMS_DRIVER=log است و متن پیام در
+	# لاگ نوشته می‌شود. کد در دیتابیس هش شده است و از آنجا خواندنی نیست،
+	# پس لاگ تنها جایی است که کد خام دیده می‌شود.
+	'otp' {
+		$block = & docker @dc exec -T api sh -c "grep -A3 '\[sms\]' storage/logs/laravel.log | tail -4"
+		if ([string]::IsNullOrWhiteSpace(($block -join ''))) {
+			Write-Host 'هنوز پیامکی فرستاده نشده.'
+		} else {
+			$block | ForEach-Object { Write-Host $_ }
+		}
+	}
 	'test' {
 		& docker @dc exec api php artisan test
 		& docker @dc exec web npm run typecheck
@@ -84,6 +99,7 @@ switch ($Task) {
 			'migrate   اجرای migrationها',
 			'fresh     ساخت دوباره دیتابیس با داده نمونه',
 			'seed      داده نمونه',
+			'otp       آخرین کد ورود پیامکی از لاگ',
 			'test      تست بک‌اند و فرانت',
 			'lint      بررسی سبک کد',
 			'fix       اصلاح خودکار سبک کد',
