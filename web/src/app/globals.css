@@ -347,47 +347,108 @@
     0 16px 48px -16px rgb(11 31 58 / 0.3);
 }
 
-/* زمینهٔ عکسی پنل ادمین: ثابت پشت همه چیز، با یک لایهٔ نرم روی خودش تا
-   رنگ‌های شلوغ عکس زیر شیشه آرام بمانند و شیشه هنوز «شیشه» دیده شود. */
+/* زمینهٔ عکسی پنل ادمین: ثابت پشت همه چیز. خودِ عکس هم محو است (بلور
+   روی لایهٔ جداگانه، نه روی این عنصر — وگرنه لبه‌هایش شفاف می‌افتند)
+   هم کم‌رنگ، تا شیشهٔ روی آن حرف اول را بزند نه رنگ‌های عکس. */
 .admin-backdrop {
   position: fixed;
   inset: 0;
   z-index: -1;
+  overflow: hidden;
+}
+
+.admin-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
   background-image:
     linear-gradient(
       165deg,
-      color-mix(in oklab, var(--brand) 20%, transparent) 0%,
-      rgb(255 255 255 / 0.25) 45%,
-      color-mix(in oklab, var(--color-accent-500) 16%, transparent) 100%
+      color-mix(in oklab, var(--brand) 14%, transparent) 0%,
+      rgb(255 255 255 / 0.55) 45%,
+      color-mix(in oklab, var(--color-accent-500) 10%, transparent) 100%
     ),
     url('/back.jpg');
   background-size: cover;
   background-position: center;
-  background-attachment: fixed;
+  filter: blur(22px);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .admin-backdrop {
+  :root:not([data-theme="light"]) .admin-backdrop::before {
     background-image:
       linear-gradient(
         165deg,
-        rgb(7 20 42 / 0.72) 0%,
-        rgb(7 20 42 / 0.55) 45%,
-        rgb(7 20 42 / 0.75) 100%
+        rgb(7 20 42 / 0.78) 0%,
+        rgb(7 20 42 / 0.68) 45%,
+        rgb(7 20 42 / 0.82) 100%
       ),
       url('/back.jpg');
   }
 }
 
-:root[data-theme="dark"] .admin-backdrop {
+:root[data-theme="dark"] .admin-backdrop::before {
   background-image:
     linear-gradient(
       165deg,
-      rgb(7 20 42 / 0.72) 0%,
-      rgb(7 20 42 / 0.55) 45%,
-      rgb(7 20 42 / 0.75) 100%
+      rgb(7 20 42 / 0.78) 0%,
+      rgb(7 20 42 / 0.68) 45%,
+      rgb(7 20 42 / 0.82) 100%
     ),
     url('/back.jpg');
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   سرمه‌ای ثابت پنل ادمین.
+
+   این رنگ از تنظیمات نمی‌آید و با عوض شدن برند فروشگاه عوض نمی‌شود —
+   هویت خودِ پنل است، نه فروشگاه. دو کاربرد دارد:
+
+   ۱. `admin-navy-accent`: فقط متغیرهای برند را بازنویسی می‌کند، بدون
+      زمینه. روی کل پنل می‌نشیند تا هر دکمهٔ `bg-brand` (یعنی تمام
+      دکمه‌های اصلی) همین سرمه‌ای تیره را بگیرد، نه رنگ قابل‌تغییر
+      فروشگاه.
+   ۲. `admin-navy`: شیشهٔ سرمه‌ای کامل برای پوسته (سربرگ، منو، کشوی
+      موبایل) — همراه با بازنویسی `--ink`/`--line`/`--page-tint` تا متن
+      و حالت هاور هرچه زیر این کلاس بنشیند، روی زمینهٔ تیره هم خوانا
+      بماند. کارت‌های وسط صفحه هیچ‌کدام از این دو را نمی‌گیرند و همان
+      شیشهٔ سفید قبلی می‌مانند.
+   ══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --navy: #0b1f3a;
+  --navy-deep: #07142a;
+  --navy-ink: #eef3fc;
+  --navy-ink-muted: #a9b8dc;
+}
+
+@utility admin-navy-accent {
+  --brand: var(--navy);
+  --brand-soft: var(--navy-deep);
+  --brand-ink: #ffffff;
+}
+
+@utility admin-navy {
+  --brand: var(--navy);
+  --brand-soft: var(--navy-deep);
+  --ink: var(--navy-ink);
+  --ink-muted: var(--navy-ink-muted);
+  --line: rgb(255 255 255 / 0.18);
+  --page-tint: rgb(255 255 255 / 0.1);
+  background: color-mix(in oklab, var(--navy) 72%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  color: var(--navy-ink);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.14),
+    0 20px 48px -16px rgb(7 20 42 / 0.6);
+}
+
+/* نشان صفحهٔ فعال در منوی سرمه‌ای: یک پله روشن‌تر، نه رنگ دیگر. */
+@utility admin-navy-active {
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.22);
 }
 
 /* همه چیز با یک تاخیر کوچک و پیوسته جان می‌گیرد، نه یک‌دفعه. */
@@ -411,9 +472,26 @@
   }
 }
 
+/* منوی کناری از لبهٔ تصویر بیرون می‌آید، نه محو می‌شود جا. */
+@utility enter-from-edge {
+  animation: enter-from-edge 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes enter-from-edge {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .enter-fade,
-  .drift {
+  .drift,
+  .enter-from-edge {
     animation: none;
   }
 }

@@ -237,18 +237,23 @@ export function AdminShell({ children }: { children: ReactNode }) {
   })).filter((group) => group.items.length > 0);
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
+    <div className="admin-navy-accent flex min-h-full flex-1 flex-col">
       <div className="admin-backdrop" aria-hidden />
 
       <AdminHeader onToggleMenu={() => setMenuOpen((open) => !open)} />
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6">
-        {/* منوی دسکتاپ: ستون ثابت کنار محتوا. */}
-        <div className="hidden w-60 shrink-0 lg:block">
-          <div className="admin-glass-2 enter-fade sticky top-24 p-3">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-6 px-4 py-6 lg:pr-72">
+        {/*
+          منوی دسکتاپ: دیگر ستونی داخل ردیف نیست — ثابت به لبهٔ راست
+          تصویر چسبیده (flush، بدون شعاع آن‌طرف، گویی از همان‌جا بیرون
+          آمده)، ولی از بالا و پایین آزاد شناور است. فاصلهٔ خودِ محتوا
+          از `lg:pr-72` بالا تامین می‌شود.
+        */}
+        <aside className="admin-navy enter-from-edge hidden lg:fixed lg:top-24 lg:bottom-6 lg:right-0 lg:flex lg:w-64 lg:flex-col lg:rounded-l-[2rem] lg:rounded-r-none lg:border-e-0 lg:p-3">
+          <div className="flex-1 overflow-y-auto">
             <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
           </div>
-        </div>
+        </aside>
 
         <main className="enter-fade min-w-0 flex-1">{children}</main>
       </div>
@@ -263,8 +268,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
           />
 
-          <aside className="admin-glass-3 shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col rounded-none">
-            <header className="border-line flex items-center gap-2 border-b px-4 py-3">
+          <aside className="admin-navy shadow-pop absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col rounded-none">
+            <header className="flex items-center gap-2 border-b border-current/10 px-4 py-3">
               <span className="flex-1 font-bold">پنل ادمین</span>
               <button
                 type="button"
@@ -291,7 +296,7 @@ function AdminHeader({ onToggleMenu }: { onToggleMenu: () => void }) {
   const logout = useLogout();
 
   return (
-    <header className="admin-glass-2 enter-fade sticky top-0 z-30 rounded-none border-x-0 border-t-0">
+    <header className="admin-navy enter-fade sticky top-0 z-30 rounded-none border-x-0 border-t-0">
       <div className="mx-auto flex w-full max-w-[1600px] items-center gap-3 px-4 py-3">
         <button
           type="button"
@@ -386,26 +391,33 @@ function AdminNav({
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition duration-300",
+                      "group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-all duration-300",
                       active
-                        ? "admin-glass-3 text-brand font-medium"
-                        : "text-ink-muted hover:admin-glass-1 hover:text-ink",
+                        ? "admin-navy-active text-white font-medium"
+                        : "text-ink-muted hover:translate-x-1 hover:bg-white/10 hover:text-white",
                     )}
                   >
                     {/*
                       نشان صفحه فعال یک خط رنگی کنار است و نه پر کردن کل
                       دکمه با رنگ برند: در منویی با شانزده قلم، یک بلوک
                       سرمه‌ای توپر سنگینی می‌کند و چشم را از محتوای صفحه
-                      می‌دزدد.
+                      می‌دزدد. روی زمینهٔ سرمه‌ای خودِ منو، نشان سفید
+                      است نه رنگ برند — برند هم همین سرمه‌ای شده و روی
+                      زمینهٔ سرمه‌ای دیده نمی‌شد.
                     */}
                     <span
                       aria-hidden
                       className={cn(
                         "h-5 w-0.5 rounded-full transition",
-                        active ? "bg-brand" : "bg-transparent",
+                        active ? "bg-white" : "bg-transparent",
                       )}
                     />
-                    <item.icon className="size-4.5 shrink-0" />
+                    <item.icon
+                      className={cn(
+                        "size-4.5 shrink-0 transition-transform duration-300",
+                        !active && "group-hover:scale-110",
+                      )}
+                    />
                     {item.label}
                   </Link>
                 </li>
