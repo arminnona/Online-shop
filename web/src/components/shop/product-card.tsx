@@ -1,9 +1,10 @@
 import Link from "next/link";
 
+import { IconArrowLeft, IconBox } from "@/components/shop/icons";
 import { discountPercent, Price } from "@/components/shop/price";
 import { itemHref, type ShopCard } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
-import { toPersianDigits } from "@/lib/format";
+import { formatToman, toPersianDigits } from "@/lib/format";
 
 /**
  * کارت کالا — جایی که تم شیشه‌ای واقعاً دیده می‌شود.
@@ -16,24 +17,30 @@ import { toPersianDigits } from "@/lib/format";
  * تصویر **نسبت ثابت** می‌گیرد و ابعادش از سرور آمده، پس شبکه کارت‌ها
  * پیش از رسیدن تصویرها هم جای خودش را گرفته و صفحه نمی‌پرد.
  *
+ * **مبلغ صرفه‌جویی هم نوشته می‌شود و نه فقط درصد.** «۱۲٪» را باید در
+ * ذهن ضرب کرد؛ «۴۸٬۰۰۰ تومان کمتر» را نه. در خرید عمده که تعداد بالا
+ * می‌رود، همین عدد تصمیم را عوض می‌کند.
+ *
  * @see docs/SPEC.md بخش ۱۸ و ۲۰
  */
 export function ProductCard({ item }: { item: ShopCard }) {
   const off = discountPercent(item.unit_price_rial, item.compare_at_rial);
+  const saving =
+    item.compare_at_rial === null ? 0 : item.compare_at_rial - item.unit_price_rial;
 
   return (
     <Link
       href={itemHref(item)}
       className={cn(
-        "glass-card group flex w-full flex-col overflow-hidden rounded-2xl transition",
-        "hover:-translate-y-0.5 hover:shadow-lg focus-visible:-translate-y-0.5",
-        !item.is_available && "opacity-80",
+        "glass-card hover-lift group flex w-full flex-col overflow-hidden rounded-3xl",
+        !item.is_available && "opacity-85",
       )}
     >
       <div className="bg-page-tint relative aspect-square overflow-hidden">
         {item.image === null ? (
-          <div className="text-ink-muted flex h-full items-center justify-center text-xs">
-            بدون تصویر
+          <div className="text-ink-muted/60 flex h-full flex-col items-center justify-center gap-1.5">
+            <IconBox className="size-8" />
+            <span className="text-[11px]">بدون تصویر</span>
           </div>
         ) : (
           // تصویرها از دیسک API و با Caddy سرو می‌شوند، نه از پوشه
@@ -45,32 +52,41 @@ export function ProductCard({ item }: { item: ShopCard }) {
             width={item.image.width ?? undefined}
             height={item.image.height ?? undefined}
             loading="lazy"
-            className="size-full object-cover transition duration-300 group-hover:scale-105"
+            className="size-full object-cover transition duration-500 group-hover:scale-105"
           />
         )}
 
         {/* برچسب‌ها روی تصویر زمینه شیشه‌ای تیره دارند تا روی هر عکسی
             خوانا بمانند. */}
-        <div className="absolute start-2 top-2 flex flex-col items-start gap-1">
+        <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1.5">
           {item.type === "package" && (
-            <span className="pill bg-brand/85 text-white">پکیج</span>
+            <span className="pill bg-brand/85 font-medium text-white">پکیج</span>
           )}
 
           {off !== null && (
-            <span className="pill bg-rose-600/90 text-white">
+            <span className="pill bg-rose-600/90 font-bold text-white">
               {toPersianDigits(off)}٪ تخفیف
             </span>
           )}
         </div>
 
+        {/*
+          نشانه «رفتن به صفحه کالا».
+          روی دسکتاپ با نشانگر ظاهر می‌شود و روی لمسی هرگز — چون آنجا
+          hover وجود ندارد و کل کارت خودش لمس‌شدنی است.
+        */}
+        <span className="glass-soft pointer-events-none absolute end-2.5 bottom-2.5 hidden size-9 place-items-center rounded-full opacity-0 transition group-hover:opacity-100 lg:grid">
+          <IconArrowLeft className="size-4" />
+        </span>
+
         {!item.is_available && (
-          <div className="absolute inset-x-0 bottom-0 bg-slate-900/70 py-1 text-center text-xs text-white backdrop-blur-sm">
+          <div className="absolute inset-x-0 bottom-0 bg-slate-900/70 py-1.5 text-center text-xs font-medium text-white backdrop-blur-sm">
             ناموجود
           </div>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-3.5">
         <h3 className="text-sm leading-6 font-medium" data-clamp="2">
           {item.name}
         </h3>
@@ -78,9 +94,17 @@ export function ProductCard({ item }: { item: ShopCard }) {
         <div className="mt-auto space-y-1">
           <Price rial={item.unit_price_rial} compareAtRial={item.compare_at_rial} />
 
-          {item.unit_name !== null && (
-            <p className="text-ink-muted text-xs">هر {item.unit_name}</p>
-          )}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            {item.unit_name !== null && (
+              <span className="text-ink-muted text-xs">هر {item.unit_name}</span>
+            )}
+
+            {saving > 0 && (
+              <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                {formatToman(saving, { withUnit: false })} تومان کمتر
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </Link>
@@ -105,6 +129,28 @@ export function CardGrid({ items }: { items: ShopCard[] }) {
   );
 }
 
+/**
+ * ریل افقی کارت‌ها.
+ *
+ * برای «کالاهای مشابه» و ردیف‌هایی که نمونه‌ای از فهرست بلندترند. عرض
+ * کارت ثابت است تا ریل در هر اندازه صفحه یکسان بایستد.
+ */
+export function CardRail({ items }: { items: ShopCard[] }) {
+  return (
+    <div className="rail edge-fade -mx-4 px-4" role="list">
+      {items.map((item) => (
+        <div
+          key={`${item.type}-${item.id}`}
+          role="listitem"
+          className="flex w-44 sm:w-52"
+        >
+          <ProductCard item={item} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** اسکلت شبکه: چیدمان از همان رندر اول جا می‌گیرد. */
 export function CardGridSkeleton({ count = 10 }: { count?: number }) {
   return (
@@ -113,9 +159,9 @@ export function CardGridSkeleton({ count = 10 }: { count?: number }) {
       aria-hidden
     >
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="glass-card overflow-hidden rounded-2xl">
+        <div key={index} className="glass-card overflow-hidden rounded-3xl">
           <div className="skeleton aspect-square" />
-          <div className="space-y-2 p-3">
+          <div className="space-y-2 p-3.5">
             <div className="skeleton h-4 rounded" />
             <div className="skeleton h-4 w-2/3 rounded" />
             <div className="skeleton h-5 w-1/2 rounded" />

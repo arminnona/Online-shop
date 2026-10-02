@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { Price } from "@/components/shop/price";
+import { IconBasket, IconCheck, IconWallet } from "@/components/shop/icons";
+import { discountPercent, Price } from "@/components/shop/price";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAddToCart } from "@/lib/api/cart";
@@ -23,6 +24,10 @@ import { formatToman, toPersianDigits } from "@/lib/format";
  * موجودی، همه سمت سرور بررسی می‌شوند و پیام خطایشان همان‌جا ساخته
  * می‌شود. تکرارشان در فرانت یعنی دو قاعده که روزی از هم فاصله
  * می‌گیرند؛ اینجا فقط آنچه سرور گفته نشان داده می‌شود.
+ *
+ * **جمع کل سفارش پیش از افزودن نشان داده می‌شود.** در خرید عمده، عددی
+ * که تصمیم را می‌سازد قیمت واحد نیست؛ حاصلِ ضرب است و مشتری نباید آن
+ * را در ذهن حساب کند.
  *
  * @see docs/SPEC.md بخش ۸ و ۱۲
  */
@@ -57,10 +62,21 @@ export function BuyBox({
   const chosen = salesUnits.find((one) => one.unit_id === unitId) ?? null;
   const factor = chosen?.factor ?? 1;
 
+  const off = discountPercent(unitPriceRial, compareAtRial);
+  const saving = compareAtRial === null ? 0 : (compareAtRial - unitPriceRial) * qty;
+
   return (
-    <div className="glass-card space-y-4 rounded-2xl p-4">
-      <div className="space-y-1">
-        <Price rial={unitPriceRial} compareAtRial={compareAtRial} size="lg" />
+    <div className="glass-card space-y-5 rounded-3xl p-4 sm:p-5">
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Price rial={unitPriceRial} compareAtRial={compareAtRial} size="lg" />
+          {off !== null && (
+            <span className="pill bg-rose-600/90 font-bold text-white">
+              {toPersianDigits(off)}٪
+            </span>
+          )}
+        </div>
+
         <p className="text-ink-muted text-xs">
           قیمت هر {chosen?.name ?? unitName ?? "واحد"}، شامل مالیات
         </p>
@@ -83,10 +99,10 @@ export function BuyBox({
                   aria-pressed={on}
                   onClick={() => setUnitId(unit.unit_id)}
                   className={cn(
-                    "rounded-xl border px-3 py-1.5 text-sm transition",
+                    "rounded-2xl border px-3.5 py-2 text-sm transition",
                     on
                       ? "bg-brand border-brand text-white"
-                      : "border-line hover:bg-page-tint",
+                      : "border-line hover:border-brand/50 hover:bg-page-tint",
                   )}
                 >
                   {unit.name ?? "واحد"}
@@ -107,77 +123,104 @@ export function BuyBox({
         </div>
       )}
 
-      <div className="flex items-end gap-3">
-        <label className="space-y-2">
-          <span className="block text-sm font-medium">تعداد</span>
+      <div className="space-y-3">
+        <div className="flex items-end gap-3">
+          <label className="space-y-2">
+            <span className="block text-sm font-medium">تعداد</span>
 
-          <span className="border-line flex h-11 items-center rounded-xl border">
-            <button
-              type="button"
-              className="hover:bg-page-tint h-full px-3 text-lg"
-              aria-label="کمتر"
-              onClick={() => setQty((old) => Math.max(1, old - 1))}
-            >
-              −
-            </button>
+            <span className="border-line bg-surface/60 flex h-12 items-center rounded-2xl border">
+              <button
+                type="button"
+                className="hover:bg-page-tint h-full rounded-s-2xl px-3.5 text-lg"
+                aria-label="کمتر"
+                onClick={() => setQty((old) => Math.max(1, old - 1))}
+              >
+                −
+              </button>
 
-            <input
-              type="number"
-              min={1}
-              value={qty}
-              dir="ltr"
-              onChange={(event) => setQty(Math.max(1, Number(event.target.value) || 1))}
-              className="h-full w-16 bg-transparent text-center outline-none"
-              data-numeric
-            />
+              <input
+                type="number"
+                min={1}
+                value={qty}
+                dir="ltr"
+                onChange={(event) => setQty(Math.max(1, Number(event.target.value) || 1))}
+                className="h-full w-14 bg-transparent text-center font-medium outline-none"
+                data-numeric
+              />
 
-            <button
-              type="button"
-              className="hover:bg-page-tint h-full px-3 text-lg"
-              aria-label="بیشتر"
-              onClick={() => setQty((old) => old + 1)}
-            >
-              +
-            </button>
+              <button
+                type="button"
+                className="hover:bg-page-tint h-full rounded-e-2xl px-3.5 text-lg"
+                aria-label="بیشتر"
+                onClick={() => setQty((old) => old + 1)}
+              >
+                +
+              </button>
+            </span>
+          </label>
+
+          <Button
+            className="h-12 flex-1 rounded-2xl text-sm"
+            loading={add.isPending}
+            disabled={!isAvailable}
+            onClick={() => add.mutate({ itemType, itemId, qty, unitId })}
+          >
+            {isAvailable && <IconBasket className="size-4.5" />}
+            {isAvailable ? "افزودن به سبد" : "ناموجود"}
+          </Button>
+        </div>
+
+        {/* جمع این خرید: همان عددی که مشتری عمده در ذهن دارد. */}
+        <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
+          <span className="text-ink-muted">جمع این کالا</span>
+          <span className="font-bold" data-numeric>
+            {formatToman(unitPriceRial * qty)}
           </span>
-        </label>
+        </div>
 
-        <Button
-          className="h-11 flex-1"
-          loading={add.isPending}
-          disabled={!isAvailable}
-          onClick={() => add.mutate({ itemType, itemId, qty, unitId })}
-        >
-          {isAvailable ? "افزودن به سبد" : "ناموجود"}
-        </Button>
+        {saving > 0 && (
+          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {formatToman(saving)} کمتر از قیمت پایه
+          </p>
+        )}
+
+        {factor > 1 && (
+          <p className="text-ink-muted text-xs">
+            {toPersianDigits(qty)} {chosen?.name} = {toPersianDigits(qty * factor)} عدد
+          </p>
+        )}
       </div>
-
-      {factor > 1 && (
-        <p className="text-ink-muted text-xs">
-          {toPersianDigits(qty)} {chosen?.name} = {toPersianDigits(qty * factor)} عدد
-        </p>
-      )}
 
       {add.isError && <Alert tone="error">{errorMessage(add.error)}</Alert>}
 
       {add.isSuccess && !add.isPending && (
         <Alert tone="success">
-          به سبد اضافه شد.{" "}
-          <Link href="/cart" className="font-medium underline">
-            رفتن به سبد
-          </Link>
+          <span className="flex flex-wrap items-center gap-x-2">
+            <IconCheck className="size-4 shrink-0" />
+            به سبد اضافه شد.
+            <Link href="/cart" className="font-medium underline">
+              رفتن به سبد
+            </Link>
+          </span>
         </Alert>
       )}
 
       {creditPerUnitRial !== null && creditPerUnitRial > 0 && (
-        <p className="text-ink-muted border-line border-t pt-3 text-xs leading-6">
-          اعتباری که از این خرید می‌گیرید: حدود{" "}
-          <strong data-numeric>{formatToman(creditPerUnitRial * qty * factor)}</strong>
-          <br />
-          {/* عدد دقیق لحظه ثبت سفارش معلوم می‌شود: اعتبار از سود شرکای
-              اصلی بریده می‌شود و نمی‌تواند از آن بیشتر شود. */}
-          مبلغ نهایی هنگام ثبت سفارش قطعی می‌شود و پس از بسته شدن سفارش قابل استفاده است.
-        </p>
+        <div className="bg-brand-tint flex gap-3 rounded-2xl p-3.5">
+          <IconWallet className="text-brand mt-0.5 size-5 shrink-0" />
+
+          <p className="text-xs leading-6">
+            اعتباری که از این خرید می‌گیرید: حدود{" "}
+            <strong data-numeric>{formatToman(creditPerUnitRial * qty * factor)}</strong>
+            <br />
+            {/* عدد دقیق لحظه ثبت سفارش معلوم می‌شود: اعتبار از سود شرکای
+                اصلی بریده می‌شود و نمی‌تواند از آن بیشتر شود. */}
+            <span className="text-ink-muted">
+              مبلغ نهایی هنگام ثبت سفارش قطعی می‌شود و پس از بسته شدن سفارش قابل استفاده
+              است.
+            </span>
+          </p>
+        </div>
       )}
 
       {remainingThisMonth !== null && (
@@ -199,7 +242,8 @@ export function BuyBox({
 function Availability({ isAvailable, qty }: { isAvailable: boolean; qty: number }) {
   if (!isAvailable) {
     return (
-      <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+      <p className="flex items-center gap-2 text-sm font-medium text-rose-600 dark:text-rose-400">
+        <span className="size-2 rounded-full bg-current" aria-hidden />
         فعلاً ناموجود
       </p>
     );
@@ -207,13 +251,60 @@ function Availability({ isAvailable, qty }: { isAvailable: boolean; qty: number 
 
   if (qty > 0 && qty <= 10) {
     return (
-      <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+      <p className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+        <span className="animate-pulse-soft size-2 rounded-full bg-current" aria-hidden />
         فقط {toPersianDigits(qty)} عدد باقی مانده
       </p>
     );
   }
 
   return (
-    <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">موجود</p>
+    <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+      <span className="size-2 rounded-full bg-current" aria-hidden />
+      موجود
+    </p>
+  );
+}
+
+/**
+ * نوار خرید چسبان روی گوشی.
+ *
+ * روی دسکتاپ جعبه خرید خودش می‌چسبد و همیشه دیده می‌شود. روی گوشی اما
+ * جعبه خرید بالای صفحه می‌ماند و مشتری که تا مشخصات پایین رفته، برای
+ * خرید باید تا بالا برگردد.
+ *
+ * این نوار **خودش به سبد اضافه نمی‌کند** و فقط به جعبه خرید می‌پرد:
+ * تعداد و واحد فروش آنجا انتخاب می‌شوند و دکمه‌ای که با تعداد ۱ و واحد
+ * پیش‌فرض اضافه کند، همان اشتباهی است که بعداً باید در سبد اصلاح شود.
+ */
+export function MobileBuyBar({
+  unitPriceRial,
+  compareAtRial,
+  isAvailable,
+}: {
+  unitPriceRial: number;
+  compareAtRial: number | null;
+  isAvailable: boolean;
+}) {
+  return (
+    <div className="glass-bar fixed inset-x-0 bottom-14 z-30 border-t px-4 py-2.5 lg:hidden">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Price rial={unitPriceRial} compareAtRial={compareAtRial} />
+        </div>
+
+        <a
+          href="#buy"
+          className={cn(
+            "rounded-2xl px-5 py-2.5 text-sm font-bold transition",
+            isAvailable
+              ? "bg-brand text-white"
+              : "border-line text-ink-muted pointer-events-none border",
+          )}
+        >
+          {isAvailable ? "انتخاب و خرید" : "ناموجود"}
+        </a>
+      </div>
+    </div>
   );
 }
