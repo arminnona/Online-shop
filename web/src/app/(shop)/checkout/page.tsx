@@ -4,13 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import {
+  ChequeReasonNote,
+  PaymentModeSwitch,
+  useEffectivePaymentMode,
+} from "@/components/shop/payment-mode-switch";
 import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { IconCheck, IconPin } from "@/components/shop/icons";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
-import { fieldError } from "@/lib/api/errors";
+import { MoneyInput } from "@/components/ui/money-input";
+import { ApiError, fieldError } from "@/lib/api/errors";
 import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
@@ -41,6 +47,13 @@ export default function CheckoutPage() {
   const [addressId, setAddressId] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [nameInput, setNameInput] = useState<string | null>(null);
+
+  // سهم چکی: null یعنی هنوز دست نخورده و پیش‌فرضش «حداکثر» است.
+  const [portionInput, setPortionInput] = useState<number | null>(null);
+  // سقف تازه‌ای که سرور بعد از CHEQUE_LIMIT_EXCEEDED گفته.
+  const [serverMax, setServerMax] = useState<number | null>(null);
+
+  const [mode] = useEffectivePaymentMode(info.data?.cheque);
 
   // کلید یکتای ثبت سفارش: تا وقتی سبد و آدرس و یادداشت همان است ثابت
   // می‌ماند (تا ارسال دوباره سفارش تکراری نسازد) و فقط بعد از موفقیت یا
@@ -82,13 +95,28 @@ export default function CheckoutPage() {
   const chosen = addressId ?? data.addresses.find((one) => one.is_default)?.id ?? null;
   const customerName = (nameInput ?? data.customer_name ?? "").trim();
   const nameInvalid = customerName.length < 3;
+
+  // خرید چکی: کل سفارش با قیمت چکی حساب می‌شود و فقط «سهم چکی» چک است.
+  const cheque = data.cheque ?? null;
+  const isCheque =
+    mode === "cheque" && cheque !== null && cheque.cheque_total_rial !== null;
+  const chequeTotal = cheque?.cheque_total_rial ?? 0;
+  const maxPortion =
+    cheque === null
+      ? 0
+      : Math.min(serverMax ?? cheque.max_portion_rial, cheque.max_portion_rial);
+  const portion = portionInput ?? maxPortion;
+  const portionInvalid = isCheque && (portion < 1 || portion > maxPortion);
+  const remaining = Math.max(0, chequeTotal - portion);
+
   const blocked =
     data.blocked_lines.length > 0 ||
     data.totals.below_minimum ||
     chosen === null ||
-    nameInvalid;
+    nameInvalid ||
+    portionInvalid;
 
-  const signature = `${chosen}|${note}|${customerName}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}`;
+  const signature = `${chosen}|${note}|${customerName}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${mode}|${isCheque ? portion : 0}`;
 
   const submit = () => {
     if (keyRef.current === null || keyRef.current.signature !== signature) {
@@ -96,7 +124,14 @@ export default function CheckoutPage() {
     }
 
     place.mutate(
-      { addressId: chosen, note, customerName, idempotencyKey: keyRef.current.key },
+      {
+        addressId: chosen,
+        note,
+        customerName,
+        idempotencyKey: keyRef.current.key,
+        paymentMode: isCheque ? "cheque" : "cash",
+        chequePortionRial: isCheque ? portion : undefined,
+      },
       {
         // پرداخت در صفحه سفارش انجام می‌شود، پس مستقیم همان‌جا
         // می‌رویم و مشتری دنبال سفارشش نمی‌گردد.
@@ -105,7 +140,19 @@ export default function CheckoutPage() {
           router.push(`/account/orders/${order.id}`);
         },
         // قیمت یا موجودی عوض شده؛ صفحه باید عدد تازه را نشان دهد.
-        onError: () => {
+        onError: (error) => {
+          // سقف تازه را سرور می‌گوید؛ همان را در فرم می‌گذاریم.
+          if (error instanceof ApiError && error.code === "CHEQUE_LIMIT_EXCEEDED") {
+            const max = Number(error.meta.max_cheque_portion_rial);
+
+            if (Number.isFinite(max)) {
+              setServerMax(max);
+              setPortionInput((current) =>
+                current !== null && current > max ? max : current,
+              );
+            }
+          }
+
           void info.refetch();
         },
       },
@@ -148,7 +195,9 @@ export default function CheckoutPage() {
               required
               error={
                 fieldError(place.error, "customer_name") ??
-                (nameInput !== null && nameInvalid ? "نام باید حداقل ۳ نویسه باشد." : undefined)
+                (nameInput !== null && nameInvalid
+                  ? "نام باید حداقل ۳ نویسه باشد."
+                  : undefined)
               }
             >
               {(props) => (
@@ -241,6 +290,82 @@ export default function CheckoutPage() {
             )}
           </section>
 
+          {cheque !== null && cheque.reason !== "group_not_allowed" && (
+            <section className="space-y-3">
+              <PaymentModeSwitch cheque={cheque} />
+
+              {isCheque && (
+                <div className="glass-card space-y-3 rounded-3xl p-4">
+                  <h2 className="font-bold">سهم چکی</h2>
+
+                  <Field
+                    label="مبلغ پرداخت با چک"
+                    hint={`حداقل ۱ ریال، حداکثر ${formatToman(maxPortion)}`}
+                    error={
+                      portionInvalid
+                        ? `سهم چکی باید بین ۱ ریال و ${formatToman(maxPortion)} باشد.`
+                        : undefined
+                    }
+                  >
+                    {(props) => (
+                      <MoneyInput
+                        id={props.id}
+                        aria-invalid={props["aria-invalid"]}
+                        aria-describedby={props["aria-describedby"]}
+                        valueRial={portion}
+                        onChangeRial={(value) => setPortionInput(value ?? 0)}
+                      />
+                    )}
+                  </Field>
+
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: "حداکثر", value: maxPortion },
+                      { label: "نصف", value: Math.floor(maxPortion / 2) },
+                    ].map((quick) => (
+                      <Button
+                        key={quick.label}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={quick.value < 1}
+                        onClick={() => setPortionInput(quick.value)}
+                      >
+                        {quick.label}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <dl className="space-y-1.5 text-sm">
+                    <Row label="سهم چکی" rial={Math.min(portion, chequeTotal)} />
+                    <Row label="باقی‌مانده (نقد یا اعتبار کیف پول)" rial={remaining} />
+                    <div className="border-line flex items-baseline justify-between border-t pt-2">
+                      <dt className="font-medium">جمع کل با قیمت چکی</dt>
+                      <dd className="text-brand-fg font-bold" data-numeric>
+                        {formatToman(chequeTotal)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <ul className="text-ink-muted list-inside list-disc space-y-1 text-xs leading-6">
+                    {cheque.max_cheque_days !== null && (
+                      <li>
+                        سررسید چک‌ها حداکثر {toPersianDigits(cheque.max_cheque_days)} روز
+                        بعد از ثبت سفارش است.
+                      </li>
+                    )}
+                    <li>
+                      وقتی بخشی از سفارش با چک پرداخت شود، کل سفارش با قیمت چکی حساب
+                      می‌شود.
+                    </li>
+                  </ul>
+                </div>
+              )}
+
+              {mode === "cheque" && !isCheque && <ChequeReasonNote cheque={cheque} />}
+            </section>
+          )}
+
           <section className="space-y-2">
             <h2 className="font-bold">یادداشت برای فروشنده</h2>
             <textarea
@@ -265,9 +390,11 @@ export default function CheckoutPage() {
             <Row label="ارسال" rial={data.totals.shipping_rial} />
 
             <div className="border-line flex items-baseline justify-between border-t pt-2">
-              <dt className="font-medium">قابل پرداخت</dt>
+              <dt className="font-medium">
+                {isCheque ? "جمع با قیمت چکی" : "قابل پرداخت"}
+              </dt>
               <dd className="text-brand-fg text-lg font-bold" data-numeric>
-                {formatToman(data.totals.total_rial)}
+                {formatToman(isCheque ? chequeTotal : data.totals.total_rial)}
               </dd>
             </div>
           </dl>
@@ -298,7 +425,7 @@ export default function CheckoutPage() {
             allowedMethods={data.group.allowed_methods}
           />
 
-          {place.isError && <Alert tone="error">{errorMessage(place.error)}</Alert>}
+          {place.isError && <Alert tone="error">{placeErrorMessage(place.error)}</Alert>}
 
           <Button
             className="h-12 w-full justify-center rounded-2xl"
@@ -317,6 +444,33 @@ export default function CheckoutPage() {
       </div>
     </div>
   );
+}
+
+/** خطاهای خرید چکی را روشن‌تر از متن عمومی نشان می‌دهد. */
+function placeErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === "CHEQUE_PRICE_MISSING") {
+      const items = Array.isArray(error.meta.items) ? error.meta.items.map(String) : [];
+
+      return items.length > 0
+        ? `این کالاها قیمت چکی ندارند: ${items.join("، ")}. آن‌ها را از سبد حذف کنید یا نقدی بخرید.`
+        : "برخی کالاهای سبد قیمت چکی ندارند.";
+    }
+
+    if (error.code === "CHEQUE_LIMIT_EXCEEDED") {
+      const max = Number(error.meta.max_cheque_portion_rial);
+
+      return Number.isFinite(max)
+        ? `سهم چکی از سقف مجاز بیشتر است. حداکثر سهم چکی شما ${formatToman(max)} است.`
+        : "سهم چکی از سقف مجاز بیشتر است.";
+    }
+
+    if (error.code === "CHEQUE_NOT_ALLOWED") {
+      return error.message !== "" ? error.message : "خرید چکی برای شما ممکن نیست.";
+    }
+  }
+
+  return errorMessage(error);
 }
 
 function Row({ label, rial }: { label: string; rial: number }) {

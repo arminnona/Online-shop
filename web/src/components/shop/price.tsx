@@ -1,4 +1,4 @@
-import { formatToman } from "@/lib/format";
+import { formatToman, toPersianDigits } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 /**
@@ -17,11 +17,14 @@ export function Price({
   rial,
   compareAtRial = null,
   size = "md",
+  labeled = false,
   className,
 }: {
   rial: number;
   compareAtRial?: number | null;
   size?: "sm" | "md" | "lg";
+  /** برچسب «نقدی:» جلوی قیمت؛ وقتی قیمت چکی هم کنارش هست. */
+  labeled?: boolean;
   className?: string;
 }) {
   const sizes = {
@@ -32,6 +35,7 @@ export function Price({
 
   return (
     <span className={cn("flex flex-wrap items-baseline gap-x-2", className)}>
+      {labeled && <span className="text-ink-muted text-xs">نقدی:</span>}
       <span className={cn("text-brand-fg font-bold", sizes[size])} data-numeric>
         {formatToman(rial)}
       </span>
@@ -60,4 +64,41 @@ export function discountPercent(
   }
 
   return Math.round(((compareAtRial - rial) / compareAtRial) * 100);
+}
+
+/**
+ * قیمت چکی، زیر قیمت نقدی.
+ *
+ * قیمت نقدی همیشه اصلی می‌ماند؛ این سطر فقط برای مشتریِ مجاز به خرید
+ * چکی می‌آید (سرور برای بقیه `cheque_price` نمی‌فرستد) و خودش چیزی
+ * حساب نمی‌کند.
+ */
+export function ChequePriceLine({
+  rial,
+  maxDays,
+  size = "sm",
+  className,
+}: {
+  rial: number;
+  maxDays: number | null;
+  size?: "sm" | "md";
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "text-ink-muted flex flex-wrap items-baseline gap-x-1.5",
+        size === "sm" ? "text-xs" : "text-sm",
+        className,
+      )}
+    >
+      <span>
+        چکی
+        {maxDays !== null && ` (تا ${toPersianDigits(maxDays)} روز)`}:
+      </span>
+      <span className="text-ink font-medium" data-numeric>
+        {formatToman(rial)}
+      </span>
+    </span>
+  );
 }

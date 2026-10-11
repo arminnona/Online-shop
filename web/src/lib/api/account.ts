@@ -13,9 +13,31 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiUrl, type ApiMeta } from "@/lib/api/client";
-import type { OrderDetail, OrderRow } from "@/lib/api/orders";
+import type { OrderDetail, OrderLine, OrderRow } from "@/lib/api/orders";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
+
+/**
+ * فیلدهای سفارش چکی (فاز ۵ وفاداری). در `OrderResource` سرور هستند؛
+ * اینجا اضافه می‌شوند تا `orders.ts` (مشترک با پنل ادمین) دست نخورد.
+ */
+export interface OrderChequeFields {
+  payment_mode: "cash" | "cheque";
+  /** سهم چکی به ریال؛ برای سفارش نقدی ۰ است. */
+  cheque_portion_rial: number;
+  /** حداکثر مدت چک به روز پس از ثبت سفارش. */
+  cheque_max_days: number | null;
+  cheque_exposure_rial: number;
+  /** تحویل/ارسال شده ولی چک تأییدشده هنوز پاس نشده. */
+  awaiting_cheque_settlement: boolean;
+}
+
+export type AccountOrderRow = OrderRow & OrderChequeFields;
+
+export type AccountOrderLine = OrderLine & { price_type: "cash" | "cheque" };
+
+export type AccountOrderDetail = Omit<OrderDetail, "lines"> &
+  OrderChequeFields & { lines: AccountOrderLine[] };
 
 export interface AccountSummary {
   awaiting_payment: number;
@@ -98,7 +120,9 @@ export function useAccountOrders(page = 1) {
   return useQuery({
     queryKey: accountKeys.orders(page),
     queryFn: async () => {
-      const result = await api.get<OrderRow[]>("/account/orders", { query: { page } });
+      const result = await api.get<AccountOrderRow[]>("/account/orders", {
+        query: { page },
+      });
 
       return { rows: result.data, meta: result.meta ?? ({} as ApiMeta) };
     },
@@ -116,7 +140,7 @@ export function useAccountOrder(id: number | null) {
         ? 30_000
         : false,
     queryFn: async () =>
-      (await api.get<{ order: OrderDetail }>(`/account/orders/${id}`)).data.order,
+      (await api.get<{ order: AccountOrderDetail }>(`/account/orders/${id}`)).data.order,
   });
 }
 

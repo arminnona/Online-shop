@@ -29,6 +29,18 @@ export interface ShopImage {
   is_primary?: boolean;
 }
 
+/**
+ * قیمت چکی؛ فقط برای مشتری وارد‌شده‌ی گروهِ مجاز و بدون چک برگشتیِ
+ * تسویه‌نشده می‌آید (برای مهمان و بقیه null یا غایب است).
+ * قیمت به ازای **واحد پایه** است.
+ */
+export interface ChequePrice {
+  unit_price_rial: number;
+  /** حداکثر مدت چک به روز. */
+  max_cheque_days: number | null;
+  price_source: string;
+}
+
 /** کارت کالا — همان چیزی که هر فهرست فروشگاه نشان می‌دهد. */
 export interface ShopCard {
   id: number;
@@ -39,6 +51,7 @@ export interface ShopCard {
   /** قیمت خط‌خورده، یا null اگر چیزی برای خط زدن نیست. */
   compare_at_rial: number | null;
   price_source: string;
+  cheque_price?: ChequePrice | null;
   is_available: boolean;
   image: ShopImage | null;
   unit_name: string | null;
@@ -91,6 +104,7 @@ export interface ShopProduct {
   unit_price_rial: number;
   compare_at_rial: number | null;
   price_source: string;
+  cheque_price?: ChequePrice | null;
   is_tax_exempt: boolean;
   is_available: boolean;
   /** عدد دقیق فقط در صفحه محصول می‌آید. */
@@ -116,6 +130,7 @@ export interface ShopPackage {
   unit_price_rial: number;
   compare_at_rial: number | null;
   price_source: string;
+  cheque_price?: ChequePrice | null;
   is_available: boolean;
   available_qty: number;
   credit_per_unit_rial: number | null;

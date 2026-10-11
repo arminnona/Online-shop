@@ -43,6 +43,32 @@ export interface CartLine {
   available: number | null;
   /** دلیل اینکه این ردیف خریدنی نیست، یا null. */
   problem: string | null;
+  /** قیمت چکی هر واحد انتخابی؛ فقط برای مشتری مجاز به خرید چکی. */
+  cheque_price?: { unit_price_rial: number; max_cheque_days: number | null } | null;
+}
+
+export type ChequeReason = "group_not_allowed" | "bounced_unsettled" | "no_limit";
+
+/** پیش‌فاکتور چکی سبد (`ChequeQuote` سرور) — فرانت چیزی حساب نمی‌کند. */
+export interface ChequeQuote {
+  cash_total_rial: number;
+  /** null: دست‌کم یک ردیف قابل‌خرید قیمت چکی ندارد. */
+  cheque_total_rial: number | null;
+  eligible: boolean;
+  reason: ChequeReason | null;
+  reason_label: string | null;
+  available_limit_rial: number;
+  limit_rial: number;
+  used_rial: number;
+  max_cheque_days: number | null;
+  /** min(جمع چکی، سقف باقی‌مانده)؛ ۰ اگر جمع چکی نیست. */
+  max_portion_rial: number;
+  lines: {
+    id: number;
+    name: string;
+    cheque_available: boolean;
+    max_cheque_days: number | null;
+  }[];
 }
 
 export interface CartTotals {
@@ -63,6 +89,8 @@ export interface Cart {
   id: number | null;
   lines: CartLine[];
   totals: CartTotals;
+  /** برای مهمان null است. */
+  cheque?: ChequeQuote | null;
 }
 
 export interface CheckoutAddress {
@@ -78,6 +106,7 @@ export interface CheckoutAddress {
 export interface CheckoutInfo {
   customer_name: string | null;
   totals: CartTotals;
+  cheque?: ChequeQuote | null;
   blocked_lines: { name: string; problem: string | null }[];
   addresses: CheckoutAddress[];
   group: {
@@ -93,6 +122,9 @@ export interface PlacedOrder {
   number: string;
   stage: string;
   stage_label: string;
+  payment_mode?: "cash" | "cheque";
+  cheque_portion_rial?: number;
+  cheque_max_days?: number | null;
 }
 
 /* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
@@ -209,13 +241,27 @@ export function useClearCart() {
 export function usePlaceOrder() {
   const queryClient = useQueryClient();
 
-  return useMutation<PlacedOrder, unknown, {
-    addressId?: number | null;
-    note?: string;
-    customerName?: string;
-    idempotencyKey?: string;
-  }>({
-    mutationFn: async ({ addressId, note, customerName, idempotencyKey }) =>
+  return useMutation<
+    PlacedOrder,
+    unknown,
+    {
+      addressId?: number | null;
+      note?: string;
+      customerName?: string;
+      idempotencyKey?: string;
+      paymentMode?: "cash" | "cheque";
+      /** فقط در حالت چکی؛ ریال. */
+      chequePortionRial?: number;
+    }
+  >({
+    mutationFn: async ({
+      addressId,
+      note,
+      customerName,
+      idempotencyKey,
+      paymentMode,
+      chequePortionRial,
+    }) =>
       (
         await api.post<{ order: PlacedOrder }>(
           "/shop/checkout",
@@ -223,6 +269,8 @@ export function usePlaceOrder() {
             address_id: addressId ?? undefined,
             note: note === "" ? undefined : note,
             customer_name: customerName === "" ? undefined : customerName,
+            payment_mode: paymentMode,
+            cheque_portion_rial: paymentMode === "cheque" ? chequePortionRial : undefined,
           },
           { idempotencyKey },
         )

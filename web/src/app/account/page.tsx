@@ -9,6 +9,7 @@ import {
   IconTruck,
   IconWallet,
 } from "@/components/shop/icons";
+import { LoyaltyCard } from "@/components/shop/loyalty-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useAccountDashboard, useAccountOrders } from "@/lib/api/account";
@@ -84,6 +85,8 @@ export default function AccountDashboard() {
           href="/account/credit"
         />
       </div>
+
+      <LoyaltyCard />
 
       {overdue > 0 && (
         <Alert tone="warning">
