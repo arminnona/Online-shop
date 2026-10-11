@@ -49,6 +49,7 @@ class CheckoutController extends Controller
         $customer->loadMissing(['group', 'addresses']);
 
         return ApiResponse::ok([
+            'customer_name' => $customer->loadMissing('user')->user->name,
             'totals' => $totals,
 
             // ردیف‌های مشکل‌دار جدا می‌آیند تا صفحه پرداخت بتواند پیش
@@ -75,6 +76,7 @@ class CheckoutController extends Controller
                 'name' => $customer->group->name,
                 // چک فقط برای گروه‌هایی که اجازه دارند (SPEC بخش ۲).
                 'allow_cheque' => $customer->group->allow_cheque,
+                'allowed_methods' => \App\Support\PaymentInfo::allowedMethods($customer->group),
                 'payment_deadline_hours' => $customer->group->payment_deadline_hours,
             ],
         ]);
@@ -87,7 +89,18 @@ class CheckoutController extends Controller
         $validated = $request->validate([
             'address_id' => ['nullable', 'integer'],
             'note' => ['nullable', 'string', 'max:1000'],
+            // نام خریدار: اگر حساب هنوز نام ندارد الزامی است.
+            'customer_name' => [
+                trim((string) $customer->loadMissing('user')->user->name) === '' ? 'required' : 'nullable',
+                'string', 'min:3', 'max:100',
+            ],
         ]);
+
+        $sentName = trim((string) ($validated['customer_name'] ?? ''));
+
+        if ($sentName !== '' && $sentName !== $customer->user->name) {
+            $customer->user->forceFill(['name' => $sentName])->save();
+        }
 
         $cart = $this->session->find($customer, null);
 
@@ -95,14 +108,25 @@ class CheckoutController extends Controller
             throw ApiException::unprocessable(ErrorCode::CART_EMPTY, 'سبد خرید خالی است.');
         }
 
+        // هدر Idempotency-Key: تکرار همان درخواست همان سفارش را برمی‌گرداند.
+        $key = trim((string) $request->header('Idempotency-Key', ''));
+
+        if ($key !== '' && strlen($key) > 100) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'کلید Idempotency-Key حداکثر ۱۰۰ نویسه است.',
+            );
+        }
+
         $order = ($this->placeOrder)(
             cart: $cart,
             customer: $customer,
             address: $this->address($customer, $validated['address_id'] ?? null),
             note: $validated['note'] ?? null,
+            idempotencyKey: $key === '' ? null : $key,
         );
 
-        return ApiResponse::created([
+        $payload = [
             'order' => [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -111,7 +135,12 @@ class CheckoutController extends Controller
                 'total_rial' => $order->total_rial,
                 'payment_due_at' => $order->payment_due_at?->toIso8601String(),
             ],
-        ]);
+        ];
+
+        // سفارشی که پیشتر با همین کلید ساخته شده بود: ۲۰۰، نه ۲۰۱.
+        return $order->wasRecentlyCreated
+            ? ApiResponse::created($payload)
+            : ApiResponse::ok($payload);
     }
 
     /**

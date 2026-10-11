@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Identity\Permissions;
 use App\Domain\Inventory\AdjustStock;
 use App\Domain\Inventory\StockMovementType;
 use App\Http\Controllers\Controller;
@@ -58,13 +59,15 @@ class StockController extends Controller
             )->groupBy('products.low_stock_threshold');
         }
 
+        $costs = $this->canSeeCosts($request);
+
         $products = $query
             ->orderBy('products.name')
             ->paginate($this->perPage($request));
 
         return ApiResponse::paginated(
             $products->setCollection(
-                $products->getCollection()->map(function (Product $product): array {
+                $products->getCollection()->map(function (Product $product) use ($costs): array {
                     $onHand = (int) $product->getAttribute('stock_on_hand');
                     $reserved = (int) $product->getAttribute('stock_reserved');
 
@@ -73,7 +76,7 @@ class StockController extends Controller
                     // شده و قاطی کردنشان فروش اضافه می‌سازد.
                     $free = max(0, $onHand - $reserved - $product->reserved_for_packages);
 
-                    return [
+                    return array_filter([
                         'product_id' => $product->id,
                         'name' => $product->name,
                         'unit_symbol' => $product->unit?->symbol,
@@ -83,16 +86,17 @@ class StockController extends Controller
                         'free' => $free,
                         'low_stock_threshold' => $product->low_stock_threshold,
                         'is_low' => $free <= $product->low_stock_threshold,
-                        'value_rial' => (int) $product->getAttribute('stock_value_rial'),
-                    ];
+                        'value_rial' => $costs ? (int) $product->getAttribute('stock_value_rial') : null,
+                    ], fn ($v, $k) => $k !== 'value_rial' || $costs, ARRAY_FILTER_USE_BOTH);
                 }),
             ),
         );
     }
 
     /** دسته‌های موجودی یک محصول، به ترتیب نوبت مالک و اول‌ورود. */
-    public function lots(Product $product): JsonResponse
+    public function lots(Request $request, Product $product): JsonResponse
     {
+        $costs = $this->canSeeCosts($request);
         $lots = StockLot::query()
             ->with('owner')
             ->where('stock_lots.product_id', $product->id)
@@ -114,9 +118,11 @@ class StockController extends Controller
             ],
             'lots' => $lots->map(fn (StockLot $lot): array => [
                 'id' => $lot->id,
-                'owner_id' => $lot->owner_id,
-                'owner_name' => $lot->owner->name,
-                'unit_cost_rial' => $lot->unit_cost_rial,
+                ...($costs ? [
+                    'owner_id' => $lot->owner_id,
+                    'owner_name' => $lot->owner->name,
+                    'unit_cost_rial' => $lot->unit_cost_rial,
+                ] : []),
                 'qty_on_hand' => $lot->qty_on_hand,
                 'qty_reserved' => $lot->qty_reserved,
                 'free' => $lot->free(),
@@ -134,6 +140,7 @@ class StockController extends Controller
      */
     public function movements(Request $request): JsonResponse
     {
+        $costs = $this->canSeeCosts($request);
         $query = StockMovement::query()->with(['product', 'owner']);
 
         if ($request->filled('product_id')) {
@@ -161,10 +168,12 @@ class StockController extends Controller
                     'type_label' => $movement->type->label(),
                     'product_id' => $movement->product_id,
                     'product_name' => $movement->product->name,
-                    'owner_name' => $movement->owner->name,
+                    ...($costs ? [
+                        'owner_name' => $movement->owner->name,
+                        'unit_cost_rial' => $movement->unit_cost_rial,
+                    ] : []),
                     'stock_lot_id' => $movement->stock_lot_id,
                     'qty' => $movement->qty,
-                    'unit_cost_rial' => $movement->unit_cost_rial,
                     'reason' => $movement->reason,
                 ]),
             ),
@@ -234,6 +243,12 @@ class StockController extends Controller
                 'value_rial' => (int) $row->value_rial,
             ])->all(),
         );
+    }
+
+    /** بهای تمام‌شده، ارزش موجودی و نام مالک فقط با inventory.view_costs. */
+    private function canSeeCosts(Request $request): bool
+    {
+        return (bool) $request->user()?->can(Permissions::INVENTORY_VIEW_COSTS);
     }
 
     /**

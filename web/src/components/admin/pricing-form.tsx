@@ -64,6 +64,7 @@ export function PricingForm({
 
 interface FormState {
   base_price_rial: number | null;
+  credit_cap_per_unit_rial: number | null;
   tiers: Record<number, PriceTier[]>;
   limits: Record<number, PurchaseLimit>;
   festival: FestivalInput | null;
@@ -98,6 +99,7 @@ function PricingFormFields({
 
   const [state, setState] = useState<FormState>(() => ({
     base_price_rial: document.base_price_rial,
+    credit_cap_per_unit_rial: document.credit_cap_per_unit_rial,
     tiers: Object.fromEntries(
       document.groups.map((group) => [group.group_id, group.rows]),
     ),
@@ -117,15 +119,43 @@ function PricingFormFields({
           },
   }));
 
+  const [tried, setTried] = useState(false);
+  const basePriceMissing = state.base_price_rial === null || state.base_price_rial <= 0;
+
+  // خطای هر ردیف پله: تعداد مثبت و یکتا، و قیمت مثبت و حداکثر قیمت پایه.
+  const tierErrors: Record<number, Record<number, string>> = {};
+  let hasTierError = false;
+  for (const group of document.groups) {
+    const rows = state.tiers[group.group_id] ?? [];
+    rows.forEach((row, rowIndex) => {
+      let message: string | undefined;
+      if (!(row.min_qty > 0)) message = "تعداد پله باید بزرگ‌تر از صفر باشد.";
+      else if (rows.some((other, i) => i !== rowIndex && other.min_qty === row.min_qty))
+        message = "دو پله نمی‌توانند «از تعداد» یکسان داشته باشند.";
+      else if (!(row.price_rial > 0)) message = "قیمت پله باید بزرگ‌تر از صفر باشد.";
+      else if (state.base_price_rial !== null && row.price_rial > state.base_price_rial)
+        message = "قیمت پله نمی‌تواند از قیمت پایه بیشتر باشد.";
+
+      if (message !== undefined) {
+        (tierErrors[group.group_id] ??= {})[rowIndex] = message;
+        hasTierError = true;
+      }
+    });
+  }
+
   const submit = () => {
+    setTried(true);
+    // قیمت پایه خالی‌شده را به صفر تبدیل نمی‌کنیم؛ صفر یعنی کالای رایگان.
+    if (state.base_price_rial === null || state.base_price_rial <= 0) return;
+    if (hasTierError) return;
+
     save.mutate(
       {
-        base_price_rial: state.base_price_rial ?? 0,
+        base_price_rial: state.base_price_rial,
+        credit_cap_per_unit_rial: state.credit_cap_per_unit_rial,
         groups: document.groups.map((group) => ({
           group_id: group.group_id,
-          rows: (state.tiers[group.group_id] ?? []).filter(
-            (row) => row.min_qty > 0 && row.price_rial >= 0,
-          ),
+          rows: state.tiers[group.group_id] ?? [],
         })),
         festival: state.festival,
         limits: document.groups.map((group) => ({
@@ -158,11 +188,19 @@ function PricingFormFields({
       <div className="space-y-6">
         {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
 
+        {tried && hasTierError && (
+          <Alert tone="error">پله‌های قیمتی خطا دارند؛ ردیف‌های مشخص‌شده را اصلاح کنید.</Alert>
+        )}
+
         <Field
           label="قیمت پایه"
           required
           hint="قیمت گروه «عمومی» برای تعداد ۱، شامل مالیات. همیشه سقف قیمت است: هیچ گروهی گران‌تر از این نمی‌خرد."
-          error={fieldError(save.error, "base_price_rial")}
+          error={
+            tried && basePriceMissing
+              ? "قیمت پایه را وارد کنید؛ باید بزرگ‌تر از صفر باشد."
+              : fieldError(save.error, "base_price_rial")
+          }
         >
           {(props) => (
             <MoneyInput
@@ -170,6 +208,22 @@ function PricingFormFields({
               valueRial={state.base_price_rial}
               onChangeRial={(rial) =>
                 setState((old) => ({ ...old, base_price_rial: rial }))
+              }
+            />
+          )}
+        </Field>
+
+        <Field
+          label="سقف اعتبار هر واحد"
+          hint="خالی یعنی این کالا اصلاً اعتبار نمی‌دهد — عمدی، نه فراموشی. یک عدد برای همه گروه‌هاست: درصد اعتبار مشتری و سودِ واقعیِ هر سفارش خودشان با قیمت هر گروه کم‌وزیاد می‌شوند."
+          error={fieldError(save.error, "credit_cap_per_unit_rial")}
+        >
+          {(props) => (
+            <MoneyInput
+              {...props}
+              valueRial={state.credit_cap_per_unit_rial}
+              onChangeRial={(rial) =>
+                setState((old) => ({ ...old, credit_cap_per_unit_rial: rial }))
               }
             />
           )}
@@ -197,6 +251,7 @@ function PricingFormFields({
             limit={state.limits[group.group_id] ?? EMPTY_LIMIT}
             error={save.error}
             index={document.groups.indexOf(group)}
+            tierErrors={tried ? (tierErrors[group.group_id] ?? {}) : {}}
             onTiersChange={(rows) =>
               setState((old) => ({
                 ...old,
@@ -443,6 +498,7 @@ function GroupPanel({
   limit,
   error,
   index,
+  tierErrors,
   onTiersChange,
   onLimitChange,
 }: {
@@ -451,6 +507,7 @@ function GroupPanel({
   limit: PurchaseLimit;
   error: unknown;
   index: number;
+  tierErrors: Record<number, string>;
   onTiersChange: (rows: PriceTier[]) => void;
   onLimitChange: (limit: PurchaseLimit) => void;
 }) {
@@ -512,7 +569,10 @@ function GroupPanel({
               >
                 <Field
                   label="از تعداد"
-                  error={fieldError(error, `groups.${index}.rows.${rowIndex}.min_qty`)}
+                  error={
+                    tierErrors[rowIndex] ??
+                    fieldError(error, `groups.${index}.rows.${rowIndex}.min_qty`)
+                  }
                 >
                   {(props) => (
                     <input

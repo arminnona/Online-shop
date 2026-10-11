@@ -12,7 +12,7 @@
  * @see docs/SPEC.md بخش ۱۸
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, type ApiMeta } from "@/lib/api/client";
 
@@ -59,6 +59,9 @@ export interface ShopBrand {
   phone: string | null;
   address: string | null;
   primary_color: string | null;
+  /** رنگ تم فروشگاه؛ خالی یعنی پیش‌فرض. */
+  shop_color: string | null;
+  admin_color: string | null;
 }
 
 export interface ShopFilter {
@@ -98,6 +101,10 @@ export interface ShopProduct {
   attributes: { rows?: { name: string; value: unknown; unit_label: string | null }[] };
   notes: { title: string; body: string }[];
   festival_ends_at: string | null;
+  rating: { average: number; count: number };
+  is_wishlisted: boolean;
+  /** اگر سرور پله‌های قیمت را بفرستد، جعبه خرید جمع را با آن‌ها حساب می‌کند. */
+  price_tiers?: { min_qty: number; unit_price_rial: number }[];
 }
 
 export interface ShopPackage {
@@ -119,8 +126,12 @@ export interface ShopPackage {
     product_slug: string;
     unit_name: string | null;
     qty: number;
+    catalog_price_rial: number;
+    price_in_package_rial: number | null;
   }[];
+  notes: { title: string; body: string }[];
   festival_ends_at: string | null;
+  rating: { average: number; count: number };
 }
 
 export interface FestivalSection {
@@ -211,9 +222,25 @@ export function useShopCategories() {
   });
 }
 
-export function useCategoryPage(slug: string, filters: CategoryFilters) {
+export type CategoryPageData = {
+  category: ShopCategory;
+  filters: ShopFilter[];
+  items: ShopCard[];
+  sorts: SortKey[];
+  sort: SortKey;
+  meta: ApiMeta;
+};
+
+export function useCategoryPage(
+  slug: string,
+  filters: CategoryFilters,
+  initialData?: CategoryPageData,
+) {
   return useQuery({
     queryKey: shopKeys.category(slug, filters),
+    placeholderData: keepPreviousData,
+    initialData,
+    initialDataUpdatedAt: initialData === undefined ? undefined : 0,
     queryFn: async () => {
       // `attr` یک شیء است و کلاینت فقط مقدار ساده می‌گیرد، پس به
       // `attr[key]=value` باز می‌شود.
@@ -239,9 +266,12 @@ export function useCategoryPage(slug: string, filters: CategoryFilters) {
   });
 }
 
-export function useShopProduct(slug: string) {
+export function useShopProduct(slug: string, initialData?: ShopProduct) {
   return useQuery({
     queryKey: shopKeys.product(slug),
+    initialData,
+    // داده سرور برای مهمان گرفته شده؛ همان لحظه دوباره با نشست کاربر گرفته شود.
+    initialDataUpdatedAt: initialData === undefined ? undefined : 0,
     queryFn: async () =>
       (
         await api.get<{ product: ShopProduct }>(
@@ -251,9 +281,11 @@ export function useShopProduct(slug: string) {
   });
 }
 
-export function useShopPackage(slug: string) {
+export function useShopPackage(slug: string, initialData?: ShopPackage) {
   return useQuery({
     queryKey: shopKeys.package(slug),
+    initialData,
+    initialDataUpdatedAt: initialData === undefined ? undefined : 0,
     queryFn: async () =>
       (
         await api.get<{ package: ShopPackage }>(

@@ -45,6 +45,7 @@ class OrderLine extends Model
         'item_name',
         'item_sku',
         'qty',
+        'returned_qty',
         'base_qty',
         'factor',
         'unit_id',
@@ -56,6 +57,7 @@ class OrderLine extends Model
         'net_rial',
         'vat_rial',
         'credit_cap_per_unit_rial',
+        'credit_rate_bp',
         'earned_credit_rial',
     ];
 
@@ -67,6 +69,7 @@ class OrderLine extends Model
         return [
             'price_source' => PriceSource::class,
             'qty' => 'integer',
+            'returned_qty' => 'integer',
             'base_qty' => 'integer',
             'factor' => 'integer',
             'unit_price_rial' => 'integer',
@@ -75,6 +78,7 @@ class OrderLine extends Model
             'net_rial' => 'integer',
             'vat_rial' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
+            'credit_rate_bp' => 'integer',
             'earned_credit_rial' => 'integer',
         ];
     }
@@ -109,6 +113,20 @@ class OrderLine extends Model
     public function ownerShares(): HasMany
     {
         return $this->hasMany(OrderLineOwnerShare::class);
+    }
+
+    /**
+     * @return HasMany<OrderLineReturn, $this>
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(OrderLineReturn::class);
+    }
+
+    /** تعداد باقی‌مانده پس از کسر مرجوعی‌ها. */
+    public function remainingQty(): int
+    {
+        return $this->qty - $this->returned_qty;
     }
 
     /**

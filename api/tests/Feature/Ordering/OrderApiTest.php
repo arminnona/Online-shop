@@ -13,6 +13,8 @@ use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 use function Tests\Feature\Ordering\placeTestOrder;
@@ -32,6 +34,7 @@ use function Tests\Feature\Ordering\placeTestOrder;
  */
 beforeEach(function (): void {
     $this->withCredentials();
+    Storage::fake('media');
 
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(CustomerGroupSeeder::class);
@@ -96,13 +99,29 @@ it('shows the full order with its ownership ledger', function (): void {
         ->and($response->json('data.order.next_stages'))->not->toBeEmpty();
 });
 
-it('lets the sales manager confirm an order', function (): void {
+it('refuses to confirm an order that still owes money, even with permission', function (): void {
+    // تأیید دیگر دکمهٔ دستی ندارد — بدهی صفر نشده، حتی مدیر فروش هم
+    // نمی‌تواند تأیید کند. مسیر ورود فقط تأیید پرداخت کامل است.
     ($this->asRole)(Roles::SALES_MANAGER);
 
     $this->postJson("/api/v1/admin/orders/{$this->order->id}/stage", [
         'stage' => 'confirmed',
         'note' => 'تماس گرفتم',
-    ])->assertOk();
+    ])->assertStatus(409);
+
+    expect($this->order->fresh()->stage)->toBe(OrderStage::AwaitingPayment);
+});
+
+it('confirms an order automatically once its payment is approved in full', function (): void {
+    ($this->asRole)(Roles::ACCOUNTANT);
+
+    $create = $this->postJson("/api/v1/admin/orders/{$this->order->id}/payments", [
+        'method' => 'receipt',
+        'amount_rial' => $this->order->total_rial,
+    ])->assertCreated();
+
+    $this->postJson("/api/v1/admin/payments/{$create->json('data.payment.id')}/approve")
+        ->assertOk();
 
     expect($this->order->fresh()->stage)->toBe(OrderStage::Confirmed);
 });
@@ -124,8 +143,17 @@ it('refuses shipping to a role that only picks and packs', function (): void {
     $keeper = ($this->asRole)(Roles::WAREHOUSE_KEEPER);
     $admin = ($this->asRole)(Roles::SUPER_ADMIN);
 
-    $this->postJson("/api/v1/admin/orders/{$this->order->id}/stage", ['stage' => 'confirmed'])
+    // تأیید دیگر با دکمه نیست: پرداخت کامل و تأییدشده خودش سفارش را
+    // به «تأییدشده» می‌برد.
+    $create = $this->postJson("/api/v1/admin/orders/{$this->order->id}/payments", [
+        'method' => 'receipt',
+        'amount_rial' => $this->order->total_rial,
+    ])->assertCreated();
+
+    $this->postJson("/api/v1/admin/payments/{$create->json('data.payment.id')}/approve")
         ->assertOk();
+
+    expect($this->order->fresh()->stage)->toBe(OrderStage::Confirmed);
 
     ($this->loginAs)($keeper);
 
@@ -234,6 +262,9 @@ it('keeps the cheque status behind its own permission', function (): void {
 
     ($this->asRole)(Roles::ACCOUNTANT);
 
+    // وضعیت بانکی فقط برای چکِ تأییدشده ثبت می‌شود.
+    $this->postJson("/api/v1/admin/payments/{$paymentId}/approve")->assertOk();
+
     $this->postJson("/api/v1/admin/payments/{$paymentId}/cheque", ['cheque_status' => 'deposited'])
         ->assertOk();
 });
@@ -269,88 +300,127 @@ it('hides partner profit from the customer', function (): void {
         ->and($line)->toHaveKey('shares');
 });
 
-it('lets the customer upload their own receipt', function (): void {
+it('lets the customer upload their own receipt, amount computed automatically', function (): void {
+    ($this->loginAs)($this->buyer->user);
+
+    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
+        'method' => 'receipt',
+        'reference' => '112233',
+        'document' => UploadedFile::fake()->image('receipt.jpg', 800, 600),
+    ]);
+
+    $response->assertCreated();
+
+    $payment = Payment::query()->firstOrFail();
+
+    // مبلغ از بدهی واقعی سفارش می‌آید، نه چیزی که مشتری بفرستد — اینجا
+    // اصلاً در بدنه درخواست amount_rial نیست.
+    expect($payment->amount_rial)->toBe($this->order->total_rial)
+        ->and($payment->media_id)->not->toBeNull()
+        ->and($this->order->fresh()->stage)->toBe(OrderStage::PaymentReview);
+});
+
+it('refuses a receipt without its document photo', function (): void {
     ($this->loginAs)($this->buyer->user);
 
     $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
         'method' => 'receipt',
-        'amount_rial' => 2_000_000,
         'reference' => '112233',
-    ])->assertCreated();
-
-    expect(Payment::query()->count())->toBe(1)
-        ->and($this->order->fresh()->stage)->toBe(OrderStage::PaymentReview);
+    ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['document']);
 });
 
-it('lets a customer pay with their own available credit', function (): void {
+it('does not touch available credit unless the customer ticks use_credit', function (): void {
     CreditEntry::query()->create([
         'customer_id' => $this->buyer->id,
-        'source' => 'manual',
+        'order_line_id' => $this->order->lines->first()->id,
+        'source' => 'purchase',
         'status' => 'available',
-        'amount_rial' => 3_000_000,
-        'reason' => 'اعتبار آزمون',
+        'amount_rial' => $this->order->total_rial + 3_000_000,
     ]);
 
     ($this->loginAs)($this->buyer->user);
 
+    // بدون تیک use_credit، اعتبار دست‌نخورده می‌ماند و کل بدهی با روش
+    // انتخابی پرداخت می‌شود (خواسته کاربر، ۱۴۰۵/۰۷/۱۳).
     $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
-        'method' => 'credit',
-        'amount_rial' => 1_000_000,
+        'method' => 'receipt',
+        'document' => UploadedFile::fake()->image('receipt.jpg', 800, 600),
     ]);
 
     $response->assertCreated();
-    expect($response->json('data.payment.status'))->toBe('approved');
+    expect($response->json('data.credit_payment'))->toBeNull();
+
+    $payment = Payment::query()->firstOrFail();
+
+    expect($payment->amount_rial)->toBe($this->order->total_rial)
+        ->and((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
+        ->toBe($this->order->total_rial + 3_000_000);
+});
+
+it('applies the customer own available credit only when use_credit is ticked', function (): void {
+    $credit = $this->order->total_rial + 3_000_000;
+
+    CreditEntry::query()->create([
+        'customer_id' => $this->buyer->id,
+        'order_line_id' => $this->order->lines->first()->id,
+        'source' => 'purchase',
+        'status' => 'available',
+        'amount_rial' => $credit,
+    ]);
+
+    ($this->loginAs)($this->buyer->user);
+
+    // بدهی سفارش از مانده اعتبار کمتر است؛ پس اصلاً روشی لازم نیست.
+    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
+        'use_credit' => true,
+    ]);
+
+    $response->assertCreated();
+    expect($response->json('data.credit_payment.status'))->toBe('approved')
+        ->and($response->json('data.remainder_payment'))->toBeNull();
 
     // پرداخت با اعتبار همان لحظه تأییدشده است؛ مبلغ پرداخت‌شده سفارش
     // بی‌نیاز به تأیید حسابدار بالا می‌رود.
-    expect($this->order->fresh()->paid_rial)->toBe(1_000_000)
-        // مانده قابل خرج ۲ میلیون کم شد.
+    expect($this->order->fresh()->paid_rial)->toBe($this->order->total_rial)
         ->and((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
-        ->toBe(2_000_000);
+        ->toBe($credit - $this->order->total_rial);
 });
 
-it('refuses a credit payment larger than the available balance', function (): void {
+it('covers part of the order with ticked credit and demands a method for the rest', function (): void {
     CreditEntry::query()->create([
         'customer_id' => $this->buyer->id,
-        'source' => 'manual',
+        'order_line_id' => $this->order->lines->first()->id,
+        'source' => 'purchase',
         'status' => 'available',
-        'amount_rial' => 500_000,
-        'reason' => 'اعتبار آزمون',
-    ]);
-
-    ($this->loginAs)($this->buyer->user);
-
-    $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
-        'method' => 'credit',
         'amount_rial' => 1_000_000,
     ]);
 
-    $response->assertStatus(409);
-    expect($response->json('code'))->toBe('CREDIT_INSUFFICIENT');
-
-    // رد شدن نباید نیم‌اعتباری خرج کرده باشد.
-    expect((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
-        ->toBe(500_000);
-});
-
-it('refuses a credit payment larger than the order debt', function (): void {
-    CreditEntry::query()->create([
-        'customer_id' => $this->buyer->id,
-        'source' => 'manual',
-        'status' => 'available',
-        'amount_rial' => 999_000_000,
-        'reason' => 'اعتبار آزمون',
-    ]);
-
     ($this->loginAs)($this->buyer->user);
 
+    // بدون روش برای باقیمانده، رد می‌شود — ولی اعتبار خرج نشده باشد.
+    $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", ['use_credit' => true])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['method']);
+
+    expect((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
+        ->toBe(1_000_000);
+
     $response = $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
-        'method' => 'credit',
-        'amount_rial' => $this->order->total_rial + 1,
+        'use_credit' => true,
+        'method' => 'receipt',
+        'document' => UploadedFile::fake()->image('receipt.jpg', 800, 600),
     ]);
 
-    $response->assertStatus(422);
-    expect($response->json('code'))->toBe('PAYMENT_AMOUNT_MISMATCH');
+    $response->assertCreated();
+
+    $remainderPayment = Payment::query()->where('method', 'receipt')->firstOrFail();
+
+    expect($response->json('data.credit_payment.status'))->toBe('approved')
+        ->and($remainderPayment->amount_rial)->toBe($this->order->total_rial - 1_000_000)
+        ->and((int) $this->buyer->creditEntries()->where('status', 'available')->sum('amount_rial'))
+        ->toBe(0);
 });
 
 it('will not let a customer pay for someone else order', function (): void {
@@ -358,10 +428,8 @@ it('will not let a customer pay for someone else order', function (): void {
 
     ($this->loginAs)($stranger->user);
 
-    $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [
-        'method' => 'receipt',
-        'amount_rial' => 1_000_000,
-    ])->assertStatus(422);
+    $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [])
+        ->assertStatus(422);
 
     expect(Payment::query()->count())->toBe(0);
 });

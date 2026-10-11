@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Ordering;
 
+use App\Domain\Inventory\OwnerType;
 use App\Models\CreditEntry;
+use App\Models\CreditExpiryRefund;
 use App\Models\Customer;
+use App\Models\OrderLineOwnerShare;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * انقضای اعتبار — مانده مصرف‌نشده یک ردیف کسب‌شده که تاریخ انقضایش
@@ -32,9 +37,12 @@ use Illuminate\Support\Facades\DB;
  * مانده هر ردیف از `CreditLedger` می‌آید که کل دفتر این مشتری را به
  * ترتیب مصرف واقعی بازسازی می‌کند.
  *
- * **اعتبار دستیِ منقضی‌شده، بدهی «جذب‌نشده» شریک اصلی را برنمی‌گرداند**
- * — نقص شناخته‌شده‌ای که در تصمیم ۱۵۸ مستند شده: اجرای درستش به یک
- * حساب «درآمد شرکت» نیاز دارد که هنوز وجود ندارد.
+ * **مانده بخشیده‌شده به مالک همان ردیف برمی‌گردد:** هزینه این اعتبار
+ * از ابتدا از سود مالکِ همان ردیف سفارش کم شده بود
+ * (`order_line_owner_shares.credit_cost_rial`)، چه مشتری خرجش بکند چه
+ * نکند؛ حالا که بخشی بی‌مصرف منقضی شد، همان مبلغ — به همان نسبتی که
+ * اول بین مالکان این ردیف تقسیم شده بود — به‌عنوان سود تازه
+ * (`credit_expiry_refunds`) به حسابشان می‌نشیند.
  *
  * @see docs/ACCOUNTING.md بخش ۶
  */
@@ -50,7 +58,7 @@ final class CreditExpiry
         $now = $now ?? CarbonImmutable::now();
 
         $customerIds = CreditEntry::query()
-            ->whereIn('source', [CreditSource::Purchase, CreditSource::Manual])
+            ->where('source', CreditSource::Purchase)
             ->where('status', CreditStatus::Available)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', $now)
@@ -61,7 +69,15 @@ final class CreditExpiry
         $writtenOff = 0;
 
         foreach ($customerIds as $customerId) {
-            $counts = $this->processCustomer((int) $customerId, $now);
+            // خطای یک مشتری نباید بقیه را از انقضا بیندازد.
+            try {
+                $counts = $this->processCustomer((int) $customerId, $now);
+            } catch (Throwable $exception) {
+                report($exception);
+
+                continue;
+            }
+
             $expired += $counts['expired'];
             $writtenOff += $counts['written_off'];
         }
@@ -87,22 +103,68 @@ final class CreditExpiry
                 // پاک شود، وگرنه همان ترتیب روی ترتیب مصرف واقعی غالب
                 // می‌شد و expires_at فقط تساوی‌شکن بی‌اثر می‌ماند.
                 ->reorder()
-                ->whereIn('source', [CreditSource::Purchase, CreditSource::Manual])
+                ->where('source', CreditSource::Purchase)
                 ->where('status', CreditStatus::Available)
+                // فقط ردیف‌های **مثبت**: ردیف منفیِ «خرید» دلتای مرجوعی
+                // است، نه کسب اعتبار؛ اگر وارد این فهرست می‌شد، `take`
+                // منفی می‌شد و مبلغ مصرف‌شده روی ردیف‌های بعدی از
+                // واقعیت بیشتر حساب می‌شد.
+                ->where('amount_rial', '>', 0)
                 // ترتیب مصرف واقعی: زودتر منقضی اول، بعد قدیمی‌تر.
                 ->orderByRaw('expires_at is null, expires_at asc')
                 ->orderBy('id')
                 ->get();
 
-            $totalSpent = abs((int) $customer->creditEntries()
-                ->where('source', CreditSource::Spend)
+            // دلتای منفی مرجوعی هر ردیف سفارش، از مبلغ ردیف‌های مثبتِ
+            // همان ردیف سفارش کم می‌شود (به ترتیب مصرف) تا مانده‌اش
+            // دوبار از دفتر کم نشود.
+            $negativeByLine = $customer->creditEntries()
+                ->reorder()
+                ->where('source', CreditSource::Purchase)
+                ->where('status', CreditStatus::Available)
+                ->where('amount_rial', '<', 0)
+                ->whereNotNull('order_line_id')
+                ->selectRaw('order_line_id, SUM(-amount_rial) AS total')
+                ->groupBy('order_line_id')
+                ->pluck('total', 'order_line_id')
+                ->map(fn ($total): int => (int) $total)
+                ->all();
+
+            $netAmount = [];
+
+            foreach ($earnEntries as $entry) {
+                $absorbed = min($entry->amount_rial, $negativeByLine[$entry->order_line_id] ?? 0);
+
+                if ($absorbed > 0) {
+                    $negativeByLine[$entry->order_line_id] -= $absorbed;
+                }
+
+                $netAmount[$entry->id] = $entry->amount_rial - $absorbed;
+            }
+
+            // مصرف + مانده‌هایی که قبلاً بخشیده شده‌اند. بخشیده‌شده‌ها هم
+            // «مصرف‌شده» حساب می‌شوند: همین است که اجرای دوباره روی یک
+            // ردیف بخشی‌خرج‌شده، مانده‌ای (`left = 0`) پیدا نمی‌کند و
+            // ردیف `expire` تازه نمی‌سازد — idempotent بودن انقضا.
+            $spent = abs((int) $customer->creditEntries()
+                ->whereIn('source', [CreditSource::Spend, CreditSource::Expire])
                 ->where('status', CreditStatus::Available)
                 ->sum('amount_rial'));
+
+            // ردیف «بازگشت» (لغو سفارشی که اعتبار خرج کرده بود) مصرفِ
+            // همان سفارش را خنثی می‌کند؛ بدون کم کردنش، اعتبار برگشته
+            // هم «خرج‌شده» حساب می‌شد و ردیف‌ها زودتر از حق بخشیده می‌شدند.
+            $refunded = (int) $customer->creditEntries()
+                ->where('source', CreditSource::Refund)
+                ->where('status', CreditStatus::Available)
+                ->sum('amount_rial');
+
+            $totalSpent = max(0, $spent - $refunded);
 
             $remaining = $this->ledger->remainingByEntry(
                 $earnEntries->map(fn ($entry): array => [
                     'id' => $entry->id,
-                    'amount_rial' => $entry->amount_rial,
+                    'amount_rial' => $netAmount[$entry->id],
                 ])->all(),
                 $totalSpent,
             );
@@ -118,7 +180,7 @@ final class CreditExpiry
                 $left = $remaining[$entry->id];
 
                 if ($left === 0) {
-                    // قبلاً کامل خرج شده؛ چیزی برای بخشیدن نمانده.
+                    // قبلاً کامل خرج یا بخشیده شده؛ چیزی برای بخشیدن نمانده.
                     continue;
                 }
 
@@ -126,22 +188,60 @@ final class CreditExpiry
                     // هیچ‌وقت خرج نشده: خودش منقضی می‌شود.
                     $entry->update(['status' => CreditStatus::Expired]);
                     $expired++;
-
-                    continue;
+                } else {
+                    // بخشی خرج شده: فقط باقیمانده با یک ردیف جدید بخشیده می‌شود.
+                    CreditEntry::query()->create([
+                        'customer_id' => $customer->id,
+                        'source' => CreditSource::Expire,
+                        'status' => CreditStatus::Available,
+                        'amount_rial' => -$left,
+                        'reason' => sprintf('انقضای مانده ردیف اعتبار #%d', $entry->id),
+                    ]);
+                    $writtenOff++;
                 }
 
-                // بخشی خرج شده: فقط باقیمانده با یک ردیف جدید بخشیده می‌شود.
-                CreditEntry::query()->create([
-                    'customer_id' => $customer->id,
-                    'source' => CreditSource::Expire,
-                    'status' => CreditStatus::Available,
-                    'amount_rial' => -$left,
-                    'reason' => sprintf('انقضای مانده ردیف اعتبار #%d', $entry->id),
-                ]);
-                $writtenOff++;
+                $this->refundOwners($entry, $left);
             }
 
             return ['expired' => $expired, 'written_off' => $writtenOff];
         });
+    }
+
+    /**
+     * مبلغ بخشیده‌شده را، به همان نسبتی که هزینه‌اش اول بین مالکان این
+     * ردیف سفارش تقسیم شده بود، به سودشان برمی‌گرداند.
+     */
+    private function refundOwners(CreditEntry $entry, int $amountRial): void
+    {
+        if ($entry->order_line_id === null) {
+            return;
+        }
+
+        $shares = OrderLineOwnerShare::query()
+            ->where('order_line_id', $entry->order_line_id)
+            ->where('owner_type', OwnerType::Core)
+            ->where('credit_cost_rial', '>', 0)
+            ->get();
+
+        if ($shares->isEmpty()) {
+            return;
+        }
+
+        $weights = $shares->map(fn (OrderLineOwnerShare $share): int => $share->credit_cost_rial)->all();
+        $refunds = Money::split($amountRial, $weights);
+
+        foreach ($shares as $index => $share) {
+            if ($refunds[$index] <= 0) {
+                continue;
+            }
+
+            CreditExpiryRefund::query()->create([
+                'owner_id' => $share->owner_id,
+                'credit_entry_id' => $entry->id,
+                'order_line_owner_share_id' => $share->id,
+                'amount_rial' => $refunds[$index],
+                'created_at' => now(),
+            ]);
+        }
     }
 }

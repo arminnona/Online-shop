@@ -34,6 +34,7 @@ Schedule::command('shop:expire-festivals')
  */
 Schedule::command('shop:expire-credit')
     ->dailyAt('01:00')
+    ->timezone('Asia/Tehran')
     ->withoutOverlapping();
 
 /*
@@ -47,6 +48,7 @@ Schedule::command('shop:expire-credit')
  */
 Schedule::command('shop:notify-overdue')
     ->dailyAt('09:00')
+    ->timezone('Asia/Tehran')
     ->withoutOverlapping();
 
 /*
@@ -56,4 +58,38 @@ Schedule::command('shop:notify-overdue')
  */
 Schedule::command('shop:remind-cheques')
     ->dailyAt('09:15')
+    ->timezone('Asia/Tehran')
+    ->withoutOverlapping();
+
+/*
+ | پاک‌کردن کدهای OTP قدیمی (بیش از ۷ روز).
+ |
+ | سقف روزانه ارسال پیامک از همین ردیف‌ها شمرده می‌شود، پس هفت روز نگه
+ | می‌داریم و بعد پاک می‌کنیم تا جدول بی‌پایان بزرگ نشود.
+ */
+Schedule::command('shop:prune-otp-codes --days=7')
+    ->dailyAt('03:30')
+    ->withoutOverlapping();
+
+/*
+ | لغو خودکار سفارش‌های پرداخت‌نشده — فقط اگر `orders.auto_cancel_hours`
+ | بیشتر از صفر باشد (پیش‌فرض خاموش).
+ */
+Schedule::command('shop:cancel-unpaid-orders')
+    ->hourly()
+    ->withoutOverlapping();
+
+/*
+ | پاک‌کردن سبدهای مهمان رهاشده (بیش از ۳۰ روز).
+ */
+Schedule::command('shop:prune-guest-carts --days=30')
+    ->dailyAt('03:45')
+    ->timezone('Asia/Tehran')
+    ->withoutOverlapping();
+
+/*
+ | پاک‌سازی هفتگی لاگ تغییرات قدیمی (طبق `activitylog.delete_records_older_than_days`).
+ */
+Schedule::command('activitylog:clean --force')
+    ->weeklyOn(0, '03:45')
     ->withoutOverlapping();

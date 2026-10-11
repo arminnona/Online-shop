@@ -51,6 +51,7 @@ interface FormState {
   unit_id: string;
   is_tax_exempt: boolean;
   base_price_rial: number | null;
+  credit_cap_per_unit_rial: number | null;
   attributes: Record<string, unknown>;
   notes: ItemNote[];
   visible_group_ids: number[];
@@ -63,6 +64,7 @@ const EMPTY: FormState = {
   unit_id: "",
   is_tax_exempt: false,
   base_price_rial: null,
+  credit_cap_per_unit_rial: null,
   attributes: {},
   notes: [],
   visible_group_ids: [],
@@ -118,6 +120,7 @@ function toFormState(product: Product | undefined): FormState {
     unit_id: String(product.unit_id ?? ""),
     is_tax_exempt: product.is_tax_exempt,
     base_price_rial: product.base_price_rial,
+    credit_cap_per_unit_rial: product.credit_cap_per_unit_rial,
     attributes: product.attributes,
     notes: product.notes ?? [],
     visible_group_ids: product.visible_group_ids ?? [],
@@ -125,7 +128,7 @@ function toFormState(product: Product | undefined): FormState {
 }
 
 function ProductFormFields({
-  productId,
+  productId: initialProductId,
   initial,
   initialDefinitions,
   onClose,
@@ -137,6 +140,11 @@ function ProductFormFields({
 }) {
   const categories = useCategories();
   const units = useUnits();
+
+  // بعد از ساخت موفق، فرم به حالت ویرایش همان کالا می‌رود تا تلاش دوباره
+  // برای آپلود تصویر کالای تکراری نسازد.
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const productId = initialProductId ?? createdId;
 
   const [state, setState] = useState<FormState>(initial);
 
@@ -167,6 +175,7 @@ function ProductFormFields({
         status,
         is_tax_exempt: state.is_tax_exempt,
         base_price_rial: state.base_price_rial,
+        credit_cap_per_unit_rial: state.credit_cap_per_unit_rial,
         attributes: state.attributes,
 
         // یادداشت بی‌عنوان ارزشی ندارد و سرور هم ردش می‌کند؛ پیش از
@@ -181,9 +190,12 @@ function ProductFormFields({
       },
       {
         onSuccess: async ({ product }) => {
-          if (productId === null && draft.length > 0) {
+          if (initialProductId === null) setCreatedId(product.id);
+
+          if (draft.length > 0) {
             try {
               await uploadDraft.mutateAsync({ itemId: product.id, files: draft });
+              setDraft([]);
             } catch {
               // خطا در `uploadDraft.error` نشان داده می‌شود.
               return;
@@ -321,6 +333,20 @@ function ProductFormFields({
             </label>
           </div>
         </div>
+
+        <Field
+          label="سقف اعتبار هر واحد"
+          hint="خالی یعنی این کالا اصلاً اعتبار نمی‌دهد — عمدی، نه فراموشی. یک عدد برای همه گروه‌هاست."
+          error={fieldError(save.error, "credit_cap_per_unit_rial")}
+        >
+          {(props) => (
+            <MoneyInput
+              {...props}
+              valueRial={state.credit_cap_per_unit_rial}
+              onChangeRial={(rial) => set("credit_cap_per_unit_rial", rial)}
+            />
+          )}
+        </Field>
 
         <Field label="توضیح" error={fieldError(save.error, "description")}>
           {(props) => (

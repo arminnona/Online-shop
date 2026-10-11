@@ -90,7 +90,8 @@
 - `media`: تصاویر
 
 **قیمت‌گذاری**. در این جدول‌ها `priceable` یعنی محصول یا پکیج (رابطه چندریختی).
-- `price_tiers`: priceable، group_id، min_qty، unit_price_rial
+- `price_rows`: priceable، group_id، min_qty، unit_price_rial
+- `price_changes`: تاریخچه تغییر قیمت (فقط درج)
 - `festivals`: priceable، type (`percent`/`fixed`)، value، starts_at، ends_at
 - `purchase_limits`: priceable، group_id، min_qty، max_per_order، max_per_month، step
 - `visibility_rules`: priceable، group_id
@@ -105,20 +106,21 @@
 **سفارش و پرداخت**
 - `orders`: number، customer_id، group_snapshot، status، payment_status، is_overdue، subtotal_rial، vat_rial، shipping_rial، credit_used_rial، total_rial، address_snapshot
 - `order_lines`: order_id، priceable snapshot، qty، unit_price_rial، price_source، gross_rial، net_rial، vat_rial، credit_earned_rial
-- `order_line_components`: order_line_id، product_id، qty، gross_rial، net_rial، vat_rial، is_tax_exempt
-- `allocations`: component_id، lot_id، owner_id، qty، unit_cost_rial، net_share_rial، is_reversal
-- `order_status_history`: order_id، from، to، user_id، note، at
+- `order_line_shares`: order_line_id، product_id، qty، gross_rial، net_rial، vat_rial، is_tax_exempt
+- `order_allocations`: order_line_id، stock_lot_id، owner_id، qty، unit_cost_rial، net_share_rial
+- `order_line_owner_shares`: سهم و سود هر مالک از هر ردیف سفارش
+- `order_stage_changes`: order_id، from_stage، to_stage، user_id، note
 - `payments`: order_id، method، amount_rial، status، reference، attachment، reviewed_by، reject_reason
-- `cheques`: payment_id، number، sayad_id، bank، due_date، status
+- چک جدول جدا ندارد: ستون‌های `cheque_*` (number، sayad_id، bank، due_date، status) روی `payments` هستند
 
 **دفتر مالی** (**فقط درج**)
-- `ledger_entries`: owner_id، type (`sale_share`/`cost`/`commission_out`/`commission_in`/`credit_cost`/`manual_credit_absorb`/`settlement`/`reversal`)، amount_rial، order_line_id، ref
-- `credit_entries`: customer_id، type (`earned`/`manual`/`spent`/`reversed`/`expired`)، status، amount_rial، expires_at، order_id، reason
-- `unabsorbed_credit`: مانده «اعتبار جذب‌نشده» هر شریک اصلی (از جمع ردیف‌های دفتر مالی به دست می‌آید)
-- `settlements`: owner_id، amount_rial، paid_at، method، note
+- دفتر مالکیت از `order_allocations` و `order_line_owner_shares` و جدول‌های `order_allocation_reassignments`، `ownership_transfers`، `order_line_returns` و `settlements` ساخته می‌شود؛ جدول `ledger_entries` وجود ندارد
+- `credit_entries`: customer_id، source (`purchase`/`spend`/`expire`/`refund`/`adjustment`)، status، amount_rial، expires_at، order_id، reason
+- `credit_expiry_refunds`: بازگشت اعتبار منقضی‌شده
+- `settlements`: owner_id، amount_rial، paid_at، method، note، idempotency_key
 
 **سیستم**
-- `settings` (کلید و مقدار)، `activity_log`، `notifications`
+- `settings` (کلید و مقدار)، `activity_log`، `reviews`، `wishlist_items`
 
 ## ۵. قراردادهای API
 

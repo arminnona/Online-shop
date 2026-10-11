@@ -56,12 +56,15 @@ beforeEach(function (): void {
 
     $this->order = app(PlaceOrder::class)($cart, $this->customer);
 
+    // منبع غرق در این فایل مهم نیست، فقط مانده قابل‌خرج؛ اعتبار دستی
+    // حذف شده، پس یک ردیف خرید آماده (available) دست‌ساز به جایش.
     $this->grant = fn (int $amount) => CreditEntry::query()->create([
         'customer_id' => $this->customer->id,
-        'source' => CreditSource::Manual,
+        'order_id' => $this->order->id,
+        'order_line_id' => $this->order->lines->first()->id,
+        'source' => CreditSource::Purchase,
         'status' => CreditStatus::Available,
         'amount_rial' => $amount,
-        'reason' => 'اعتبار آزمون',
     ]);
 });
 

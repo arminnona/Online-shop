@@ -40,7 +40,7 @@ final readonly class OtpService
      */
     public function request(string $mobile, ?string $ip = null): int
     {
-        $this->guardRateLimits($mobile);
+        $this->guardRateLimits($mobile, $ip);
 
         $length = (int) config('shop.otp.length');
         $ttl = (int) config('shop.otp.ttl_seconds');
@@ -163,7 +163,7 @@ final readonly class OtpService
     /**
      * @throws ApiException
      */
-    private function guardRateLimits(string $mobile): void
+    private function guardRateLimits(string $mobile, ?string $ip): void
     {
         $wait = $this->secondsUntilResend($mobile);
 
@@ -175,6 +175,8 @@ final readonly class OtpService
                 meta: ['retry_after_seconds' => $wait],
             );
         }
+
+        $this->guardDailyCaps($mobile, $ip);
 
         $perHour = (int) config('shop.otp.max_per_hour');
 
@@ -189,6 +191,38 @@ final readonly class OtpService
                 'تعداد کدهای درخواستی در یک ساعت زیاد بود. کمی بعد دوباره تلاش کنید.',
                 429,
                 meta: ['retry_after_seconds' => 3600],
+            );
+        }
+    }
+
+    /**
+     * سقف روزانه: شمارنده از ردیف‌های `otp_codes` می‌آید، پس ریستارت
+     * Redis آن را صفر نمی‌کند.
+     *
+     * @throws ApiException
+     */
+    private function guardDailyCaps(string $mobile, ?string $ip): void
+    {
+        $since = now()->subDay();
+
+        $perMobile = OtpCode::query()
+            ->where('mobile', $mobile)
+            ->where('created_at', '>=', $since)
+            ->count();
+
+        $overMobile = $perMobile >= (int) config('shop.otp.max_per_mobile_per_day');
+
+        $overIp = $ip !== null && OtpCode::query()
+            ->where('request_ip', $ip)
+            ->where('created_at', '>=', $since)
+            ->count() >= (int) config('shop.otp.max_per_ip_per_day');
+
+        if ($overMobile || $overIp) {
+            throw new ApiException(
+                ErrorCode::TOO_MANY_REQUESTS,
+                'سقف درخواست کد امروز پر شده است. فردا دوباره تلاش کنید.',
+                429,
+                meta: ['retry_after_seconds' => 86400],
             );
         }
     }

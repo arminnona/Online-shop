@@ -58,6 +58,32 @@ final class LineAccounting
         int $cappedQty,
     ): LineAccountingResult {
         $priced = $this->priceAllocations($allocations, $perUnitNet, $owners);
+
+        return $this->fromPriced($priced, $owners, $coreOwners, $creditRateBp, $creditCapPerUnitRial, $cappedQty);
+    }
+
+    /**
+     * همان حساب `compute()`، اما از تخصیص‌های **از قبل قیمت‌گذاری‌شده**
+     * شروع می‌کند — همان شکلی که `priceAllocations()` تولید می‌کند و
+     * در `order_allocations` ذخیره می‌شود.
+     *
+     * برای **جابجایی دستی دفتر مالکیت** لازم است: وقتی تعدادی از یک
+     * تخصیص به مالک دیگری منتقل می‌شود، سهم هر واحد از `net` قبلاً
+     * معلوم است (از خود ردیف تخصیص) و نیازی به فهرست per-unit نیست که
+     * دیگر نگه داشته نمی‌شود.
+     *
+     * @param  list<array<string, mixed>>  $priced
+     * @param  array<int, Owner>  $owners
+     * @param  list<Owner>  $coreOwners
+     */
+    public function fromPriced(
+        array $priced,
+        array $owners,
+        array $coreOwners,
+        int $creditRateBp,
+        ?int $creditCapPerUnitRial,
+        int $cappedQty,
+    ): LineAccountingResult {
         $byOwner = $this->groupByOwner($priced, $owners);
 
         $commissionPool = array_sum(array_map(

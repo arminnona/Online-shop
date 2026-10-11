@@ -8,6 +8,7 @@ use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -24,6 +25,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string|null $invoice_name
  * @property string|null $national_id
  * @property string|null $economic_code
+ * @property string|null $note
  * @property-read User $user
  * @property-read CustomerGroup $group
  */
@@ -40,6 +42,7 @@ class Customer extends Model
         'invoice_name',
         'national_id',
         'economic_code',
+        'note',
     ];
 
     /**
@@ -101,6 +104,16 @@ class Customer extends Model
     }
 
     /**
+     * محصول‌های علاقه‌مندی (لایک‌شده).
+     *
+     * @return BelongsToMany<Product, $this>
+     */
+    public function wishlistProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'wishlist_items')->withPivot('created_at');
+    }
+
+    /**
      * درصد اعتبار برای نمایش. ذخیره به واحد صدم درصد است.
      */
     public function creditRatePercent(): float
@@ -116,7 +129,8 @@ class Customer extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['group_id', 'credit_rate_bp', 'invoice_name', 'national_id', 'economic_code'])
+            // کد ملی و موبایل در لاگ ذخیره نمی‌شوند.
+            ->logOnly(['group_id', 'credit_rate_bp', 'invoice_name'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('customer');

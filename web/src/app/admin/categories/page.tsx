@@ -3,6 +3,10 @@
 import { useMemo, useState } from "react";
 
 import { AttributePanel } from "@/components/admin/attribute-panel";
+import {
+  CategoryChildren,
+} from "@/components/admin/category-products";
+import { CategorySummary } from "@/components/admin/category-summary";
 import { CategoryForm } from "@/components/admin/category-form";
 import { CategoryTree, type TreeNode } from "@/components/admin/category-tree";
 import { Alert } from "@/components/ui/alert";
@@ -39,7 +43,9 @@ export default function CategoriesPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-brand text-2xl font-bold">دسته‌ها و مشخصات</h1>
+          <h1 className="text-ink text-[1.7rem] leading-tight font-bold tracking-[-0.022em] text-balance">
+            دسته‌ها و مشخصات
+          </h1>
           <p className="text-ink-muted mt-1 text-sm">
             دسته‌ها درختی‌اند و زیرمجموعه‌ها مشخصه‌های دسته والد را به ارث می‌برند.
           </p>
@@ -76,7 +82,24 @@ export default function CategoriesPage() {
                 یک دسته را از درخت انتخاب کنید تا مشخصه‌هایش را ببینید.
               </Alert>
             ) : (
-              <AttributePanel category={selected} canEdit={canEdit} />
+              <>
+                <CategorySummary
+                  category={selected}
+                  all={categories.data ?? []}
+                  canEdit={canEdit}
+                  onSelect={setSelectedId}
+                  onEdit={() => setEditing({ id: selected.id, parentId: selected.parent_id })}
+                  onAddChild={() => setEditing({ id: null, parentId: selected.id })}
+                  onDeleted={() => setSelectedId(null)}
+                />
+                <AttributePanel category={selected} canEdit={canEdit} />
+                <CategoryChildren
+                  onSelect={setSelectedId}
+                  items={(categories.data ?? []).filter(
+                    (row) => row.parent_id === selected.id,
+                  )}
+                />
+              </>
             )}
           </div>
         </div>

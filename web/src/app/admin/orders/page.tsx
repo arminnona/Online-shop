@@ -17,6 +17,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { useOrders, type OrderRow } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
 import { formatJalaliShort, formatToman } from "@/lib/format";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 /**
  * فهرست سفارش‌ها.
@@ -80,8 +81,9 @@ function OrdersList() {
     }
   };
 
+  const debouncedSearch = useDebouncedValue(search);
   const orders = useOrders({
-    q: search || undefined,
+    q: debouncedSearch || undefined,
     stage: stage || undefined,
     overdue,
     uncleared_cheque: unclearedCheque,
@@ -89,6 +91,52 @@ function OrdersList() {
   });
 
   const reset = () => setPage(1);
+
+  /*
+   | آمدن با `?q=<شماره>` از بیرون، **خودِ سفارش را باز می‌کند**.
+   |
+   | داشبورد و کارت‌های کانبان روی شماره سفارش لینک می‌دهند. تا پیش از
+   | این، آن لینک فقط کادر جستجو را پر می‌کرد و کاربر یک جدول تک‌ردیفی
+   | می‌دید و باید دوباره «جزئیات» را می‌زد — عملاً انگار لینک کار
+   | نمی‌کرد.
+   |
+   | حین رندر حساب می‌شود و نه در یک `useEffect` با `setState`: افکت
+   | یعنی یک رندر اضافه که کاربر در آن جدول را بدون پنجره می‌بیند و بعد
+   | پنجره می‌پرد بالا.
+   |
+   | سه شرط دارد. `rows.length === 1`: اگر جستجو چند سفارش برگرداند،
+   | باز کردن خودسرانهٔ اولی غلط است. `!autoDismissed`: بستن پنجره باید
+   | بسته نگهش دارد. و برابری جستجو با `q` اولیه: کاربری که متن را عوض
+   | کرده دیگر «از لینک آمده» نیست و نباید پنجره جلوی دستش باز شود.
+   */
+  const initialQuery = params.get("q");
+  const [autoDismissed, setAutoDismissed] = useState(false);
+
+  /*
+   | وقتی در همین صفحه `?q=` عوض می‌شود (مثلاً از لینک کارت داشبورد یا
+   | کانبان)، کادر جستجو باید با آن هم‌گام شود؛ مقدار اولیهٔ `useState`
+   | فقط بار اول خوانده می‌شود. همان الگوی «مقدار قبلی را نگه دار» به‌جای
+   | افکت، تا رندر اضافه با جدول بی‌پنجره پیش نیاید.
+   */
+  const [seenQuery, setSeenQuery] = useState(initialQuery);
+  if (initialQuery !== seenQuery) {
+    setSeenQuery(initialQuery);
+    setSearch(initialQuery ?? "");
+    setPage(1);
+    setOpenId(null);
+    setAutoDismissed(false);
+  }
+  const rows = orders.data?.rows ?? [];
+
+  const autoOpenId =
+    initialQuery !== null &&
+    !autoDismissed &&
+    search === initialQuery &&
+    rows.length === 1
+      ? rows[0].id
+      : null;
+
+  const shownId = openId ?? autoOpenId;
 
   return (
     <div className="space-y-6">
@@ -198,7 +246,7 @@ function OrdersList() {
       </div>
 
       {view === "board" ? (
-        <OrderBoard search={search} />
+        <OrderBoard search={debouncedSearch} onOpen={setOpenId} />
       ) : orders.isError ? (
         <Alert tone="error">{errorMessage(orders.error)}</Alert>
       ) : orders.isLoading ? (
@@ -219,11 +267,11 @@ function OrdersList() {
             </thead>
 
             <tbody className="divide-line divide-y">
-              {(orders.data?.rows ?? []).map((row) => (
+              {rows.map((row) => (
                 <OrderRowView key={row.id} row={row} onOpen={() => setOpenId(row.id)} />
               ))}
 
-              {(orders.data?.rows ?? []).length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td colSpan={7} className="text-ink-muted px-4 py-8 text-center">
                     سفارشی با این فیلترها نیست.
@@ -244,15 +292,18 @@ function OrdersList() {
         />
       )}
 
-      {openId !== null && (
+      {shownId !== null && (
         <Modal
           open
           size="xl"
           title="سفارش"
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            setOpenId(null);
+            setAutoDismissed(true);
+          }}
           description="ردیف‌ها، دفتر مالکیت، پرداخت‌ها و خط زمانی."
         >
-          <OrderDetailPanel orderId={openId} />
+          <OrderDetailPanel orderId={shownId} />
         </Modal>
       )}
     </div>
@@ -263,9 +314,14 @@ function OrderRowView({ row, onOpen }: { row: OrderRow; onOpen: () => void }) {
   return (
     <tr>
       <td className="px-4 py-3">
-        <span className="font-medium" data-numeric>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="hover:text-brand font-medium"
+          data-numeric
+        >
           {row.number}
-        </span>
+        </button>
 
         <span className="mt-1 flex flex-wrap gap-1">
           {row.is_overdue && <Badge tone="danger">معوق</Badge>}

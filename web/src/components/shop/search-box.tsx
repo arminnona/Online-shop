@@ -140,7 +140,7 @@ export function SearchBox({
             placeholder="نام کالا، برند یا کد…"
             aria-label="جستجوی کالا"
             aria-expanded={open && recent.length > 0}
-            aria-controls={listId}
+            aria-controls={open && recent.length > 0 ? listId : undefined}
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
 

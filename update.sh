@@ -44,6 +44,17 @@ while IFS= read -r line; do
 		''|\#*) continue ;;
 	esac
 	key="${line%%=*}"
+	# مقدار پیش‌فرض نمونه برای کلیدهای امنیتی (حالت، دیباگ، رمز و کلید) به
+	# .env سرور نمی‌رود: APP_DEBUG=true یا رمز نمونه روی production خطرناک
+	# است. ادمین باید خودش مقدارشان را بگذارد.
+	case "$key" in
+		APP_ENV|APP_DEBUG|APP_KEY|*PASSWORD*|*SECRET*|*_KEY|*TOKEN*)
+			if ! grep -qE "^$key=" .env; then
+				warn "کلید امنیتی تازه در .env.example هست ولی در .env نیست و خودکار اضافه نشد: $key"
+			fi
+			continue
+			;;
+	esac
 	if ! grep -qE "^$key=" .env; then
 		printf '%s\n' "$line" >> .env
 		warn "کلید تازه به .env اضافه شد: $key"

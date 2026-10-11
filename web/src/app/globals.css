@@ -61,7 +61,7 @@
    ══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --page: #f4f6fb;
+  --page: #f7f7f8;
   --page-tint: #e7ecf6;
   --surface: #ffffff;
   /* سطح دوم: برای ردیف‌های یک‌درمیان و سربرگ جدول */
@@ -77,8 +77,8 @@
   --glass-sheen: rgb(255 255 255 / 0.55);
 
   /* رنگ برند، قابل بازنویسی از تنظیمات */
-  --brand: var(--color-brand-900);
-  --brand-soft: var(--color-brand-600);
+  --brand: var(--st-brand, var(--color-brand-900));
+  --brand-soft: var(--st-soft, var(--color-brand-600));
 
   /*
    | رنگ‌های مشتق‌شده از برند.
@@ -91,6 +91,12 @@
   --brand-tint-2: color-mix(in oklab, var(--brand) 14%, var(--surface));
   --brand-ring: color-mix(in oklab, var(--brand) 32%, transparent);
   --brand-ink: #ffffff;
+  --brand-deep: var(--st-deep, color-mix(in oklab, var(--brand) 62%, black));
+  --brand-on: var(--st-on, #ffffff);
+  /* رنگ متن برندی (قیمت، لینک): در حالت روشن خود برند */
+  --brand-fg: var(--brand);
+  --brand-line: color-mix(in oklab, var(--brand) 16%, var(--line));
+  --brand-glow: color-mix(in oklab, var(--brand) 45%, transparent);
 
   /* ─── سایه ─────────────────────────────────────────────────────────
    | سایه‌ها رنگ خاکستری خالص ندارند بلکه ته‌رنگ سرمه‌ای دارند: سایه
@@ -117,6 +123,8 @@
 
     --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
     --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
+    --brand-fg: color-mix(in oklab, var(--brand-soft) 50%, white);
+    --brand-line: color-mix(in oklab, var(--brand-soft) 30%, var(--line));
 
     --elev-soft: 0 8px 24px -12px rgb(0 0 0 / 0.5);
     --elev-lift: 0 18px 40px -18px rgb(0 0 0 / 0.6);
@@ -139,6 +147,8 @@
 
   --brand-tint: color-mix(in oklab, var(--brand) 22%, var(--surface));
   --brand-tint-2: color-mix(in oklab, var(--brand) 34%, var(--surface));
+  --brand-fg: color-mix(in oklab, var(--brand-soft) 50%, white);
+  --brand-line: color-mix(in oklab, var(--brand-soft) 30%, var(--line));
 
   --elev-soft: 0 8px 24px -12px rgb(0 0 0 / 0.5);
   --elev-lift: 0 18px 40px -18px rgb(0 0 0 / 0.6);
@@ -157,6 +167,9 @@
   --color-brand-soft: var(--brand-soft);
   --color-brand-tint: var(--brand-tint);
   --color-brand-tint-2: var(--brand-tint-2);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-line: var(--brand-line);
   /* تا `ring-brand-ring` و `border-brand-ring` کلاس شناخته‌شده باشند. */
   --color-brand-ring: var(--brand-ring);
 
@@ -250,6 +263,13 @@
    پرجزئیات زمینه ساده دارند تا خوانا بمانند (SPEC بخش ۲۰).
    ══════════════════════════════════════════════════════════════════════ */
 
+/* روی گوشی و صفحه لمسی، blur سبک‌تر: هم روان‌تر است و هم باتری کمتری می‌خورد. */
+@media (pointer: coarse), (max-width: 640px) {
+  :root {
+    --glass-blur: 10px;
+  }
+}
+
 @utility glass {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -290,6 +310,58 @@
   box-shadow: inset 0 -1px 0 0 var(--glass-sheen);
 }
 
+/*
+ | خط جداکنندهٔ محوشونده.
+ |
+ | از سمتِ **شروع** متن پررنگ است و به سمت انتها محو می‌شود، پس در
+ | راست‌به‌چپ از راست شروع می‌کند. با `to left` نوشته شده و نه یک
+ | گرادیان منطقی، چون `linear-gradient` جهت منطقی ندارد؛ اگر روزی صفحه
+ | چپ‌به‌راست شد، همین‌جا یک خط عوض می‌شود.
+ |
+ | رنگش از `--brand` می‌آید تا با تمِ فروشگاه که ادمین عوضش می‌کند
+ | هماهنگ بماند.
+ */
+@utility rule-fade {
+  height: 1px;
+  border: 0;
+  border-radius: 999px;
+  /*
+   | رنگ از `--brand-soft` است و نه `--brand`: برندِ پیش‌فرض سرمه‌ایِ
+   | بسیار تیره است و یک خط با آن، سیاه دیده می‌شود نه هم‌رنگ تم.
+   | روشن‌ترِ همان برند، تم را نشان می‌دهد.
+   */
+  background: linear-gradient(
+    to left,
+    color-mix(in oklab, var(--brand-soft) 70%, transparent) 0%,
+    color-mix(in oklab, var(--brand-soft) 30%, transparent) 22%,
+    color-mix(in oklab, var(--brand-soft) 10%, transparent) 55%,
+    transparent 90%
+  );
+}
+
+/*
+ | پله‌های بالا/پایینِ `input[type=number]` را برمی‌دارد.
+ |
+ | فقط جایی به کار می‌رود که خودمان دکمهٔ + و − گذاشته‌ایم: دو جفت دکمه
+ | برای یک کار، هم جا می‌گیرد و هم مکث می‌اندازد که «این دوتا فرقی
+ | دارند؟». جاهای دیگر (فرم‌های ادمین) پله‌های مرورگر سر جایشان می‌مانند
+ | چون آنجا تنها راه زیاد و کم کردن با ماوس‌اند.
+ |
+ | `appearance: textfield` برای فایرفاکس است و شبه‌المان‌ها برای
+ | وب‌کیت؛ هیچ‌کدام به‌تنهایی هر دو را پوشش نمی‌دهد.
+ */
+@utility no-spinner {
+  appearance: textfield;
+  -moz-appearance: textfield;
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
 /* برای جدول‌ها و فرم‌های پرجزئیات: زمینه ساده و خوانا */
 @utility plain-surface {
   background: var(--surface);
@@ -307,90 +379,318 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   شیشهٔ پنل ادمین — سه درجه غلظت، همیشه سفید.
+   پوستهٔ پنل ادمین — ریل تیره، بوم سفید.
 
-   پس‌زمینهٔ پنل ادمین یک تصویر است، نه رنگ تخت؛ شیشه روی آن باید رنگ
-   خودش را از برند نگیرد وگرنه هم رنگ تصویر و هم رنگ برند هم‌زمان زیر
-   کارت می‌جنگند. هر سه درجه سفید می‌مانند (در تاریک هم) و فقط غلظت و
-   بلور فرق می‌کند — کارتی که کار مهم‌تر یا جزئی‌تری دارد، شیشه‌اش
-   غلیظ‌تر یا کم‌رنگ‌تر است، نه رنگی‌تر.
+   ادمین عمداً **پالت خودش** را دارد و رنگش از `--brand` مشتق نمی‌شود:
+   برند فروشگاه از تنظیمات عوض می‌شود و قرار نیست پوستهٔ کاری کارمندان
+   هر بار با آن بپرد. یک آبی‌دودیِ آرام که ساعت‌ها جلوی چشم بماند و
+   ستون‌های پررنگِ جدول را هم خفه نکند.
+
+   ساختار: کل صفحه رنگ تیرهٔ پوسته است، ریل منو در **راست** می‌نشیند،
+   و محتوا روی یک بوم سفید با شعاع بزرگ شناور است. جدول و فرم همان
+   `plain-surface` قبلی می‌مانند — بوم خودش سفید است و چیزی روی آن
+   نباید شفافیت داشته باشد (قاعده خوانایی SPEC بخش ۲۰).
    ══════════════════════════════════════════════════════════════════════ */
 
-@utility admin-glass-1 {
-  background: rgb(255 255 255 / 0.14);
-  border: 1px solid rgb(255 255 255 / 0.3);
-  border-radius: var(--radius-2xl);
-  backdrop-filter: blur(6px) saturate(140%);
-  -webkit-backdrop-filter: blur(6px) saturate(140%);
-  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.25);
-}
+:root {
+  /*
+   | پوسته یک رنگ تخت نیست، یک **گرادیان** است.
+   |
+   | مرجع هم همین بود و تختش کردن اشتباه من: سطح بزرگِ تک‌رنگ، صاف و
+   | بی‌عمق می‌نشیند. دو سر گرادیان جدا نگه داشته شده‌اند تا ریل و بدنه
+   | از همان دو رنگ بسازندش و هیچ‌جا رنگ دوم دستی نوشته نشود.
+   |
+   | آبی‌فیروزه‌ایِ دودی است و نه سبز: یک بار زیادی به سبز بردمش و از
+   | مرجع دور شد.
+   */
+  --admin-shell-from: var(--at-from, #1f6f86);
+  --admin-shell-to: var(--at-to, #0f2a36);
+  --admin-shell: var(--at-shell, #1c4f60);
+  --admin-rail: var(--at-rail, #1a4757);
+  /* درخشش گرم شنی از گوشهٔ پایین-چپ */
+  --admin-glow: rgb(223 197 164 / 0.26);
+  --admin-bright: var(--at-bright, #5cc0d6);
+  --admin-btn-from: var(--at-btn-from, #247a8f);
+  --admin-btn-to: var(--at-btn-to, #1d4e7a);
+  --admin-hero-mid: var(--at-hero-mid, #4f93a3);
+  --admin-hero-ink: var(--at-hero-ink, #10242b);
 
-@utility admin-glass-2 {
-  background: rgb(255 255 255 / 0.3);
-  border: 1px solid rgb(255 255 255 / 0.45);
-  border-radius: var(--radius-3xl);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.4),
-    0 8px 32px -12px rgb(11 31 58 / 0.25);
-}
+  /*
+   | بوم سفیدِ خالص نیست: یک ته‌رنگِ خیلی کمِ سرد زیرش هست تا با پوسته
+   | هم‌خانواده بماند. سفید خالص کنار این پوسته سرد و بی‌ربط می‌نشست.
+   | اختلاف بوم و کارت عمداً کم است — کارت با شعاع و فاصله خوانده شود،
+   | نه با کنتراست.
+   */
+  --admin-canvas: var(--at-canvas, #f7fafb);
+  --admin-canvas-2: var(--at-canvas-2, #e9f0f3);
+  --admin-card-bg: var(--at-card, #fbfdfe);
+  --admin-ink: var(--at-ink, #16303a);
+  --admin-ink-muted: var(--at-ink-muted, #647f8b);
+  --admin-line: var(--at-line, #dbe6ea);
+  --admin-on-shell: #eef4f5;
+  --admin-on-shell-muted: #a9c0c7;
 
-@utility admin-glass-3 {
-  background: rgb(255 255 255 / 0.5);
-  border: 1px solid rgb(255 255 255 / 0.6);
-  border-radius: var(--radius-4xl);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.65),
-    0 16px 48px -16px rgb(11 31 58 / 0.3);
-}
-
-/* زمینهٔ عکسی پنل ادمین: ثابت پشت همه چیز، با یک لایهٔ نرم روی خودش تا
-   رنگ‌های شلوغ عکس زیر شیشه آرام بمانند و شیشه هنوز «شیشه» دیده شود. */
-.admin-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(
-      165deg,
-      color-mix(in oklab, var(--brand) 20%, transparent) 0%,
-      rgb(255 255 255 / 0.25) 45%,
-      color-mix(in oklab, var(--color-accent-500) 16%, transparent) 100%
-    ),
-    url('/back.jpg');
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-  /* خیلی کم؛ `scale` کوچک تا لبه‌های بلورشده از زیر دیده نشوند. */
-  filter: blur(3px);
-  transform: scale(1.02);
+  /* لهجه‌ها: هلویی برای کارت‌های آرام، کهربایی برای کار فوری. */
+  --admin-peach: #f6dcc8;
+  --admin-peach-ink: #8a4a1d;
+  --admin-amber: #ef8b3c;
+  --admin-teal: var(--at-teal, #2f7f93);
+  --admin-sand: #dfc5a4;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .admin-backdrop {
-    background-image:
-      linear-gradient(
-        165deg,
-        rgb(7 20 42 / 0.72) 0%,
-        rgb(7 20 42 / 0.55) 45%,
-        rgb(7 20 42 / 0.75) 100%
-      ),
-      url('/back.jpg');
+  :root:not([data-theme="light"]) {
+    --admin-shell-from: var(--at-from-d, #0d3a4a);
+    --admin-shell-to: var(--at-to-d, #061a22);
+    --admin-shell: var(--at-shell-d, #0a2733);
+    --admin-rail: var(--at-rail-d, #0c2e3b);
+    --admin-glow: rgb(223 197 164 / 0.14);
+    --admin-canvas: var(--at-canvas-d, #11262e);
+    --admin-canvas-2: var(--at-canvas-2-d, #17323c);
+    --admin-card-bg: var(--at-canvas-2-d, #17323c);
+    --admin-ink: var(--at-ink-d, #e6eef0);
+    --admin-ink-muted: var(--at-ink-muted-d, #93aab2);
+    --admin-line: var(--at-line-d, #22434d);
+    --admin-peach: #3a2a20;
+    --admin-peach-ink: #f0c9a7;
   }
 }
 
-:root[data-theme="dark"] .admin-backdrop {
+:root[data-theme="dark"] {
+  --admin-shell-from: var(--at-from-d, #0d3a4a);
+  --admin-shell-to: var(--at-to-d, #061a22);
+  --admin-shell: var(--at-shell-d, #0a2733);
+  --admin-rail: var(--at-rail-d, #0c2e3b);
+  --admin-glow: rgb(223 197 164 / 0.14);
+  --admin-canvas: var(--at-canvas-d, #11262e);
+  --admin-canvas-2: var(--at-canvas-2-d, #17323c);
+  --admin-card-bg: var(--at-canvas-2-d, #17323c);
+  --admin-ink: var(--at-ink-d, #e6eef0);
+  --admin-ink-muted: var(--at-ink-muted-d, #93aab2);
+  --admin-line: var(--at-line-d, #22434d);
+  --admin-peach: #3a2a20;
+  --admin-peach-ink: #f0c9a7;
+}
+
+/*
+ | داخل پنل، توکن‌های عمومی صفحه بازنویسی می‌شوند.
+ |
+ | این یعنی همهٔ کامپوننت‌های مشترک (دکمه، جدول، بَج، فرم) بدون یک خط
+ | تغییر، رنگ ادمین را می‌گیرند. جایگزینش این بود که همه‌جا کلاس
+ | `admin-*` بپاشیم — که یعنی هر کامپوننت تازه هم باید یادش بماند.
+ */
+/* بدنه هم رنگ پوسته می‌شود: وگرنه کشیدن بیش از ته صفحه، نوار خاکستری
+   زمینهٔ فروشگاه را از زیر بوم بیرون می‌اندازد. */
+body:has(.admin-root) {
+  background: var(--admin-shell-to);
+}
+
+.admin-root {
+  --page: var(--admin-canvas);
+  --page-tint: var(--admin-canvas-2);
+  --surface: var(--admin-canvas);
+  --surface-2: var(--admin-canvas-2);
+  --ink: var(--admin-ink);
+  --ink-muted: var(--admin-ink-muted);
+  --line: var(--admin-line);
+
+  /*
+   | پوسته سه لایه دارد و **به همین ترتیب**:
+   |
+   | ۱. `background-color` تنها و تخت. این عمدی است و نه تکرار: اگر
+   |    گرادیان به هر دلیلی دور ریخته شود (یکی از `var`ها تعریف نشده
+   |    باشد، مرورگر قدیمی باشد)، مرورگر **کل اعلان** را بی‌اثر می‌کند
+   |    و پوسته بی‌رنگ می‌ماند — زمینهٔ روشنِ فروشگاه از زیر بیرون
+   |    می‌زند و متن سفید روی آن ناخواناست. رنگ تخت در اعلانی جدا، این
+   |    را غیرممکن می‌کند.
+   | ۲. یک هالهٔ نرم در بالا-راست، همان‌جا که ریل منوست: منبع نور.
+   | ۳. گرادیان اصلی، از روشن بالا-راست به تیرهٔ پایین-چپ.
+   |
+   | `fixed` است تا با اسکرول کشیده نشود: پوسته قاب صفحه است و قابی که
+   | با محتوا حرکت کند، عمقی که گرادیان می‌سازد را خراب می‌کند.
+   */
+  background-color: var(--admin-shell);
   background-image:
-    linear-gradient(
-      165deg,
-      rgb(7 20 42 / 0.72) 0%,
-      rgb(7 20 42 / 0.55) 45%,
-      rgb(7 20 42 / 0.75) 100%
+    radial-gradient(
+      70rem 38rem at 6% 108%,
+      var(--admin-glow) 0%,
+      transparent 62%
     ),
-    url('/back.jpg');
+    radial-gradient(
+      75rem 40rem at 88% -10%,
+      rgb(255 255 255 / 0.1) 0%,
+      transparent 62%
+    ),
+    linear-gradient(
+      152deg,
+      var(--admin-shell-from) 0%,
+      var(--admin-shell) 48%,
+      var(--admin-shell-to) 100%
+    );
+  background-attachment: fixed;
+  color: var(--admin-on-shell);
+}
+
+/* بوم سفید: جایی که کار واقعاً انجام می‌شود. */
+@utility admin-canvas {
+  background: var(--admin-canvas);
+  color: var(--admin-ink);
+  border-radius: var(--radius-5xl);
+  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.45);
+}
+
+/* کارت‌های داخل بوم: بدون شیشه، فقط یک سطح کمی متفاوت. */
+@utility admin-card {
+  background: var(--admin-card-bg, var(--admin-canvas-2));
+  border-radius: var(--radius-4xl);
+  color: var(--admin-ink);
+}
+
+/* کارت قهرمان: همان گرادیان فیروزه‌ای‌به‌شنی مرجع. */
+@utility admin-hero {
+  background: linear-gradient(
+    115deg,
+    var(--admin-teal) 0%,
+    var(--admin-hero-mid) 42%,
+    var(--admin-sand) 100%
+  );
+  border-radius: var(--radius-4xl);
+  color: var(--admin-hero-ink);
+}
+
+@utility admin-peach {
+  background: var(--admin-peach);
+  border-radius: var(--radius-4xl);
+  color: var(--admin-peach-ink);
+}
+
+/*
+ | لهجه‌های پنل: خط درخشان بالای کارت‌ها، دکمهٔ گرادیانی، قرص منو.
+ | همه با متغیرهای `--admin-*` ساخته می‌شوند تا تم رنگی ادمین همه را
+ | یک‌جا عوض کند. خط بالای کارت یک پس‌زمینهٔ ۲ پیکسلی است و نه عنصر
+ | اضافه، پس چیدمان را تغییر نمی‌دهد.
+ |
+ | رنگ برند فروشگاه داخل پنل همیشه پیش‌فرض است (تم فروشگاه واردش نمی‌شود).
+ */
+.admin-root {
+  --brand: var(--color-brand-900);
+  --brand-soft: var(--color-brand-600);
+  /* خط بالای کارت: تک‌رنگ و کم‌رنگ، هم‌رنگ تأکید تم. */
+  --admin-card-line: linear-gradient(
+    color-mix(in oklab, var(--admin-teal) 30%, transparent),
+    color-mix(in oklab, var(--admin-teal) 30%, transparent)
+  );
+}
+
+.admin-root .admin-card,
+.admin-root .plain-surface {
+  background-image: var(--admin-card-line);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  background-position: top;
+  /* سایه‌ی مشکیِ بسیار ملایم، یکسان برای همه‌ی کارت‌ها و پنل‌ها. */
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.08),
+    0 6px 18px rgb(0 0 0 / 0.07);
+}
+
+.admin-root .btn-primary {
+  background-image: linear-gradient(135deg, var(--admin-btn-from), var(--admin-btn-to));
+  color: #fff;
+  box-shadow: 0 8px 18px -8px color-mix(in oklab, var(--admin-btn-from) 70%, transparent);
+  transition:
+    filter 0.2s,
+    box-shadow 0.2s;
+}
+.admin-root .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.12) saturate(1.05);
+  box-shadow: 0 10px 22px -8px color-mix(in oklab, var(--admin-btn-from) 85%, transparent);
+}
+
+/* قرص شیشه‌ایِ منو: فعال کامل، شناور کم‌رنگ‌تر */
+.nav-glass {
+  position: relative;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.25s,
+    border-color 0.25s,
+    box-shadow 0.25s,
+    color 0.25s;
+}
+.nav-glass:hover {
+  background: rgb(255 255 255 / 0.07);
+  border-color: rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+}
+.nav-glass[aria-current="page"],
+.nav-glass[data-active="true"] {
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.35);
+}
+.nav-glass[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.4rem;
+  top: 22%;
+  bottom: 22%;
+  width: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--admin-bright), var(--admin-sand));
+  box-shadow: 0 0 12px var(--admin-bright);
+}
+.nav-icon {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.6rem;
+  flex-shrink: 0;
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.nav-glass[aria-current="page"] .nav-icon {
+  background: linear-gradient(
+    135deg,
+    var(--admin-teal),
+    color-mix(in oklab, var(--admin-sand) 55%, var(--admin-teal))
+  );
+  box-shadow: 0 4px 10px -3px rgb(0 0 0 / 0.4);
+  color: #fff;
+}
+
+/* عنوان صفحه: نوار لهجهٔ کوچک */
+.admin-canvas h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.admin-canvas h1::before {
+  content: "";
+  width: 4px;
+  height: 1.1em;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--admin-teal), var(--admin-sand));
+  flex-shrink: 0;
+}
+
+/* سربرگ جدول: گرادیان ملایم؛ ردیف: ته‌رنگ هنگام هاور */
+.admin-canvas thead {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--admin-teal) 12%, var(--admin-canvas-2)),
+    var(--admin-canvas-2)
+  );
+}
+.admin-canvas tbody tr:hover {
+  background: color-mix(in oklab, var(--admin-teal) 7%, transparent);
 }
 
 /* همه چیز با یک تاخیر کوچک و پیوسته جان می‌گیرد، نه یک‌دفعه. */
@@ -446,9 +746,26 @@
  | هم با رنگ فروشگاه هماهنگ می‌ماند و جای دومی برای رنگ ساخته نمی‌شود.
  */
 @utility brand-wash {
+  --wash-dim: 0;
+  position: relative;
+  color: #fff;
   background:
-    radial-gradient(120% 140% at 85% -20%, var(--color-accent-500) 0%, transparent 55%),
-    linear-gradient(135deg, var(--brand) 0%, var(--brand-soft) 100%);
+    linear-gradient(rgb(0 0 0 / var(--wash-dim)), rgb(0 0 0 / var(--wash-dim))),
+    radial-gradient(60% 90% at 92% -10%, color-mix(in oklab, var(--brand-soft) 45%, transparent) 0%, transparent 60%),
+    radial-gradient(40% 60% at 0% 110%, rgb(214 180 120 / 0.16) 0%, transparent 70%),
+    repeating-radial-gradient(circle at 100% 0, transparent 0 46px, rgb(255 255 255 / 0.025) 46px 48px),
+    linear-gradient(135deg, var(--brand-deep) 0%, color-mix(in oklab, var(--brand) 88%, var(--brand-deep)) 100%);
+  box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-wash {
+    --wash-dim: 0.22;
+  }
+}
+
+:root[data-theme="dark"] .brand-wash {
+  --wash-dim: 0.22;
 }
 
 /* همان شیب، ولی روی متن: برای تیترهایی که باید بدرخشند. */
@@ -462,6 +779,74 @@
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
+}
+
+/* نوار نازک رنگی بالای هدر. */
+@utility brand-line-bar {
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-deep), var(--brand-soft) 50%, var(--brand-deep));
+}
+
+/* دکمهٔ اصلی فروشگاه: برند تخت با سایهٔ نرم همرنگ. */
+@utility btn-brand {
+  background: var(--brand);
+  color: var(--brand-on);
+  box-shadow: 0 8px 18px -8px var(--brand-glow);
+  transition:
+    filter 0.2s,
+    box-shadow 0.2s,
+    gap 0.2s;
+}
+
+.btn-brand:hover:not(:disabled) {
+  filter: brightness(1.12);
+  box-shadow: 0 10px 22px -8px var(--brand-glow);
+}
+
+/* هاور برندی برای کارت‌ها: لبه و حلقهٔ نرم همرنگ تم. */
+.brand-hover:hover,
+.brand-hover:focus-visible {
+  border-color: color-mix(in oklab, var(--brand-soft) 45%, var(--glass-border));
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-sheen),
+    0 0 0 3px color-mix(in oklab, var(--brand) 10%, transparent),
+    var(--elev-lift);
+}
+
+/* پس‌زمینهٔ فروشگاه: دو لکهٔ بسیار ملایم از برند. */
+@utility shop-bg {
+  background:
+    radial-gradient(70% 36rem at 100% 0, color-mix(in oklab, var(--brand) 3.5%, transparent), transparent 70%),
+    radial-gradient(60% 30rem at 0 28rem, color-mix(in oklab, var(--brand-soft) 2.5%, transparent), transparent 70%);
+}
+
+/* پابرگ برندی تیره. */
+@utility brand-footer {
+  background: linear-gradient(160deg, var(--brand-deep) 0%, var(--brand) 100%);
+  color: var(--brand-on);
+}
+
+:root[data-theme="dark"] .shop-bg {
+  background:
+    radial-gradient(70% 36rem at 100% 0, color-mix(in oklab, var(--brand) 2%, transparent), transparent 70%),
+    radial-gradient(60% 30rem at 0 28rem, color-mix(in oklab, var(--brand-soft) 1.5%, transparent), transparent 70%);
+}
+
+/* در فروشگاه (نه ادمین) لبهٔ شیشه کمی هم‌رنگ تم است. */
+.shop-root .glass-card {
+  border-color: color-mix(in oklab, var(--brand) 12%, var(--glass-border));
+}
+
+.shop-root .btn-primary:not(:disabled) {
+  box-shadow: 0 8px 18px -8px var(--brand-glow);
+}
+
+.shop-root :focus-visible {
+  outline-color: var(--brand-soft);
+}
+
+.shop-root .glass-bar {
+  border-bottom-color: var(--brand-line);
 }
 
 /*
@@ -481,6 +866,14 @@
 .hover-lift:focus-visible {
   transform: translateY(-2px);
   box-shadow: var(--elev-lift);
+}
+
+/* داخل پنل ادمین، هاور فقط بالا می‌آید؛ سایه همان سایه‌ی یکسان کارت‌هاست. */
+.admin-root .hover-lift:hover,
+.admin-root .hover-lift:focus-visible {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.08),
+    0 6px 18px rgb(0 0 0 / 0.07);
 }
 
 /*
@@ -679,4 +1072,54 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* ─── رنگ نمودارها (dataviz: ترتیب ثابت دسته‌ای، نسخه روشن/تیره) ─── */
+.viz-root {
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-3: #1baf7a;
+  --viz-4: #eda100;
+  --viz-grid: rgb(120 120 120 / 0.22);
+  --viz-text: #52514e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .viz-root {
+    --viz-1: #3987e5;
+    --viz-2: #d95926;
+    --viz-3: #199e70;
+    --viz-4: #c98500;
+    --viz-text: #c3c2b7;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+  --viz-3: #199e70;
+  --viz-4: #c98500;
+  --viz-text: #c3c2b7;
+}
+
+/* اسکرول باریک و گرد برای محتوای داخل مودال‌ها و پنل‌ها. */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-muted) 45%, transparent) transparent;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+  border-radius: 999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink-muted) 70%, transparent);
 }

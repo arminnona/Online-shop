@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 
-import { AttributeForm } from "@/components/admin/attribute-form";
+import { AttributeForm, type AttributeTemplate } from "@/components/admin/attribute-form";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import {
@@ -33,8 +34,12 @@ export function AttributePanel({
 }) {
   const attributes = useCategoryAttributes(category.id);
   const remove = useDeleteAttribute(category.id);
+  const [removeId, setRemoveId] = useState<number | null>(null);
 
-  const [editing, setEditing] = useState<{ id: number | null } | null>(null);
+  const [editing, setEditing] = useState<{
+    id: number | null;
+    template?: AttributeTemplate;
+  } | null>(null);
 
   return (
     <section className="plain-surface rounded-2xl p-5">
@@ -59,24 +64,39 @@ export function AttributePanel({
         </Alert>
       )}
 
-      {remove.isError && (
-        <Alert tone="error" className="mt-4">
-          {errorMessage(remove.error)}
-        </Alert>
-      )}
+      <ConfirmDialog
+        open={removeId !== null}
+        title="حذف مشخصه"
+        description="این مشخصه و مقدارهای ثبت‌شده‌اش برای کالاها حذف می‌شود."
+        confirmLabel="حذف"
+        loading={remove.isPending}
+        error={remove.error ?? undefined}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => {
+          if (removeId === null) return;
+          remove.mutate(removeId, { onSuccess: () => setRemoveId(null) });
+        }}
+      />
 
       {attributes.isLoading ? (
         <LoadingBlock />
       ) : (
         <div className="mt-4 space-y-6">
+          {(attributes.data?.own ?? []).length === 0 && (
+            <EmptyAttributes
+              canEdit={canEdit}
+              hasInherited={(attributes.data?.inherited ?? []).length > 0}
+              onPick={(template) => setEditing({ id: null, template })}
+            />
+          )}
+
           <AttributeList
             title="مشخصه‌های خود این دسته"
             rows={attributes.data?.own ?? []}
             emptyText="این دسته مشخصه‌ای تعریف نکرده است."
             canEdit={canEdit}
             onEdit={(id) => setEditing({ id })}
-            onDelete={(id) => remove.mutate(id)}
-            deleting={remove.isPending}
+            onDelete={(id) => setRemoveId(id)}
           />
 
           <AttributeList
@@ -94,6 +114,7 @@ export function AttributePanel({
       {editing !== null && (
         <AttributeForm
           categoryId={category.id}
+          template={editing.template ?? null}
           attribute={
             editing.id === null
               ? null
@@ -104,6 +125,70 @@ export function AttributePanel({
         />
       )}
     </section>
+  );
+}
+
+const TEMPLATES: AttributeTemplate[] = [
+  { name: "برند", key: "brand", type: "text", is_filterable: true },
+  { name: "ولتاژ", key: "voltage", type: "number", unit_label: "ولت", is_filterable: true },
+  { name: "وزن", key: "weight", type: "number", unit_label: "گرم" },
+  { name: "ابعاد", key: "dimensions", type: "text" },
+  {
+    name: "جنس",
+    key: "material",
+    type: "select",
+    options: ["پلاستیک", "فلز", "لاتکس", "پنبه"],
+    is_filterable: true,
+  },
+  {
+    name: "رنگ",
+    key: "color",
+    type: "select",
+    options: ["سفید", "مشکی", "آبی"],
+    is_filterable: true,
+  },
+  { name: "تاریخ انقضا", key: "expiry_date", type: "text" },
+  { name: "استریل", key: "sterile", type: "boolean", is_filterable: true },
+];
+
+function EmptyAttributes({
+  canEdit,
+  hasInherited,
+  onPick,
+}: {
+  canEdit: boolean;
+  hasInherited: boolean;
+  onPick: (template: AttributeTemplate) => void;
+}) {
+  return (
+    <div className="border-line bg-page-tint/40 rounded-xl border border-dashed p-4">
+      <p className="text-sm font-medium">
+        این دسته هنوز مشخصه‌ای ندارد
+        {hasInherited ? " (فقط مشخصه‌های ارثی را دارد)" : ""}.
+      </p>
+      <p className="text-ink-muted mt-1 text-xs leading-6">
+        مشخصه‌ها فیلدهای اضافه فرم کالا هستند. «قابل فیلتر» یعنی مشتری می‌تواند در
+        فروشگاه بر اساس آن جستجو کند؛ «اجباری» یعنی ثبت کالا بدون مقدار آن ممکن نیست.
+      </p>
+
+      {canEdit && (
+        <>
+          <p className="text-ink-muted mt-3 text-xs font-semibold">شروع سریع:</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {TEMPLATES.map((template) => (
+              <button
+                key={template.key}
+                type="button"
+                onClick={() => onPick(template)}
+                className="bg-surface border-line hover:bg-brand-50 dark:hover:bg-brand-900/40 rounded-full border px-3 py-1 text-xs"
+              >
+                + {template.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

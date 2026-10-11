@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Domain\Identity\Permissions;
 use App\Models\CreditEntry;
 use App\Models\Order;
 use App\Models\OrderAllocation;
 use App\Models\OrderLine;
 use App\Models\OrderLineShare;
 use App\Models\OrderStageChange;
+use App\Domain\Payments\PaymentDocument;
 use App\Models\Payment;
+use App\Support\PaymentInfo;
 
 /**
  * سفارش در دو شکل: خلاصه برای فهرست، کامل برای صفحه سفارش.
@@ -43,7 +46,7 @@ final class OrderResource
             'stage' => $order->stage->value,
             'stage_label' => $order->stage->label(),
 
-            'customer_name' => $order->customer->user->name,
+            'customer_name' => $order->customer->user->displayName(),
             'customer_mobile' => $order->customer->user->mobile,
             'group_name' => $order->group->name,
 
@@ -83,15 +86,18 @@ final class OrderResource
     /**
      * @return array<string, mixed>
      */
-    public static function full(Order $order): array
+    public static function full(Order $order, bool $forAccount = false): array
     {
+        // دفتر مالکیت (تخصیص‌ها و سهم مالک‌ها، با بهای تمام‌شده و سود) فقط
+        // برای کسی که ownership.view دارد؛ مشتری هیچ‌وقت نمی‌بیند.
+        $withOwnership = (bool) request()->user()?->can(Permissions::OWNERSHIP_VIEW);
+
         $order->loadMissing([
             'customer.user',
             'group',
             'lines.shares',
-            'lines.allocations.owner',
-            'lines.ownerShares.owner',
-            'payments',
+            ...($withOwnership ? ['lines.allocations.owner', 'lines.ownerShares.owner'] : []),
+            'payments.document',
             'stageChanges.user',
             'creditEntries',
         ]);
@@ -103,7 +109,9 @@ final class OrderResource
             'vat_rial' => $order->vat_rial,
             'vat_rate_bp' => $order->vat_rate_bp,
             'credit_used_rial' => $order->credit_used_rial,
-            'earned_credit_rial' => $order->earned_credit_rial,
+            // سود و اعتبار تا پرداخت کامل به‌حساب نمی‌آیند؛ تا آن موقع ۰.
+            'earnings_recognized' => $order->earningsRecognized(),
+            'earned_credit_rial' => $order->earningsRecognized() ? $order->earned_credit_rial : 0,
 
             'customer_note' => $order->customer_note,
             'cancel_reason' => $order->cancel_reason,
@@ -122,8 +130,13 @@ final class OrderResource
             // می‌سازد، نه با فهرست دستی.
             'next_stages' => self::nextStages($order),
 
-            'lines' => $order->lines->map(fn (OrderLine $line): array => self::line($line))->all(),
-            'payments' => $order->payments->map(fn (Payment $p): array => self::payment($p))->all(),
+            // شماره کارت، گیرنده چک و توضیح هر روش پرداخت
+            // روش‌ها بر پایه گروه سفارش: چک برای گروه بی‌چک نیست.
+            'allowed_methods' => PaymentInfo::allowedMethods($order->group),
+            'payment_info' => ['methods' => PaymentInfo::all(null, $order->group)],
+
+            'lines' => $order->lines->map(fn (OrderLine $line): array => self::line($line, $withOwnership, $order->earningsRecognized()))->all(),
+            'payments' => $order->payments->map(fn (Payment $p): array => self::payment($p, $forAccount))->all(),
             'timeline' => $order->stageChanges->map(
                 fn (OrderStageChange $change): array => self::stageChange($change)
             )->all(),
@@ -140,15 +153,16 @@ final class OrderResource
     /**
      * @return array<string, mixed>
      */
-    private static function line(OrderLine $line): array
+    private static function line(OrderLine $line, bool $withOwnership, bool $recognized): array
     {
-        return [
+        $data = [
             'id' => $line->id,
             'item_type' => $line->item_type,
             'item_id' => $line->item_id,
             'item_name' => $line->item_name,
             'item_sku' => $line->item_sku,
             'qty' => $line->qty,
+            'returned_qty' => $line->returned_qty,
             'base_qty' => $line->base_qty,
             'unit_name' => $line->unit_name,
 
@@ -161,7 +175,8 @@ final class OrderResource
             'gross_rial' => $line->gross_rial,
             'net_rial' => $line->net_rial,
             'vat_rial' => $line->vat_rial,
-            'earned_credit_rial' => $line->earned_credit_rial,
+            // تا پرداخت کامل سفارش، اعتباری کسب نشده؛ عدد، موقتی است.
+            'earned_credit_rial' => $recognized ? $line->earned_credit_rial : 0,
 
             // سهم اجزا: برای پکیج چند ردیف، برای محصول یک ردیف
             'shares' => $line->shares->map(fn (OrderLineShare $share): array => [
@@ -173,6 +188,17 @@ final class OrderResource
                 'vat_rial' => $share->vat_rial,
                 'is_tax_exempt' => $share->is_tax_exempt,
             ])->all(),
+
+        ];
+
+        if (! $withOwnership) {
+            return $data;
+        }
+
+        return [
+            ...$data,
+            // عدد موقتیِ اعتبار تا پرداخت کامل (فقط کارمند)
+            'provisional_earned_credit_rial' => $line->earned_credit_rial,
 
             // دفتر مالکیت این ردیف
             'allocations' => $line->allocations->map(fn (OrderAllocation $a): array => [
@@ -204,7 +230,7 @@ final class OrderResource
     /**
      * @return array<string, mixed>
      */
-    private static function payment(Payment $payment): array
+    private static function payment(Payment $payment, bool $forAccount = false): array
     {
         return [
             'id' => $payment->id,
@@ -216,6 +242,10 @@ final class OrderResource
             'paid_at' => $payment->paid_at?->toIso8601String(),
             'reference' => $payment->reference,
             'card_last4' => $payment->card_last4,
+
+            // فیش روی دیسک خصوصی است؛ فقط آدرس دانلود احراز‌شده داده می‌شود.
+            'document_url' => app(PaymentDocument::class)->url($payment, $forAccount),
+            'document_thumb_url' => app(PaymentDocument::class)->url($payment, $forAccount, true),
 
             'cheque' => $payment->method->value === 'cheque' ? [
                 'number' => $payment->cheque_number,
@@ -245,7 +275,7 @@ final class OrderResource
             'to_label' => $change->to_stage->label(),
             'note' => $change->note,
             // کاربر خالی یعنی خود سامانه.
-            'user_name' => $change->user?->name,
+            'user_name' => $change->user?->displayName(),
             'created_at' => $change->created_at->toIso8601String(),
         ];
     }

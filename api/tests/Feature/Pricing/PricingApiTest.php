@@ -95,6 +95,32 @@ it('saves base price, tiers, a festival and limits in one request', function ():
     expect($this->product->priceChanges()->whereNull('group_id')->count())->toBe(1);
 });
 
+it('saves a credit cap shared by every group and shows it in the list', function (): void {
+    $response = $this->putJson("/api/v1/admin/pricing/products/{$this->product->id}", [
+        'base_price_rial' => 1_000_000,
+        'credit_cap_per_unit_rial' => 20_000,
+    ]);
+
+    $response->assertOk();
+    expect($response->json('data.credit_cap_per_unit_rial'))->toBe(20_000);
+    expect($this->product->fresh()->credit_cap_per_unit_rial)->toBe(20_000);
+
+    $list = $this->getJson('/api/v1/admin/pricing?type=products');
+    expect($list->json('data.0.credit_cap_per_unit_rial'))->toBe(20_000);
+});
+
+it('clears the credit cap when it is sent empty, so the item stops earning credit', function (): void {
+    $this->product->update(['credit_cap_per_unit_rial' => 20_000]);
+
+    $response = $this->putJson("/api/v1/admin/pricing/products/{$this->product->id}", [
+        'base_price_rial' => 1_000_000,
+    ]);
+
+    $response->assertOk();
+    expect($response->json('data.credit_cap_per_unit_rial'))->toBeNull();
+    expect($this->product->fresh()->credit_cap_per_unit_rial)->toBeNull();
+});
+
 it('accepts persian digits and thousands separators in money fields', function (): void {
     $response = $this->putJson("/api/v1/admin/pricing/products/{$this->product->id}", [
         'base_price_rial' => '۲٬۵۰۰٬۰۰۰',

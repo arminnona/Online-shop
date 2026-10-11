@@ -2,28 +2,39 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { OrderTimeline } from "@/components/shop/order-timeline";
+import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { LoadingBlock } from "@/components/ui/spinner";
 import {
   accountInvoiceUrl,
   useAccountOrder,
   usePayOrder,
   useWallet,
+  type PayOrderInput,
 } from "@/lib/api/account";
 import { errorMessage, fieldError } from "@/lib/api/errors";
-import { stageTone, type OrderDetail, type PaymentMethod } from "@/lib/api/orders";
+import { stageTone, type OrderDetail } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
+import { jalaliIsoToGregorianIso } from "@/lib/jalali";
 import {
   formatJalaliDateTime,
   formatToman,
   toEnglishDigits,
   toPersianDigits,
 } from "@/lib/format";
+
+/** سقف حجم عکس مدرک؛ همان ۵ مگابایتِ AccountPaymentRequest. */
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+/** روش‌های پرداختِ باقیمانده — اعتبار دیگر یک انتخاب نیست، خودکار است. */
+type RemainderMethod = "receipt" | "card_transfer" | "cheque";
 
 /**
  * صفحه یک سفارش در پنل مشتری.
@@ -146,9 +157,12 @@ function Cell({
 /**
  * فرم پرداخت مشتری.
  *
- * **مبلغ از پیش با مانده پر می‌شود**، چون پرداخت کامل حالت غالب است و
- * تایپ کردن مبلغ یعنی یک فرصت برای اشتباه. قابل تغییر می‌ماند برای
- * پرداخت جزئی.
+ * **اعتبار دیگر یک روش در کنار بقیه نیست — یک تیک جداست** که پیش‌فرض
+ * خاموش است؛ با زدنش تا سقف بدهی خرج می‌شود (خواسته کاربر، ۱۴۰۵/۰۷/۱۳).
+ * مبلغ همیشه خودِ سرور حساب می‌کند، نه چیزی که مشتری تایپ کند: اگر
+ * اعتبار (در صورت تیک خوردن) کل بدهی را پوشاند همان کافی است، وگرنه
+ * فقط مبلغ **باقیمانده** (محاسبه‌شده، نه قابل ویرایش) با روش انتخابی
+ * پرداخت می‌شود.
  *
  * چک فقط اگر گروه مشتری اجازه داشته باشد — ولی تصمیم واقعی سمت سرور
  * گرفته می‌شود و اینجا فقط گزینه بی‌فایده نشان داده نمی‌شود.
@@ -157,57 +171,89 @@ function PayForm({ order }: { order: OrderDetail }) {
   const pay = usePayOrder(order.id);
   const wallet = useWallet();
 
-  const [method, setMethod] = useState<PaymentMethod>("receipt");
-  const [amount, setAmount] = useState(String(order.outstanding_rial));
+  const [method, setMethod] = useState<RemainderMethod>("receipt");
   const [reference, setReference] = useState("");
   const [cardLast4, setCardLast4] = useState("");
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDueDate, setChequeDueDate] = useState("");
   const [chequeBank, setChequeBank] = useState("");
+  const [chequeSayad, setChequeSayad] = useState("");
   const [note, setNote] = useState("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [useCredit, setUseCredit] = useState(false);
+  const [localError, setLocalError] = useState<{ field: string; message: string } | null>(
+    null,
+  );
 
   const availableCredit = wallet.data?.available_rial ?? 0;
-  const creditCap = Math.min(order.outstanding_rial, availableCredit);
+  const creditToApply = useCredit ? Math.min(order.outstanding_rial, availableCredit) : 0;
+  const remaining = order.outstanding_rial - creditToApply;
+  const needsDocument = method === "receipt" || method === "cheque";
 
-  /*
-   | اعتبار فقط وقتی گزینه است که چیزی برای خرج داشته باشد. دکمه‌ای که
-   | همیشه حاضر باشد و همیشه با «اعتبار کافی نیست» رد شود، یک گزینه
-   | نیست — یک تله است.
-   */
-  const methods: { value: PaymentMethod; label: string }[] = [
-    { value: "receipt", label: "فیش بانکی" },
-    { value: "card_transfer", label: "کارت‌به‌کارت" },
-    { value: "cheque", label: "چک" },
-    ...(availableCredit > 0
-      ? [
-          {
-            value: "credit" as PaymentMethod,
-            label: `اعتبار (${formatToman(availableCredit)})`,
-          },
-        ]
-      : []),
-  ];
+  const previewUrl = useMemo(
+    () => (documentFile === null ? null : URL.createObjectURL(documentFile)),
+    [documentFile],
+  );
+  useEffect(
+    () => () => {
+      if (previewUrl !== null) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl],
+  );
+
+  // فهرست روش‌ها را سرور می‌دهد (چک فقط برای گروه مجاز).
+  const methods: { value: RemainderMethod; label: string }[] = [
+    { value: "receipt" as const, label: "فیش بانکی" },
+    { value: "card_transfer" as const, label: "کارت‌به‌کارت" },
+    { value: "cheque" as const, label: "چک" },
+  ].filter((one) => order.allowed_methods.includes(one.value));
 
   const submit = () => {
-    const body: Record<string, unknown> = {
-      method,
-      amount_rial: Number(toEnglishDigits(amount)) || 0,
+    if (remaining > 0 && needsDocument && documentFile === null) {
+      setLocalError({ field: "document", message: "عکس فیش یا چک را انتخاب کنید." });
+      return;
+    }
+
+    if (documentFile !== null && documentFile.size > MAX_DOCUMENT_BYTES) {
+      setLocalError({ field: "document", message: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد." });
+      return;
+    }
+
+    // سرور تاریخ میلادی می‌خواهد؛ انتخاب‌گر شمسی است.
+    const dueDateGregorian =
+      method === "cheque" && remaining > 0 ? jalaliIsoToGregorianIso(chequeDueDate) : null;
+
+    if (method === "cheque" && remaining > 0 && dueDateGregorian === null) {
+      setLocalError({ field: "cheque_due_date", message: "تاریخ سررسید چک را انتخاب کنید." });
+      return;
+    }
+
+    setLocalError(null);
+
+    const body: PayOrderInput = {
+      use_credit: useCredit,
       note: note === "" ? undefined : note,
+      document: documentFile ?? undefined,
     };
 
-    if (method === "receipt") {
-      body.reference = reference === "" ? undefined : reference;
-    }
+    // بدهی کامل با اعتبار پوشانده شده؛ روشی لازم نیست.
+    if (remaining > 0) {
+      body.method = method;
 
-    if (method === "card_transfer") {
-      body.card_last4 = cardLast4;
-      body.reference = reference === "" ? undefined : reference;
-    }
+      if (method === "receipt" || method === "card_transfer") {
+        body.reference = reference === "" ? undefined : reference;
+      }
 
-    if (method === "cheque") {
-      body.cheque_number = chequeNumber;
-      body.cheque_due_date = chequeDueDate;
-      body.cheque_bank = chequeBank === "" ? undefined : chequeBank;
+      if (method === "card_transfer") {
+        body.card_last4 = cardLast4;
+      }
+
+      if (method === "cheque") {
+        body.cheque_number = chequeNumber;
+        body.cheque_due_date = dueDateGregorian ?? undefined;
+        body.cheque_bank = chequeBank === "" ? undefined : chequeBank;
+        body.cheque_sayad_id = chequeSayad === "" ? undefined : chequeSayad;
+      }
     }
 
     pay.mutate(body);
@@ -215,13 +261,32 @@ function PayForm({ order }: { order: OrderDetail }) {
 
   if (pay.isSuccess) {
     return (
-      <Alert tone="success">
-        {pay.data.status === "approved"
-          ? // اعتبار همان لحظه تأییدشده است؛ گفتن «در انتظار بررسی» به
-            // پرداختی که دیگر منتظر هیچ‌چیز نیست، دروغ است.
-            "پرداخت از اعتبار انجام شد."
-          : "پرداخت ثبت شد و در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."}
-      </Alert>
+      <div className="space-y-2">
+        <Alert tone="success">
+          {pay.data.remainder_payment === null
+            ? "پرداخت از اعتبار انجام شد."
+            : "اعتبار اعمال شد و باقیمانده ثبت شد؛ در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."}
+        </Alert>
+
+        {/* اگر پرداخت رد شود یا مبلغی بماند، مشتری باید بتواند دوباره پرداخت کند. */}
+        {order.outstanding_rial > 0 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              pay.reset();
+              setDocumentFile(null);
+              setReference("");
+              setCardLast4("");
+              setChequeNumber("");
+              setChequeSayad("");
+              setNote("");
+            }}
+          >
+            ثبت پرداخت دیگر
+          </Button>
+        )}
+      </div>
     );
   }
 
@@ -229,138 +294,202 @@ function PayForm({ order }: { order: OrderDetail }) {
     <section className="glass-card space-y-4 rounded-2xl p-4">
       <h3 className="font-bold">ثبت پرداخت</h3>
 
-      <div className="flex flex-wrap gap-2">
-        {methods.map((one) => (
-          <button
-            key={one.value}
-            type="button"
-            aria-pressed={method === one.value}
-            onClick={() => {
-              setMethod(one.value);
-              // روی اعتبار، مبلغ خودش را با سقف واقعی هماهنگ می‌کند.
-              if (one.value === "credit") {
-                setAmount(String(creditCap));
-              }
-            }}
-            className={cn(
-              "rounded-xl border px-3 py-1.5 text-sm transition",
-              method === one.value
-                ? "bg-brand border-brand text-white"
-                : "border-line hover:bg-page-tint",
-            )}
-          >
-            {one.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="مبلغ (ریال)"
-          required
-          error={fieldError(pay.error, "amount_rial")}
-          hint={
-            method === "credit"
-              ? `حداکثر قابل استفاده: ${formatToman(creditCap)}`
-              : undefined
-          }
-        >
-          {(props) => (
-            <input
-              {...props}
-              className={inputClass}
-              dir="ltr"
-              inputMode="numeric"
-              value={amount}
-              onChange={(event) => setAmount(toEnglishDigits(event.target.value))}
-            />
+      {availableCredit > 0 && (
+        <label className="border-line flex items-center gap-2 rounded-xl border p-3 text-sm">
+          <input
+            type="checkbox"
+            checked={useCredit}
+            onChange={(event) => setUseCredit(event.target.checked)}
+          />
+          استفاده از اعتبار ({formatToman(availableCredit)})
+          {useCredit && (
+            <span className="text-brand ms-auto font-medium" data-numeric>
+              {formatToman(creditToApply)} کسر می‌شود
+            </span>
           )}
-        </Field>
+        </label>
+      )}
 
-        {method === "card_transfer" && (
-          <Field
-            label="چهار رقم آخر کارت"
-            required
-            error={fieldError(pay.error, "card_last4")}
-          >
-            {(props) => (
-              <input
-                {...props}
-                className={inputClass}
-                dir="ltr"
-                inputMode="numeric"
-                maxLength={4}
-                value={cardLast4}
-                onChange={(event) => setCardLast4(toEnglishDigits(event.target.value))}
-              />
+      {remaining === 0 ? (
+        <p className="text-sm">
+          اعتبار شما کل بدهی این سفارش را می‌پوشاند؛ نیازی به روش دیگری نیست.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm">
+            مبلغ باقیمانده برای پرداخت:{" "}
+            <span className="font-bold" data-numeric>
+              {formatToman(remaining)}
+            </span>
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            {methods.map((one) => (
+              <button
+                key={one.value}
+                type="button"
+                aria-pressed={method === one.value}
+                onClick={() => setMethod(one.value)}
+                className={cn(
+                  "rounded-xl border px-3 py-1.5 text-sm transition",
+                  method === one.value
+                    ? "bg-brand border-brand text-white"
+                    : "border-line hover:bg-page-tint",
+                )}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+
+          <PaymentInfoCard
+            method={method}
+            allowedMethods={order.allowed_methods}
+            title="اطلاعات پرداخت این روش"
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {method === "card_transfer" && (
+              <Field
+                label="چهار رقم آخر کارت"
+                required
+                error={fieldError(pay.error, "card_last4")}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    className={inputClass}
+                    dir="ltr"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={cardLast4}
+                    onChange={(event) =>
+                      setCardLast4(toEnglishDigits(event.target.value))
+                    }
+                  />
+                )}
+              </Field>
             )}
-          </Field>
-        )}
 
-        {method !== "cheque" && method !== "credit" && (
-          <Field label="شماره پیگیری" error={fieldError(pay.error, "reference")}>
-            {(props) => (
-              <input
-                {...props}
-                className={inputClass}
-                dir="ltr"
-                value={reference}
-                onChange={(event) => setReference(event.target.value)}
-              />
+            {method !== "cheque" && (
+              <Field label="شماره پیگیری" error={fieldError(pay.error, "reference")}>
+                {(props) => (
+                  <input
+                    {...props}
+                    className={inputClass}
+                    dir="ltr"
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                  />
+                )}
+              </Field>
             )}
-          </Field>
-        )}
 
-        {method === "cheque" && (
-          <>
-            <Field
-              label="شماره چک"
-              required
-              error={fieldError(pay.error, "cheque_number")}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  className={inputClass}
-                  dir="ltr"
-                  value={chequeNumber}
-                  onChange={(event) =>
-                    setChequeNumber(toEnglishDigits(event.target.value))
+            {method === "cheque" && (
+              <>
+                <Field
+                  label="شماره چک"
+                  required
+                  error={fieldError(pay.error, "cheque_number")}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={inputClass}
+                      dir="ltr"
+                      value={chequeNumber}
+                      onChange={(event) =>
+                        setChequeNumber(toEnglishDigits(event.target.value))
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  label="تاریخ سررسید"
+                  required
+                  error={
+                    localError?.field === "cheque_due_date"
+                      ? localError.message
+                      : fieldError(pay.error, "cheque_due_date")
                   }
-                />
-              )}
-            </Field>
+                >
+                  {(props) => (
+                    <JalaliDatePicker
+                      {...props}
+                      value={chequeDueDate}
+                      onChange={setChequeDueDate}
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  label="شناسه صیاد چک"
+                  error={fieldError(pay.error, "cheque_sayad_id")}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={inputClass}
+                      dir="ltr"
+                      inputMode="numeric"
+                      maxLength={16}
+                      value={chequeSayad}
+                      onChange={(event) =>
+                        setChequeSayad(toEnglishDigits(event.target.value))
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Field label="بانک" error={fieldError(pay.error, "cheque_bank")}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={inputClass}
+                      value={chequeBank}
+                      onChange={(event) => setChequeBank(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </>
+            )}
 
             <Field
-              label="تاریخ سررسید"
-              required
-              error={fieldError(pay.error, "cheque_due_date")}
+              label={needsDocument ? "عکس فیش یا چک" : "عکس مدرک پرداخت (اختیاری)"}
+              required={needsDocument}
+              className="sm:col-span-2"
+              error={
+                localError?.field === "document"
+                  ? localError.message
+                  : fieldError(pay.error, "document")
+              }
             >
               {(props) => (
                 <input
                   {...props}
-                  type="date"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
                   className={inputClass}
-                  dir="ltr"
-                  value={chequeDueDate}
-                  onChange={(event) => setChequeDueDate(event.target.value)}
+                  onChange={(event) => {
+                    setDocumentFile(event.target.files?.[0] ?? null);
+                    setLocalError(null);
+                  }}
                 />
               )}
             </Field>
 
-            <Field label="بانک" error={fieldError(pay.error, "cheque_bank")}>
-              {(props) => (
-                <input
-                  {...props}
-                  className={inputClass}
-                  value={chequeBank}
-                  onChange={(event) => setChequeBank(event.target.value)}
-                />
-              )}
-            </Field>
-          </>
-        )}
-      </div>
+            {previewUrl !== null && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previewUrl}
+                alt="پیش‌نمایش مدرک"
+                className="border-line max-h-48 rounded-xl border sm:col-span-2"
+              />
+            )}
+          </div>
+        </>
+      )}
 
       <Field label="توضیح" error={fieldError(pay.error, "note")}>
         {(props) => (
@@ -469,12 +598,6 @@ function Lines({ order }: { order: OrderDetail }) {
   );
 }
 
-/**
- * خط زمانی سفارش.
- *
- * ردیف «سامانه» هم می‌آید (نام کاربر خالی است): مشتری باید ببیند چه
- * اتفاقی خودکار افتاده، نه فقط کارهای دستی.
- */
 function Timeline({ order }: { order: OrderDetail }) {
   if (order.timeline.length === 0) {
     return null;
@@ -483,25 +606,7 @@ function Timeline({ order }: { order: OrderDetail }) {
   return (
     <section className="space-y-2">
       <h3 className="font-bold">خط زمانی</h3>
-
-      <ol className="glass-card space-y-3 rounded-2xl p-4">
-        {order.timeline.map((entry) => (
-          <li key={entry.id} className="flex gap-3 text-sm">
-            <span className="bg-brand mt-1.5 size-2 shrink-0 rounded-full" aria-hidden />
-
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{entry.to_label}</p>
-              {entry.note !== null && (
-                <p className="text-ink-muted text-xs">{entry.note}</p>
-              )}
-            </div>
-
-            <span className="text-ink-muted shrink-0 text-xs">
-              {formatJalaliDateTime(entry.created_at)}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <OrderTimeline stage={order.stage} history={order.timeline} />
     </section>
   );
 }

@@ -7,9 +7,11 @@ namespace App\Http\Requests\Admin;
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\PackageShareMode;
 use App\Domain\Catalog\ProductStatus;
+use App\Exceptions\ApiException;
 use App\Models\Package;
 use App\Support\Digits;
 use App\Support\Slug;
+use App\Support\UniqueCi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -40,9 +42,61 @@ class PackageRequest extends FormRequest
                 : preg_replace('/[^0-9-]/', '', Digits::toLatin((string) $value));
         }
 
+        // نامک پیش از بررسی یکتایی یکسان می‌شود.
+        $slug = $this->input('slug');
+
+        if (is_string($slug) && trim($slug) !== '') {
+            $clean['slug'] = Slug::make($slug);
+            $this->slugRejected = $clean['slug'] === '';
+        }
+
         if ($clean !== []) {
             $this->merge($clean);
         }
+    }
+
+    private bool $slugRejected = false;
+
+    /**
+     * تغییر قیمت پایه یا سقف اعتبار پکیج `prices.edit` می‌خواهد؛ ساخت
+     * پکیج تازه با قیمت اولیه آزاد است (فقط سقف اعتبار نه).
+     */
+    public function authorize(): bool
+    {
+        if ($this->user()?->can('prices.edit') === true) {
+            return true;
+        }
+
+        $package = $this->route('package');
+        $cap = $this->input('credit_cap_per_unit_rial');
+        $capGiven = $cap !== null && $cap !== '';
+
+        if (! $package instanceof Package) {
+            return ! $capGiven;
+        }
+
+        if ($this->has('credit_cap_per_unit_rial')) {
+            $same = $capGiven
+                ? $package->credit_cap_per_unit_rial !== null && (int) $cap === (int) $package->credit_cap_per_unit_rial
+                : $package->credit_cap_per_unit_rial === null;
+
+            if (! $same) {
+                return false;
+            }
+        }
+
+        $price = $this->input('base_price_rial');
+
+        if ($this->has('base_price_rial') && $price !== null && $price !== '') {
+            return is_numeric($price) && (int) $price === (int) $package->base_price_rial;
+        }
+
+        return true;
+    }
+
+    protected function failedAuthorization(): never
+    {
+        throw ApiException::forbidden('برای تغییر قیمت یا سقف اعتبار دسترسی «ویرایش قیمت» لازم است.');
     }
 
     /**
@@ -57,7 +111,7 @@ class PackageRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:200'],
-            'sku' => ['nullable', 'string', 'max:64', Rule::unique('packages', 'sku')->ignore($id)],
+            'sku' => ['nullable', 'string', 'max:64', UniqueCi::rule('packages', 'sku', $id, 'این کد پکیج قبلاً استفاده شده است.')],
             'slug' => ['nullable', 'string', 'max:220', Rule::unique('packages', 'slug')->ignore($id)],
             'description' => ['nullable', 'string', 'max:20000'],
 
@@ -110,6 +164,10 @@ class PackageRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($this->slugRejected) {
+                    $validator->errors()->add('slug', 'نامک معتبر نیست؛ حداقل یک حرف یا رقم لازم است.');
+                }
+
                 $items = $this->input('items');
 
                 if (! is_array($items) || $items === []) {
@@ -209,6 +267,13 @@ class PackageRequest extends FormRequest
             unset($data['slug']);
         } else {
             $data['slug'] = Slug::make($data['slug']);
+        }
+
+        // ستون‌های NOT NULL: null یا رشته خالی یعنی «دست نزن».
+        foreach (['name', 'status', 'out_of_stock_behavior', 'base_price_rial', 'share_mode'] as $column) {
+            if (array_key_exists($column, $data) && ($data[$column] === null || $data[$column] === '')) {
+                unset($data[$column]);
+            }
         }
 
         return array_filter(

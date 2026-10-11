@@ -6,6 +6,9 @@ namespace Tests\Feature\Ordering;
 
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Ordering\PlaceOrder;
+use App\Domain\Payments\PaymentMethod;
+use App\Domain\Payments\RecordPayment;
+use App\Domain\Payments\ReviewPayment;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
@@ -67,4 +70,25 @@ function placeTestOrder(): array
         'customer' => $customer,
         'owner' => $owner,
     ];
+}
+
+/**
+ * بدهی سفارش را با یک فیش تأییدشده صفر می‌کند.
+ *
+ * از `AdvanceStage::Confirmed` به بعد، بدهی سفارش باید صفر باشد
+ * (`AdvanceStage::assertConfirmable`) — تست‌هایی که فقط موضوعشان
+ * مراحل بعدی (جمع‌آوری، ارسال، ...) است، باید اول همین را صدا بزنند.
+ */
+function payTestOrderInFull(Order $order): Order
+{
+    $payment = app(RecordPayment::class)(
+        order: $order,
+        method: PaymentMethod::Receipt,
+        data: ['amount_rial' => $order->outstandingRial()],
+        userId: null,
+    );
+
+    app(ReviewPayment::class)->approve($payment);
+
+    return $order->fresh();
 }

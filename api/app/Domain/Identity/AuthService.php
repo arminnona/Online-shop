@@ -12,6 +12,7 @@ use App\Support\ErrorCode;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * ورود و خروج.
@@ -43,6 +44,16 @@ final readonly class AuthService
             $user = User::query()->where('mobile', $mobile)->first();
 
             if ($user !== null) {
+                // کارمند به داده مالی دسترسی دارد؛ ورود او فقط با رمز است،
+                // نه با پیامکی که سیم‌کارتش را می‌شود جابه‌جا کرد.
+                if ($user->type === UserType::Staff) {
+                    throw new ApiException(
+                        ErrorCode::FORBIDDEN,
+                        'حساب کارمندی فقط با نام کاربری و رمز وارد می‌شود.',
+                        403,
+                    );
+                }
+
                 return $user;
             }
 
@@ -62,6 +73,10 @@ final readonly class AuthService
      */
     public function loginWithPassword(string $identifier, string $password): User
     {
+        $key = $this->throttleKey($identifier);
+
+        $this->guardNotLockedOut($key);
+
         $user = $this->findByIdentifier($identifier);
 
         // پیام خطا برای «کاربر نیست» و «رمز غلط» یکی است، تا نتوان با
@@ -76,17 +91,70 @@ final readonly class AuthService
             // زمان پاسخ را با یک هش الکی نزدیک حالت موفق نگه می‌داریم.
             Hash::check($password, '$2y$10$'.str_repeat('0', 53));
 
+            $this->recordFailure($key);
+
             throw $genericFailure;
         }
 
         if (! Hash::check($password, (string) $user->password)) {
+            $this->recordFailure($key);
+
             throw $genericFailure;
         }
 
         $this->guardActive($user);
+
+        RateLimiter::clear($key.':fails');
+        RateLimiter::clear($key.':lock');
+
         $this->completeLogin($user);
 
         return $user;
+    }
+
+    /**
+     * کلید محدودیت: شناسه ورود + IP. شناسه کوچک‌حرف و یکسان می‌شود تا
+     * «Admin» و «admin » دو سطل جدا نشوند.
+     */
+    private function throttleKey(string $identifier): string
+    {
+        $mobile = Mobile::normalize($identifier);
+        $normalized = $mobile ?? mb_strtolower(trim($identifier));
+
+        return 'login:'.sha1($normalized.'|'.request()->ip());
+    }
+
+    /**
+     * @throws ApiException
+     */
+    private function guardNotLockedOut(string $key): void
+    {
+        if (RateLimiter::tooManyAttempts($key.':lock', 1)) {
+            $wait = RateLimiter::availableIn($key.':lock');
+
+            throw new ApiException(
+                ErrorCode::TOO_MANY_REQUESTS,
+                sprintf('تلاش‌های ناموفق زیاد بود. %d ثانیه دیگر دوباره تلاش کنید.', $wait),
+                429,
+                meta: ['retry_after_seconds' => $wait],
+            );
+        }
+    }
+
+    /**
+     * قفل پلکانی: از پنجمین شکست، ۳۰ ثانیه؛ هر شکست بعدی دو برابر (تا ۱ ساعت).
+     * شمارنده شکست یک ساعت می‌ماند و با ورود موفق پاک می‌شود.
+     */
+    private function recordFailure(string $key): void
+    {
+        $fails = RateLimiter::hit($key.':fails', 3600);
+
+        if ($fails >= 5) {
+            $seconds = (int) min(3600, 30 * (2 ** ($fails - 5)));
+
+            RateLimiter::clear($key.':lock');
+            RateLimiter::hit($key.':lock', $seconds);
+        }
     }
 
     public function logout(): void
@@ -116,7 +184,7 @@ final readonly class AuthService
     public function registerCustomer(string $mobile, ?string $name = null): User
     {
         $user = User::query()->create([
-            'name' => $name ?? 'مشتری '.Mobile::mask($mobile),
+            'name' => $name,
             'mobile' => $mobile,
             'password' => null,
             'type' => UserType::Customer,

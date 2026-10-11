@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import {
   IconArrowLeft,
@@ -25,7 +26,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { itemHref } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { formatToman, toEnglishDigits, toPersianDigits } from "@/lib/format";
 
 /**
  * سبد خرید.
@@ -90,7 +91,7 @@ export default function CartPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
         <ul className="space-y-3">
           {lines.map((line) => (
-            <Row key={line.id} line={line} />
+            <Row key={line.id} line={line} onError={() => void cart.refetch()} />
           ))}
         </ul>
 
@@ -125,7 +126,7 @@ function EmptyCart() {
 
         <Link
           href="/categories"
-          className="bg-brand inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold text-white transition hover:gap-3"
+          className="btn-brand inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold hover:gap-3"
         >
           دیدن دسته‌ها
           <IconArrowLeft className="size-4" />
@@ -148,11 +149,22 @@ function CartSkeleton() {
   );
 }
 
-function Row({ line }: { line: CartLine }) {
+function Row({ line, onError }: { line: CartLine; onError: () => void }) {
   const update = useUpdateCartLine();
   const remove = useRemoveCartLine();
 
   const busy = update.isPending || remove.isPending;
+
+  // تعداد تایپ‌شده با خروج از فیلد یا Enter ثبت می‌شود، نه با هر کلید.
+  const [draft, setDraft] = useState<string | null>(null);
+  const setQty = (qty: number) =>
+    update.mutate({ lineId: line.id, qty }, { onError });
+  const commit = () => {
+    if (draft === null) return;
+    const value = Math.floor(Number(toEnglishDigits(draft)));
+    setDraft(null);
+    if (Number.isFinite(value) && value >= 1 && value !== line.qty) setQty(value);
+  };
   const error = update.error ?? remove.error;
 
   return (
@@ -166,7 +178,7 @@ function Row({ line }: { line: CartLine }) {
         <div className="min-w-0 flex-1 space-y-1">
           <Link
             href={itemHref({ type: line.item_type, slug: line.slug })}
-            className="hover:text-brand block text-sm font-medium transition"
+            className="hover:text-brand-fg block text-sm font-medium transition"
             data-clamp="2"
           >
             {line.name}
@@ -193,21 +205,35 @@ function Row({ line }: { line: CartLine }) {
             className="hover:bg-page-tint h-full rounded-s-2xl px-3 disabled:opacity-40"
             aria-label="کمتر"
             disabled={busy || line.qty <= 1}
-            onClick={() => update.mutate({ lineId: line.id, qty: line.qty - 1 })}
+            onClick={() => setQty(line.qty - 1)}
           >
             −
           </button>
 
-          <span className="w-10 text-center text-sm font-medium" data-numeric>
-            {toPersianDigits(line.qty)}
-          </span>
+          <input
+            inputMode="numeric"
+            aria-label="تعداد"
+            dir="ltr"
+            data-numeric
+            disabled={busy}
+            className="w-14 bg-transparent text-center text-sm font-medium outline-none"
+            value={draft ?? String(line.qty)}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commit();
+              }
+            }}
+          />
 
           <button
             type="button"
             className="hover:bg-page-tint h-full rounded-e-2xl px-3 disabled:opacity-40"
             aria-label="بیشتر"
             disabled={busy}
-            onClick={() => update.mutate({ lineId: line.id, qty: line.qty + 1 })}
+            onClick={() => setQty(line.qty + 1)}
           >
             +
           </button>
@@ -228,7 +254,7 @@ function Row({ line }: { line: CartLine }) {
           variant="ghost"
           size="sm"
           disabled={busy}
-          onClick={() => remove.mutate(line.id)}
+          onClick={() => remove.mutate(line.id, { onError })}
         >
           حذف
         </Button>
@@ -249,11 +275,12 @@ function Row({ line }: { line: CartLine }) {
 }
 
 function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }) {
-  const blocked = totals.below_minimum || totals.items_gross_rial === 0;
+  const blocked =
+    totals.below_minimum || totals.items_gross_rial === 0 || totals.has_problem;
 
   return (
     <aside className="space-y-3 lg:sticky lg:top-40">
-      <div className="glass-card space-y-3 rounded-3xl p-4">
+      <div className="glass-card bg-brand-tint border-brand-line space-y-3 rounded-3xl p-4">
         <h2 className="font-bold">جمع سفارش</h2>
 
         <dl className="space-y-2 text-sm">
@@ -266,7 +293,7 @@ function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }
 
           <div className="border-line flex items-baseline justify-between border-t pt-3">
             <dt className="font-medium">قابل پرداخت</dt>
-            <dd className="text-lg font-bold" data-numeric>
+            <dd className="text-brand-fg text-lg font-bold" data-numeric>
               {formatToman(totals.total_rial)}
             </dd>
           </div>
@@ -279,16 +306,18 @@ function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }
         )}
 
         {signedIn ? (
-          <Button
-            asChild
-            className="h-12 w-full justify-center rounded-2xl"
-            disabled={blocked}
-          >
-            <Link href="/checkout">
+          blocked ? (
+            <Button className="h-12 w-full justify-center rounded-2xl" disabled>
               ادامه و پرداخت
-              <IconArrowLeft className="size-4" />
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild className="h-12 w-full justify-center rounded-2xl">
+              <Link href="/checkout">
+                ادامه و پرداخت
+                <IconArrowLeft className="size-4" />
+              </Link>
+            </Button>
+          )
         ) : (
           <>
             <Button asChild className="h-12 w-full justify-center rounded-2xl">
@@ -308,7 +337,7 @@ function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }
           { icon: IconWallet, label: "اعتبار خرید پس از بسته شدن سفارش" },
         ].map((one) => (
           <li key={one.label} className="flex items-center gap-3 px-4 py-3">
-            <one.icon className="text-brand size-4.5 shrink-0" />
+            <one.icon className="text-brand-fg size-4.5 shrink-0" />
             <span className="text-xs">{one.label}</span>
           </li>
         ))}

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Support\ErrorCode;
 
 it('reports healthy when the database and cache answer', function (): void {
@@ -9,6 +10,15 @@ it('reports healthy when the database and cache answer', function (): void {
 
     $response->assertOk()
         ->assertJsonPath('data.status', 'ok')
+        ->assertJsonMissingPath('data.checks')
+        ->assertJsonMissingPath('data.version')
+        ->assertJsonMissingPath('data.environment');
+});
+
+it('shows dependency details only to signed-in staff', function (): void {
+    $this->actingAs(User::factory()->staff()->create(), 'sanctum');
+
+    $this->getJson('/api/v1/health')->assertOk()
         ->assertJsonPath('data.checks.database.ok', true)
         ->assertJsonPath('data.checks.redis.ok', true)
         ->assertJsonStructure([

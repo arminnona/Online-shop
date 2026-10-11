@@ -114,7 +114,7 @@ export default function HomePage() {
                 <li key={`${item.type}-${item.id}`} className="flex">
                   <Link
                     href={itemHref(item)}
-                    className="glass-card hover-lift flex w-full flex-col gap-2 rounded-2xl p-3"
+                    className="glass-card hover-lift brand-hover flex w-full flex-col gap-2 rounded-2xl p-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-sm leading-5 font-medium" data-clamp="2">
@@ -258,22 +258,25 @@ function Hero({
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  // توقف دستی کاربر، جدا از توقف موقت با ماوس و فوکوس.
+  const [stopped, setStopped] = useState(false);
 
   const count = slides.length;
+  const rotating = !paused && !stopped && count > 1;
 
   useEffect(() => {
-    if (paused || count < 2) return;
+    if (!rotating) return;
 
     const timer = window.setInterval(() => setIndex((old) => (old + 1) % count), 6500);
     return () => window.clearInterval(timer);
-  }, [paused, count]);
+  }, [rotating, count]);
 
   const slide = slides[Math.min(index, count - 1)];
 
   return (
     <section className="grid gap-4 lg:grid-cols-[1fr_18rem]">
       <div
-        className="brand-wash relative overflow-hidden rounded-4xl px-6 py-12 text-white sm:px-10 sm:py-16"
+        className="brand-wash relative overflow-hidden rounded-3xl px-6 py-12 text-white sm:px-10 sm:py-16"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onFocusCapture={() => setPaused(true)}
@@ -296,7 +299,9 @@ function Hero({
         <div
           key={slide.key}
           className="animate-fade-up relative max-w-2xl space-y-4"
-          aria-live="polite"
+          // وقتی خودکار می‌چرخد، هر ۶ ثانیه اعلام شدن متن صفحه‌خوان را اذیت
+          // می‌کند؛ فقط وقتی می‌چرخد خاموش است.
+          aria-live={rotating ? "off" : "polite"}
         >
           {slide.extra}
 
@@ -332,6 +337,15 @@ function Hero({
                 )}
               />
             ))}
+
+            <button
+              type="button"
+              aria-pressed={stopped}
+              onClick={() => setStopped((old) => !old)}
+              className="ms-auto rounded-full bg-white/15 px-3 py-1 text-xs text-white transition hover:bg-white/25"
+            >
+              {stopped ? "پخش خودکار" : "توقف اسلایدها"}
+            </button>
           </div>
         )}
       </div>
@@ -344,7 +358,7 @@ function Hero({
             <li key={category.id} className="flex">
               <Link
                 href={`/categories/${encodeURIComponent(category.slug)}`}
-                className="glass-card hover-lift group flex w-full items-center gap-3 rounded-3xl p-4"
+                className="glass-card hover-lift brand-hover group flex w-full items-center gap-3 rounded-3xl p-4"
               >
                 <span className="bg-page-tint size-12 shrink-0 overflow-hidden rounded-2xl">
                   {category.image !== null && (
@@ -359,7 +373,7 @@ function Hero({
                   )}
                 </span>
 
-                <span className="group-hover:text-brand min-w-0 flex-1 truncate text-sm font-medium transition">
+                <span className="group-hover:text-brand-fg min-w-0 flex-1 truncate text-sm font-medium transition">
                   {category.name}
                 </span>
 
@@ -400,7 +414,7 @@ function Promises() {
           key={one.title}
           className="glass-card flex items-center gap-3 rounded-3xl p-3.5 sm:p-4"
         >
-          <span className="bg-brand-tint text-brand grid size-11 shrink-0 place-items-center rounded-2xl">
+          <span className="bg-brand-tint-2 text-brand-fg grid size-11 shrink-0 place-items-center rounded-2xl">
             <one.icon />
           </span>
           <span className="min-w-0">
@@ -431,7 +445,7 @@ function CategoryRail({ categories }: { categories: ShopCategory[] }) {
           key={category.id}
           href={`/categories/${encodeURIComponent(category.slug)}`}
           role="listitem"
-          className="glass-card hover-lift group flex w-28 flex-col items-center gap-2.5 rounded-3xl p-3 text-center sm:w-32"
+          className="glass-card hover-lift brand-hover group flex w-28 flex-col items-center gap-2.5 rounded-3xl p-3 text-center sm:w-32"
         >
           <span className="bg-page-tint grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl sm:size-20">
             {category.image !== null ? (
@@ -451,7 +465,7 @@ function CategoryRail({ categories }: { categories: ShopCategory[] }) {
           </span>
 
           <span
-            className="group-hover:text-brand text-xs leading-4 font-medium transition"
+            className="group-hover:text-brand-fg text-xs leading-4 font-medium transition"
             data-clamp="2"
           >
             {category.name}

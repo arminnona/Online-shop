@@ -1,7 +1,9 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { setUnauthenticatedHandler } from "@/lib/api/client";
 
 import { ApiError } from "@/lib/api/errors";
 
@@ -37,6 +39,18 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+
+  useEffect(() => {
+    // نشست وسط کار تمام شد: کاربر را از کش برمی‌داریم تا رابط «وارد نشده» را
+    // نشان دهد. refetch نمی‌کنیم، چون خودِ /me هم ۴۰۱ می‌دهد و حلقه می‌شد.
+    setUnauthenticatedHandler(() => {
+      if (client.getQueryData(["auth", "me"]) != null) {
+        client.setQueryData(["auth", "me"], null);
+      }
+    });
+
+    return () => setUnauthenticatedHandler(null);
+  }, [client]);
 
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

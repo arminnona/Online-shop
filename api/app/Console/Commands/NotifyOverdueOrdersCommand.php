@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Identity\Sms\SmsDriver;
 use App\Models\Order;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * یادآوری سفارش‌های معوق.
@@ -28,6 +31,11 @@ use Illuminate\Console\Command;
  */
 final class NotifyOverdueOrdersCommand extends Command
 {
+    public function __construct(private readonly SmsDriver $sms)
+    {
+        parent::__construct();
+    }
+
     protected $signature = 'shop:notify-overdue {--resend-after-hours=24 : فاصله کمینه دو یادآوری}';
 
     protected $description = 'یادآوری سفارش‌های معوق به مشتری';
@@ -46,17 +54,42 @@ final class NotifyOverdueOrdersCommand extends Command
             ->with('customer.user')
             ->get();
 
+        $sent = 0;
+
         foreach ($orders as $order) {
             $this->components->twoColumnDetail(
                 $order->number,
                 sprintf('%s ریال مانده', number_format($order->outstandingRial())),
             );
 
-            // جای ارسال پیامک واقعی (فاز ۲).
+            $mobile = $order->customer?->user?->mobile;
+
+            if ($mobile === null || $mobile === '') {
+                $this->warn("سفارش {$order->number}: شماره موبایل ندارد؛ یادآوری ثبت نشد.");
+
+                continue;
+            }
+
+            // زمان یادآوری فقط وقتی ثبت می‌شود که درایور پیامک واقعاً
+            // ارسال را پذیرفته باشد؛ وگرنه اجرای بعدی دوباره تلاش می‌کند.
+            try {
+                $this->sms->send($mobile, sprintf(
+                    'یادآوری: مهلت پرداخت سفارش %s گذشته است. مانده: %s ریال.',
+                    $order->number,
+                    number_format($order->outstandingRial()),
+                ));
+            } catch (Throwable $exception) {
+                Log::warning('overdue sms failed', ['order' => $order->number, 'error' => $exception->getMessage()]);
+                $this->warn("سفارش {$order->number}: ارسال پیامک ناموفق بود.");
+
+                continue;
+            }
+
             $order->update(['overdue_notified_at' => now()]);
+            $sent++;
         }
 
-        $this->info("یادآوری معوق: {$orders->count()} سفارش");
+        $this->info("یادآوری معوق: {$sent} از {$orders->count()} سفارش ارسال شد");
 
         return self::SUCCESS;
     }

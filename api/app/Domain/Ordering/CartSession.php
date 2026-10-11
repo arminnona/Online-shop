@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Models\Cart;
-use App\Models\CartItem;
 use App\Models\Customer;
 use Illuminate\Support\Facades\DB;
 
@@ -95,21 +94,25 @@ final class CartSession
         }
 
         return DB::transaction(function () use ($guest, $customer): Cart {
+            // قفل سبد مهمان: دو ورود هم‌زمان با یک توکن، کالاها را دو بار جمع نکنند.
+            $locked = Cart::query()->whereKey($guest->id)->lockForUpdate()->first();
+
+            if ($locked === null) {
+                return Cart::query()->firstOrCreate(
+                    ['customer_id' => $customer->id],
+                    ['last_activity_at' => now()],
+                )->load('items');
+            }
+
+            $guest->load('items');
+
             $mine = Cart::query()->firstOrCreate(
                 ['customer_id' => $customer->id],
                 ['last_activity_at' => now()],
             );
 
             foreach ($guest->items as $item) {
-                $row = CartItem::query()->firstOrNew([
-                    'cart_id' => $mine->id,
-                    'item_type' => $item->item_type,
-                    'item_id' => $item->item_id,
-                    'unit_id' => $item->unit_id,
-                ]);
-
-                $row->qty = ($row->qty ?? 0) + $item->qty;
-                $row->save();
+                $this->addItem($mine, $item->item_type, $item->item_id, $item->unit_id, $item->qty);
             }
 
             // سبد مهمان با همان توکن نباید دوباره قابل استفاده بماند،
@@ -120,5 +123,29 @@ final class CartSession
 
             return $mine->load('items');
         });
+    }
+
+    /** سقف تعداد یک ردیف؛ همان سقف اعتبارسنجی درخواست. */
+    public const MAX_QTY = 999999;
+
+    /**
+     * افزودن (جمع‌شدن) یک کالا در سبد، اتمیک و بدون ریسک ردیف تکراری.
+     *
+     * `INSERT ... ON CONFLICT` روی ایندکس یکتای عبارتی (`COALESCE(unit_id, 0)`)
+     * کار می‌کند، پس دو افزودن هم‌زمان یا واحد خالی ردیف دوم نمی‌سازند.
+     * جمع تعداد از `MAX_QTY` بالاتر نمی‌رود تا سرریز نشود.
+     */
+    public function addItem(Cart $cart, string $itemType, int $itemId, ?int $unitId, int $qty): void
+    {
+        $qty = max(1, min($qty, self::MAX_QTY));
+        $now = now();
+
+        DB::statement(
+            'INSERT INTO cart_items (cart_id, item_type, item_id, unit_id, qty, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (cart_id, item_type, item_id, (COALESCE(unit_id, 0)))
+             DO UPDATE SET qty = LEAST(cart_items.qty + EXCLUDED.qty, ?), updated_at = EXCLUDED.updated_at',
+            [$cart->id, $itemType, $itemId, $unitId, $qty, $now, $now, self::MAX_QTY],
+        );
     }
 }

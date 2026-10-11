@@ -1,6 +1,16 @@
 import { ApiError, type ApiErrorBody } from "./errors";
 
 /**
+ * هنگام ۴۰۱ روی درخواستی غیر از /me، نشست تمام شده است؛ برنامه (QueryProvider)
+ * یک شنونده می‌گذارد تا کش کاربر خالی شود و رابط به حالت «وارد نشده» برگردد.
+ */
+let onUnauthenticated: (() => void) | null = null;
+
+export function setUnauthenticatedHandler(handler: (() => void) | null): void {
+  onUnauthenticated = handler;
+}
+
+/**
  * تنها راه حرف زدن با بک‌اند.
  *
  * - فرانت و API روی یک دامنه‌اند، پس کوکی Sanctum کافی است و توکنی در
@@ -70,6 +80,25 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   }
 
   return url;
+}
+
+/**
+ * آدرس یک مسیر API برای لینک‌ها و دانلودهای مرورگر. همیشه پایه عمومی است
+ * (`NEXT_PUBLIC_API_URL`)، حتی هنگام رندر سمت سرور، تا HTML سرور و کلاینت
+ * یکی باشند و آدرس داخلی داکر به مرورگر نرسد.
+ */
+export function apiUrl(path: string, query?: RequestOptions["query"]): string {
+  const base = (process.env.NEXT_PUBLIC_API_URL ?? "/api/v1").replace(/\/+$/, "");
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  const qs = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null && value !== "") {
+      qs.append(key, String(value));
+    }
+  }
+
+  return `${base}${suffix}${qs.size > 0 ? `?${qs.toString()}` : ""}`;
 }
 
 /** مسیر گرفتن کوکی CSRF. زیر /api نیست، پس آدرسش را جدا می‌سازیم. */
@@ -175,6 +204,17 @@ async function sendRequest<T>(
 
   if (!response.ok) {
     const error = (payload ?? {}) as ApiErrorBody;
+
+    // خود /me و درخواست‌های ورود ۴۰۱ می‌دهند و این حالت عادی است؛ بقیه یعنی
+    // نشست وسط کار تمام شده. بدون این استثنا، پاسخ /me دوباره خودش را صدا می‌زد.
+    if (
+      response.status === 401 &&
+      !isServer &&
+      !path.startsWith("/shop/auth/")
+    ) {
+      onUnauthenticated?.();
+    }
+
     throw new ApiError(
       response.status,
       error.code ?? "SERVER_ERROR",

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Catalog;
 
+use App\Exceptions\ApiException;
 use App\Models\Category;
 use App\Models\Product;
+use App\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -91,9 +93,32 @@ final readonly class SaveProduct
      */
     private function applyAttributes(Product $product, ?array $values): void
     {
-        // null یعنی «این بخش از فرم فرستاده نشده»، پس مقدار قبلی می‌ماند.
+        $becomesComplete = $product->status->requiresCompleteData()
+            && $product->isDirty(['status', 'category_id']);
+
+        // انتشار: همان شرط «انتشار گروهی» — دسته، واحد و قیمت بیشتر از صفر.
+        if ($product->status === ProductStatus::Active
+            && $product->isDirty(['status', 'category_id', 'unit_id', 'base_price_rial'])) {
+            $missing = $this->missingForPublish($product);
+
+            if ($missing !== null) {
+                throw ApiException::unprocessable(
+                    ErrorCode::VALIDATION_FAILED,
+                    $missing,
+                    ['status' => [$missing]],
+                );
+            }
+        }
+
+        // null یعنی «این بخش از فرم فرستاده نشده»، پس مقدار قبلی می‌ماند —
+        // مگر دسته یا وضعیت عوض شده باشد که باید مقدار فعلی دوباره
+        // سنجیده شود (مشخصه اجباری دسته تازه، یا انتشار پیش‌نویس).
         if ($values === null) {
-            return;
+            if ($becomesComplete && $product->category_id !== null) {
+                $values = $product->attributeValues();
+            } else {
+                return;
+            }
         }
 
         $categoryId = $product->category_id;
@@ -115,6 +140,23 @@ final readonly class SaveProduct
                 ! $product->status->requiresCompleteData(),
             ),
         );
+    }
+
+    private function missingForPublish(Product $product): ?string
+    {
+        if ($product->category_id === null) {
+            return 'دسته ندارد و بدون دسته منتشر نمی‌شود.';
+        }
+
+        if ($product->unit_id === null) {
+            return 'واحد فروش ندارد.';
+        }
+
+        if ($product->base_price_rial <= 0) {
+            return 'قیمت پایه باید بیشتر از صفر باشد تا منتشر شود.';
+        }
+
+        return null;
     }
 
     /**

@@ -95,6 +95,12 @@ final class SavePriceRows
         $this->record($item, null, null, $oldPriceRial, $newPriceRial);
     }
 
+    /** ردیف اولِ تاریخچه برای کالای تازه‌ساخته (قیمت قبلی ندارد). */
+    public function recordInitialBase(Model $item, int $priceRial): void
+    {
+        $this->record($item, null, null, null, $priceRial);
+    }
+
     private function record(
         Model $item,
         ?int $groupId,

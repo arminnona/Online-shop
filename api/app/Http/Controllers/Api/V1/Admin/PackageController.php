@@ -9,6 +9,7 @@ use App\Domain\Catalog\PackageShareMode;
 use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Catalog\SavePackage;
+use App\Domain\Pricing\SavePriceRows;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PackageRequest;
@@ -17,8 +18,10 @@ use App\Models\CustomerGroup;
 use App\Models\Package;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
+use App\Support\Like;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * مدیریت پکیج‌ها.
@@ -34,6 +37,7 @@ class PackageController extends Controller
         private readonly SavePackage $savePackage,
         private readonly PackageCapacity $capacity,
         private readonly PackageShares $shares,
+        private readonly SavePriceRows $priceHistory,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -41,7 +45,7 @@ class PackageController extends Controller
         $query = Package::query()->with(['items.product', 'primaryImage']);
 
         if ($request->filled('q')) {
-            $query->where('name', 'ILIKE', '%'.$request->string('q')->toString().'%');
+            $query->where('name', 'ILIKE', Like::contains(mb_substr($request->string('q')->toString(), 0, 100)));
         }
 
         if ($request->filled('status')) {
@@ -80,13 +84,19 @@ class PackageController extends Controller
 
     public function store(PackageRequest $request): JsonResponse
     {
-        $package = $this->savePackage->create(
-            $request->packageAttributes(),
-            $request->packageItems(),
-            $request->has('visible_group_ids')
-                ? array_map('intval', $request->input('visible_group_ids') ?? [])
-                : null,
-        );
+        $package = DB::transaction(function () use ($request): Package {
+            $created = $this->savePackage->create(
+                $request->packageAttributes(),
+                $request->packageItems(),
+                $request->has('visible_group_ids')
+                    ? array_map('intval', $request->input('visible_group_ids') ?? [])
+                    : null,
+            );
+
+            $this->priceHistory->recordInitialBase($created, (int) $created->base_price_rial);
+
+            return $created;
+        });
 
         $package->load(['items.product', 'visibilityRules']);
 
@@ -98,14 +108,23 @@ class PackageController extends Controller
 
     public function update(PackageRequest $request, Package $package): JsonResponse
     {
-        $package = $this->savePackage->update(
-            $package,
-            $request->packageAttributes(),
-            $request->packageItems(),
-            $request->has('visible_group_ids')
-                ? array_map('intval', $request->input('visible_group_ids') ?? [])
-                : null,
-        );
+        // دسترسی تغییر قیمت در `PackageRequest::authorize` سنجیده شده.
+        $oldPrice = (int) $package->base_price_rial;
+
+        $package = DB::transaction(function () use ($request, $package, $oldPrice): Package {
+            $saved = $this->savePackage->update(
+                $package,
+                $request->packageAttributes(),
+                $request->packageItems(),
+                $request->has('visible_group_ids')
+                    ? array_map('intval', $request->input('visible_group_ids') ?? [])
+                    : null,
+            );
+
+            $this->priceHistory->recordBaseChange($saved, $oldPrice, (int) $saved->base_price_rial);
+
+            return $saved;
+        });
 
         $package->load(['items.product', 'visibilityRules']);
 

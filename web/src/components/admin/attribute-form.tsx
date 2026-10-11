@@ -23,25 +23,37 @@ import {
  *
  * @see docs/SPEC.md بخش ۳
  */
+export type AttributeTemplate = {
+  name: string;
+  key: string;
+  type: AttributeTypeName;
+  unit_label?: string;
+  options?: string[];
+  is_filterable?: boolean;
+};
+
 export function AttributeForm({
   categoryId,
   attribute,
+  template,
   onClose,
 }: {
   categoryId: number;
   attribute: AttributeDefinition | null;
+  /** پیش‌فرض‌های فرم برای مشخصه تازه (قالب‌های پیشنهادی). */
+  template?: AttributeTemplate | null;
   onClose: () => void;
 }) {
   const types = useAttributeTypes();
   const save = useSaveAttribute(categoryId, attribute?.id ?? null);
 
-  const [name, setName] = useState(attribute?.name ?? "");
-  const [key, setKey] = useState(attribute?.key ?? "");
-  const [type, setType] = useState<AttributeTypeName>(attribute?.type ?? "text");
-  const [unitLabel, setUnitLabel] = useState(attribute?.unit_label ?? "");
+  const [name, setName] = useState(attribute?.name ?? template?.name ?? "");
+  const [key, setKey] = useState(attribute?.key ?? template?.key ?? "");
+  const [type, setType] = useState<AttributeTypeName>(attribute?.type ?? template?.type ?? "text");
+  const [unitLabel, setUnitLabel] = useState(attribute?.unit_label ?? template?.unit_label ?? "");
   const [isRequired, setIsRequired] = useState(attribute?.is_required ?? false);
-  const [isFilterable, setIsFilterable] = useState(attribute?.is_filterable ?? false);
-  const [optionsText, setOptionsText] = useState((attribute?.options ?? []).join("\n"));
+  const [isFilterable, setIsFilterable] = useState(attribute?.is_filterable ?? template?.is_filterable ?? false);
+  const [optionsText, setOptionsText] = useState((attribute?.options ?? template?.options ?? []).join("\n"));
 
   // تا فهرست نوع‌ها نرسیده، از خود نوع حدس می‌زنیم تا فرم خالی نماند.
   const needsOptions =

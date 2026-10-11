@@ -82,6 +82,15 @@ export function IconArrowRight(props: IconProps) {
   );
 }
 
+/** خروج از حساب — در راست‌به‌چپ، پیکان رو به بیرونِ در است. */
+export function IconLogout(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M14 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8M18 15l3-3-3-3M21 12H10" />
+    </Svg>
+  );
+}
+
 export function IconArrowUp(props: IconProps) {
   return (
     <Svg {...props}>
@@ -119,10 +128,21 @@ export function IconUser(props: IconProps) {
   );
 }
 
-export function IconHeart(props: IconProps) {
+export function IconHeart({
+  filled = false,
+  ...props
+}: IconProps & { filled?: boolean }) {
   return (
-    <Svg {...props}>
+    <Svg {...props} fill={filled ? "currentColor" : "none"}>
       <path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9Z" />
+    </Svg>
+  );
+}
+
+export function IconStar({ filled = false, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <Svg {...props} fill={filled ? "currentColor" : "none"}>
+      <path d="m12 3 2.6 5.6 6 .7-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6-4.4-4.2 6-.7L12 3Z" />
     </Svg>
   );
 }

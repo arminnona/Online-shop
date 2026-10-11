@@ -76,12 +76,14 @@ export interface CheckoutAddress {
 }
 
 export interface CheckoutInfo {
+  customer_name: string | null;
   totals: CartTotals;
   blocked_lines: { name: string; problem: string | null }[];
   addresses: CheckoutAddress[];
   group: {
     name: string;
     allow_cheque: boolean;
+    allowed_methods: string[];
     payment_deadline_hours: number | null;
   };
 }
@@ -119,6 +121,22 @@ export function useCheckout(enabled = true) {
 
 /* ─── نوشتن ──────────────────────────────────────────────────────────── */
 
+/*
+ | عمل‌های سبد پشت‌سرهم اجرا می‌شوند، نه هم‌زمان: دو کلیک سریع روی «+»
+ | دو درخواست موازی می‌ساخت و پاسخی که دیرتر برمی‌گشت (نه لزوماً آخرین
+ | درخواست) سبد را می‌نوشت. با صف، ترتیب اجرا همان ترتیب فرستادن است و
+ | فقط پاسخ **آخرین** درخواست در کش می‌نشیند.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+let lastIssued = 0;
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+
+  return run;
+}
+
 /**
  * پاسخ هر عمل، خودِ سبد تازه است و مستقیم در کش می‌نشیند — یک رفت‌وبرگشت
  * کمتر از «باطل کن و دوباره بگیر».
@@ -127,9 +145,22 @@ function useCartMutation<TInput>(mutationFn: (input: TInput) => Promise<Cart>) {
   const queryClient = useQueryClient();
 
   return useMutation<Cart, unknown, TInput>({
-    mutationFn,
-    onSuccess: (cart) => {
-      queryClient.setQueryData(cartKeys.cart, cart);
+    mutationFn: async (input) => {
+      const mine = ++lastIssued;
+
+      // خواندن سبدی که هنوز در راه است، بعد از نوشتن ما کهنه می‌شود.
+      await queryClient.cancelQueries({ queryKey: cartKeys.cart });
+
+      const cart = await enqueue(() => mutationFn(input));
+
+      // اگر درخواست تازه‌تری فرستاده شده، پاسخ او آخرین حرف را می‌زند.
+      if (mine === lastIssued) {
+        queryClient.setQueryData(cartKeys.cart, cart);
+      }
+
+      return cart;
+    },
+    onSuccess: () => {
       // صفحه پرداخت هم جمع و ردیف‌های مشکل‌دار را از همین سبد می‌سازد.
       void queryClient.invalidateQueries({ queryKey: cartKeys.checkout });
     },
@@ -178,13 +209,23 @@ export function useClearCart() {
 export function usePlaceOrder() {
   const queryClient = useQueryClient();
 
-  return useMutation<PlacedOrder, unknown, { addressId?: number | null; note?: string }>({
-    mutationFn: async ({ addressId, note }) =>
+  return useMutation<PlacedOrder, unknown, {
+    addressId?: number | null;
+    note?: string;
+    customerName?: string;
+    idempotencyKey?: string;
+  }>({
+    mutationFn: async ({ addressId, note, customerName, idempotencyKey }) =>
       (
-        await api.post<{ order: PlacedOrder }>("/shop/checkout", {
-          address_id: addressId ?? undefined,
-          note: note === "" ? undefined : note,
-        })
+        await api.post<{ order: PlacedOrder }>(
+          "/shop/checkout",
+          {
+            address_id: addressId ?? undefined,
+            note: note === "" ? undefined : note,
+            customer_name: customerName === "" ? undefined : customerName,
+          },
+          { idempotencyKey },
+        )
       ).data.order,
     onSuccess: () => {
       /*

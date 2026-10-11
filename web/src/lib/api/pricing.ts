@@ -81,6 +81,9 @@ export interface PricingDocument {
   sku: string;
   base_price_rial: number;
 
+  /** خالی یعنی این کالا اعتبار نمی‌دهد؛ یک عدد مشترک برای همه گروه‌هاست. */
+  credit_cap_per_unit_rial: number | null;
+
   /** پکیج معافیت ندارد: مالیاتش از هر جزء جدا حساب می‌شود. */
   is_tax_exempt: boolean | null;
 
@@ -96,6 +99,7 @@ export interface PricingRow {
   sku: string;
   status: ItemStatus;
   base_price_rial: number;
+  credit_cap_per_unit_rial: number | null;
   public_price_rial: number;
   compare_at_rial: number | null;
   price_source: PriceSource;
@@ -114,6 +118,7 @@ export type PricingFilters = {
 
 export type PricingInput = {
   base_price_rial: number;
+  credit_cap_per_unit_rial: number | null;
   groups: { group_id: number; rows: PriceTier[] }[];
   festival: FestivalInput | null;
   limits: ({ group_id: number } & PurchaseLimit)[];
@@ -214,6 +219,6 @@ export function useSaveShopSettings() {
           settings,
         })
       ).data,
-    [pricingKeys.settings],
+    [pricingKeys.settings, ["shop", "payment-info"], ["shop", "brand"]],
   );
 }

@@ -58,6 +58,33 @@ it('creates a package with its components', function (): void {
     expect($response->json('data.capacity'))->toBe(3);
 });
 
+it('saves a credit cap independent of its components, and clears it when sent empty', function (): void {
+    $product = productWithStock(10);
+
+    $response = $this->postJson('/api/v1/admin/packages', [
+        'name' => 'پکیج تست قند خون',
+        'status' => 'active',
+        'base_price_rial' => 20_000_000,
+        'credit_cap_per_unit_rial' => 50_000,
+        'items' => [['product_id' => $product->id, 'qty' => 1]],
+    ])->assertCreated();
+
+    expect($response->json('data.package.credit_cap_per_unit_rial'))->toBe(50_000);
+
+    $package = Package::find($response->json('data.package.id'));
+
+    $this->putJson('/api/v1/admin/packages/'.$package->id, [
+        'name' => $package->name,
+        'status' => 'active',
+        'base_price_rial' => 20_000_000,
+        'credit_cap_per_unit_rial' => null,
+        'items' => [['product_id' => $product->id, 'qty' => 1]],
+    ])->assertOk()
+        ->assertJsonPath('data.package.credit_cap_per_unit_rial', null);
+
+    expect($package->fresh()->credit_cap_per_unit_rial)->toBeNull();
+});
+
 it('reports capacity in the list without storing it', function (): void {
     $product = productWithStock(7);
     $package = Package::factory()->create();

@@ -124,7 +124,12 @@
                         </div>
                     @endif
                 </td>
-                <td class="num">{{ number_format($line->qty) }}</td>
+                <td class="num">
+                    {{ number_format($line->qty) }}
+                    @if ($line->returned_qty > 0)
+                        <div class="small muted">مرجوعی: {{ number_format($line->returned_qty) }} — خالص: {{ number_format($line->qty - $line->returned_qty) }}</div>
+                    @endif
+                </td>
                 <td class="num">{{ $line->unit_name ?: '—' }}</td>
                 <td class="num">{{ $toman($line->unitPriceForUnitRial()) }}</td>
                 <td class="num">{{ $toman($line->net_rial) }}</td>

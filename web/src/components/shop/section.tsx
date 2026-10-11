@@ -33,13 +33,17 @@ export function SectionHeader({
   tone?: "brand" | "rose" | "amber";
 }) {
   const tones = {
-    brand: "bg-brand-tint text-brand",
+    brand: "bg-brand-tint-2 text-brand-fg",
     rose: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
     amber: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
   } as const;
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <span
+        aria-hidden
+        className="from-brand to-brand-soft h-7 w-1 shrink-0 rounded-full bg-gradient-to-b"
+      />
       {icon !== undefined && (
         <span
           className={cn(
@@ -61,7 +65,7 @@ export function SectionHeader({
       {href !== undefined && (
         <Link
           href={href}
-          className="text-brand hover:bg-brand-tint flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium transition"
+          className="text-brand-fg hover:bg-brand-tint flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium transition"
         >
           {hrefLabel}
           <IconArrowLeft className="size-3.5" />

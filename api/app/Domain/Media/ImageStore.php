@@ -63,9 +63,15 @@ final class ImageStore
      *
      * حجم فایل را درخواست اعتبارسنجی می‌کند، ولی یک PNG پنج‌مگابایتی
      * می‌تواند ۲۰۰ مگاپیکسل باشد و هنگام باز شدن در حافظه، PHP را
-     * بکشد. اینجا جلوی همان گرفته می‌شود.
+     * بکشد.
+     *
+     * GD هر پیکسل را حدود ۴ بایت (truecolor) نگه می‌دارد و هنگام
+     * کوچک‌کردن و چرخاندن EXIF دو یا سه نسخه هم‌زمان در حافظه‌اند:
+     * ۲۰ مگاپیکسل ≈ ۸۰ مگابایت برای یک نسخه، ≈ ۲۴۰ مگابایت در اوج، که
+     * زیر `memory_limit` معمول (۵۱۲ مگابایت) می‌ماند. ۵۰ مگاپیکسل
+     * همان را از سقف رد می‌کرد.
      */
-    private const MAX_PIXELS = 50_000_000;
+    private const MAX_PIXELS = 20_000_000;
 
     /**
      * @param  string  $folder  پوشه نسبی، مثل `product/12`
@@ -93,6 +99,12 @@ final class ImageStore
         }
 
         $source = $this->read($path, $type);
+
+        // گوشی عکس را «خوابیده» ذخیره می‌کند و جهتش را در EXIF می‌نویسد.
+        // چون بازنویسی EXIF را دور می‌اندازد، باید قبل از آن اعمال شود.
+        if ($type === IMAGETYPE_JPEG) {
+            $source = $this->applyExifOrientation($source, $path);
+        }
 
         try {
             $disk = Storage::disk('media');
@@ -167,6 +179,50 @@ final class ImageStore
         }
 
         return $image;
+    }
+
+    /**
+     * چرخاندن تصویر JPEG بر اساس برچسب جهت EXIF (فقط اگر افزونه exif باشد).
+     */
+    private function applyExifOrientation(GdImage $image, string $path): GdImage
+    {
+        if (! function_exists('exif_read_data') || ! function_exists('imagerotate')) {
+            return $image;
+        }
+
+        $exif = @exif_read_data($path);
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+
+        $angle = match ($orientation) {
+            3, 4 => 180,
+            6, 5 => -90,
+            8, 7 => 90,
+            default => 0,
+        };
+
+        $flip = in_array($orientation, [2, 4, 5, 7], true);
+
+        if ($angle === 0 && ! $flip) {
+            return $image;
+        }
+
+        if ($flip && function_exists('imageflip')) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        }
+
+        if ($angle === 0) {
+            return $image;
+        }
+
+        $rotated = imagerotate($image, $angle, 0);
+
+        if ($rotated === false) {
+            return $image;
+        }
+
+        imagedestroy($image);
+
+        return $rotated;
     }
 
     /** کوچک کردن تا هر دو ضلع از `$box` کمتر شوند؛ بزرگ‌نمایی هرگز. */

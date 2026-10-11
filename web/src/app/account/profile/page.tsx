@@ -43,7 +43,7 @@ function Form({
   save,
 }: {
   initial: {
-    name: string;
+    name: string | null;
     mobile: string;
     group_name: string;
     invoice_name: string | null;
@@ -52,7 +52,7 @@ function Form({
   };
   save: ReturnType<typeof useSaveProfile>;
 }) {
-  const [name, setName] = useState(initial.name);
+  const [name, setName] = useState(initial.name ?? "");
   const [invoiceName, setInvoiceName] = useState(initial.invoice_name ?? "");
   const [nationalId, setNationalId] = useState(initial.national_id ?? "");
   const [economicCode, setEconomicCode] = useState(initial.economic_code ?? "");

@@ -137,6 +137,12 @@ return [
         'orders.min_total_rial' => 0,
 
         /*
+        | لغو خودکار سفارش پرداخت‌نشده: این‌قدر ساعت بعد از پایان مهلت
+        | پرداخت. صفر یعنی خاموش (سفارش فقط دستی لغو می‌شود).
+        */
+        'orders.auto_cancel_hours' => 0,
+
+        /*
         | اطلاعات فروشنده روی فاکتور (SPEC بخش ۱۶).
         |
         | خالی می‌مانند تا ادمین در تنظیمات پرشان کند؛ فاکتور با مقدار
@@ -152,11 +158,26 @@ return [
         | تغییرند.» رنگ خالی یعنی همان سرمه‌ای پیش‌فرض قالب.
         */
         'brand.tagline' => '',
-        'brand.primary_color' => '',
+        'brand.primary_color' => '', // قدیمی: فقط جایگزین theme.shop_color اگر آن خالی باشد
+        'theme.shop_color' => '',
+        'theme.admin_color' => '',
         'brand.national_id' => '',
         'brand.economic_code' => '',
         'brand.address' => '',
         'brand.phone' => '',
+
+        /*
+        | اطلاعات پرداخت برای مشتری (کارت‌به‌کارت، چک، فیش). خالی یعنی
+        | آن روش در صفحه پرداخت اطلاعاتی نشان نمی‌دهد.
+        */
+        'payment.card_number' => '',
+        'payment.card_holder' => '',
+        'payment.cheque_payee' => '',
+        'payment.cheque_note' => '',
+        'payment.receipt_note' => '',
+        'payment.instructions.receipt' => '',
+        'payment.instructions.card_transfer' => '',
+        'payment.instructions.cheque' => '',
     ],
 
     /*
@@ -165,7 +186,7 @@ return [
     | @see docs/ARCHITECTURE.md بخش ۷
     */
     'otp' => [
-        'length' => 5,
+        'length' => 6,
 
         // کد پس از ۲ دقیقه منقضی می‌شود
         'ttl_seconds' => 120,
@@ -178,6 +199,11 @@ return [
 
         // حداکثر ۵ کد در ساعت برای هر شماره
         'max_per_hour' => 5,
+
+        // سقف روزانه (۲۴ ساعت گذشته) برای هر شماره و برای هر IP؛ جلوی
+        // پیامک‌بمباران و هدررفتن اعتبار پنل پیامک را می‌گیرد.
+        'max_per_mobile_per_day' => 10,
+        'max_per_ip_per_day' => 30,
     ],
 
     /*

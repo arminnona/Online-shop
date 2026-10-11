@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Exceptions\ApiException;
+use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\LimitSearchTerm;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,6 +21,8 @@ use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Exceptions\UnauthorizedException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -49,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ability' => CheckForAnyAbility::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
+            'search.limit' => LimitSearchTerm::class,
         ]);
 
         /*
@@ -66,8 +71,24 @@ return Application::configure(basePath: dirname(__DIR__))
          */
         $middleware->redirectGuestsTo(fn (): ?string => null);
 
-        // پشت Caddy اجرا می‌شود، پس هدرهای forwarded باید معتبر شمرده شوند.
-        $middleware->trustProxies(at: '*');
+        /*
+         | پشت Caddy اجرا می‌شود، پس هدرهای forwarded باید معتبر شمرده شوند —
+         | ولی فقط از پراکسی‌های شناخته‌شده، نه هر کسی (با '*' مهاجم می‌توانست
+         | X-Forwarded-For جعل کند و محدودیت نرخ و لاگ IP را دور بزند).
+         |
+         | TRUSTED_PROXIES: فهرست جداشده با ویرگول از IP یا CIDR. پیش‌فرض
+         | بازه‌های خصوصی است که شبکه داخلی docker را می‌پوشاند.
+         */
+        $middleware->trustProxies(at: array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env(
+                'TRUSTED_PROXIES',
+                '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1',
+            )),
+        ))));
+
+        // کاربر غیرفعال‌شده با نشست باز، در هر درخواست بیرون انداخته می‌شود.
+        $middleware->api(append: [EnsureUserIsActive::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // این API هیچ‌وقت HTML یا ریدایرکت برنمی‌گرداند.
@@ -91,6 +112,11 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (AuthorizationException $e) {
+            return ApiResponse::error(ErrorCode::FORBIDDEN, 'به این بخش دسترسی ندارید.', 403);
+        });
+
+        // دسترسی‌ندارد، چه از abort(403) و چه از میان‌افزار spatie.
+        $exceptions->render(function (AccessDeniedHttpException|UnauthorizedException $e) {
             return ApiResponse::error(ErrorCode::FORBIDDEN, 'به این بخش دسترسی ندارید.', 403);
         });
 

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Media;
 
+use App\Exceptions\ApiException;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Package;
 use App\Models\Product;
 use Illuminate\Http\UploadedFile;
+use App\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,22 +50,40 @@ final class MediaLibrary
     {
         $stored = $this->images->store($file, $this->folderFor($item));
 
-        return DB::transaction(function () use ($item, $stored, $alt): Media {
-            /** @var Media $media */
-            $media = $item->media()->create([
-                'path' => $stored->path,
-                'alt' => $alt,
-                'width' => $stored->width,
-                'height' => $stored->height,
-                'size_bytes' => $stored->sizeBytes,
-                // اولین تصویر کالا خودش اصلی می‌شود؛ ادمین لازم نیست
-                // برای یک تصویر، آن را هم انتخاب کند.
-                'is_primary' => ! $this->hasPrimary($item),
-                'sort' => $this->nextSort($item),
-            ]);
+        try {
+            return DB::transaction(function () use ($item, $stored, $alt): Media {
+                // قفل ردیف مالک: دو آپلود هم‌زمان پشت هم می‌ایستند، پس سقف
+                // ۱۰ تصویر و «تنها یک تصویر اصلی» دیگر مسابقه نمی‌شود.
+                $item->newQuery()->whereKey($item->getKey())->lockForUpdate()->first();
 
-            return $media;
-        });
+                if ($item->media()->count() >= self::MAX_PER_ITEM) {
+                    throw ApiException::unprocessable(
+                        ErrorCode::UPLOAD_INVALID,
+                        sprintf('این کالا به سقف %d تصویر رسیده است.', self::MAX_PER_ITEM),
+                    );
+                }
+
+                /** @var Media $media */
+                $media = $item->media()->create([
+                    'path' => $stored->path,
+                    'alt' => $alt,
+                    'width' => $stored->width,
+                    'height' => $stored->height,
+                    'size_bytes' => $stored->sizeBytes,
+                    // اولین تصویر کالا خودش اصلی می‌شود؛ ادمین لازم نیست
+                    // برای یک تصویر، آن را هم انتخاب کند.
+                    'is_primary' => ! $this->hasPrimary($item),
+                    'sort' => $this->nextSort($item),
+                ]);
+
+                return $media;
+            });
+        } catch (\Throwable $e) {
+            // ردیف ساخته نشد؛ فایل بی‌صاحب روی دیسک نماند.
+            $this->images->forget($stored->path);
+
+            throw $e;
+        }
     }
 
     /** انتخاب تصویر اصلی. */
@@ -122,7 +142,10 @@ final class MediaLibrary
      */
     public function reorder(Product|Package|Category $item, array $orderedIds): void
     {
-        $owned = $item->media()->pluck('id')->all();
+        // شناسه‌ها از فرم‌دیتا ممکن است رشته بیایند؛ مقایسه سخت‌گیرانه
+        // `in_array` رشته و عدد را برابر نمی‌گرفت و ترتیب بی‌صدا اعمال نمی‌شد.
+        $owned = array_map('intval', $item->media()->pluck('id')->all());
+        $orderedIds = array_map('intval', $orderedIds);
 
         DB::transaction(function () use ($item, $orderedIds, $owned): void {
             $sort = 0;

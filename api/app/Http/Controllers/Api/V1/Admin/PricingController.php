@@ -11,8 +11,12 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PricingRequest;
 use App\Http\Resources\PricingResource;
+use App\Models\Festival;
 use App\Models\Package;
+use App\Models\PriceRow;
 use App\Models\Product;
+use App\Models\PurchaseLimit;
+use App\Models\User;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Database\Eloquent\Collection;
@@ -82,6 +86,7 @@ class PricingController extends Controller
                 'sku' => $item->getAttribute('sku'),
                 'status' => $item->getAttribute('status'),
                 'base_price_rial' => (int) $item->getAttribute('base_price_rial'),
+                'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
                 'public_price_rial' => $price->unitPriceRial,
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
@@ -112,17 +117,169 @@ class PricingController extends Controller
     public function update(PricingRequest $request, string $type, int $id): JsonResponse
     {
         $item = $this->findItem($type, $id);
+        $item->load(['priceRows', 'festival', 'purchaseLimits']);
 
-        DB::transaction(function () use ($request, $item): void {
-            $this->saveBasePrice($item, (int) $request->validated('base_price_rial'));
-            $this->saveTiers($item, $request->validated('groups', []));
-            $this->saveFestival($item, $request->validated('festival'));
-            $this->saveLimits($item, $request->validated('limits', []));
+        /** @var User $user */
+        $user = $request->user();
+        $payload = $request->validated();
+
+        $canPrices = $user->can('prices.edit');
+        $canFestival = $user->can('festivals.edit');
+        $canLimits = $user->can('limits.edit');
+
+        /*
+         | مسیر فقط «یکی از این سه» را می‌خواهد؛ هر بخش جدا اینجا بررسی
+         | می‌شود. بخشی که دسترسی‌اش نیست و مقدارش عوض شده رد می‌شود (۴۰۳)؛
+         | اگر همان مقدار فعلی را فرستاده، بی‌اثر است و نادیده گرفته می‌شود.
+         */
+        if (! $canPrices && ($this->baseChanged($item, $payload) || $this->tiersChanged($item, $payload['groups'] ?? []))) {
+            throw ApiException::forbidden('اجازه ویرایش قیمت را ندارید.');
+        }
+
+        if (! $canFestival && $this->festivalChanged($item, $request, $payload)) {
+            throw ApiException::forbidden('اجازه ویرایش جشنواره را ندارید.');
+        }
+
+        if (! $canLimits && ($this->capChanged($item, $payload) || $this->limitsChanged($item, $payload['limits'] ?? []))) {
+            throw ApiException::forbidden('اجازه ویرایش سقف خرید و اعتبار را ندارید.');
+        }
+
+        DB::transaction(function () use ($payload, $item, $canPrices, $canFestival, $canLimits): void {
+            if ($canPrices) {
+                if (array_key_exists('base_price_rial', $payload)) {
+                    $this->saveBasePrice($item, (int) $payload['base_price_rial']);
+                }
+
+                $this->saveTiers($item, $payload['groups'] ?? []);
+            }
+
+            if ($canLimits) {
+                /** @var string|int|null $cap */
+                $cap = $payload['credit_cap_per_unit_rial'] ?? null;
+                $this->saveCreditCap($item, $cap === null ? null : (int) $cap);
+                $this->saveLimits($item, $payload['limits'] ?? []);
+            }
+
+            if ($canFestival) {
+                $this->saveFestival($item, $payload['festival'] ?? null);
+            }
         });
 
         $item->load(['priceRows', 'festival', 'purchaseLimits']);
 
         return ApiResponse::resource(new PricingResource($item));
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function baseChanged(Model $item, array $payload): bool
+    {
+        return array_key_exists('base_price_rial', $payload)
+            && (int) $payload['base_price_rial'] !== (int) $item->getAttribute('base_price_rial');
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function capChanged(Model $item, array $payload): bool
+    {
+        if (! array_key_exists('credit_cap_per_unit_rial', $payload)) {
+            return false;
+        }
+
+        $new = $payload['credit_cap_per_unit_rial'];
+        $old = $item->getAttribute('credit_cap_per_unit_rial');
+
+        return ($new === null ? null : (int) $new) !== ($old === null ? null : (int) $old);
+    }
+
+    /** @param array<int, array<string, mixed>> $groups */
+    private function tiersChanged(Model $item, array $groups): bool
+    {
+        foreach ($groups as $group) {
+            $groupId = (int) $group['group_id'];
+
+            $new = collect($group['rows'] ?? [])
+                ->map(fn (array $row): string => (int) $row['min_qty'].':'.(int) $row['price_rial'])
+                ->sort()->values()->all();
+
+            $old = $item->getRelation('priceRows')
+                ->where('group_id', $groupId)
+                ->map(fn (PriceRow $row): string => $row->min_qty.':'.$row->price_rial)
+                ->sort()->values()->all();
+
+            if ($new !== $old) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param array<int, array<string, mixed>> $limits */
+    private function limitsChanged(Model $item, array $limits): bool
+    {
+        $normalize = static fn (array $values): array => array_map(
+            static fn (mixed $value): ?int => $value === null ? null : (int) $value,
+            $values,
+        );
+
+        foreach ($limits as $limit) {
+            $groupId = (int) $limit['group_id'];
+
+            $new = [
+                'min_qty' => $limit['min_qty'] ?? null,
+                'max_per_order' => $limit['max_per_order'] ?? null,
+                'max_per_month' => $limit['max_per_month'] ?? null,
+                'step' => $limit['step'] ?? null,
+            ];
+
+            /** @var PurchaseLimit|null $existing */
+            $existing = $item->getRelation('purchaseLimits')->firstWhere('group_id', $groupId);
+
+            $old = [
+                'min_qty' => $existing?->min_qty,
+                'max_per_order' => $existing?->max_per_order,
+                'max_per_month' => $existing?->max_per_month,
+                'step' => $existing?->step,
+            ];
+
+            if ($normalize($new) !== $normalize($old)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * بدون کلید `festival` برای کاربر بی‌دسترسی یعنی «دست نزده»، نه «حذف».
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function festivalChanged(Model $item, PricingRequest $request, array $payload): bool
+    {
+        if (! array_key_exists('festival', $request->all())) {
+            return false;
+        }
+
+        /** @var Festival|null $existing */
+        $existing = $item->getRelation('festival');
+        $new = $payload['festival'] ?? null;
+
+        if ($new === null || $new === []) {
+            return $existing !== null;
+        }
+
+        if ($existing === null) {
+            return true;
+        }
+
+        $time = static fn (mixed $value): ?int => $value === null || $value === '' ? null : strtotime((string) $value);
+
+        return $existing->discount_type->value !== (string) $new['discount_type']
+            || $existing->percent_bp !== (isset($new['percent_bp']) ? (int) $new['percent_bp'] : null)
+            || $existing->amount_rial !== (isset($new['amount_rial']) ? (int) $new['amount_rial'] : null)
+            || (bool) $existing->is_active !== (bool) ($new['is_active'] ?? true)
+            || $time($existing->starts_at) !== $time($new['starts_at'] ?? null)
+            || $time($existing->ends_at) !== $time($new['ends_at'] ?? null);
     }
 
     private function saveBasePrice(Model $item, int $newPrice): void
@@ -136,6 +293,24 @@ class PricingController extends Controller
         $item->forceFill(['base_price_rial' => $newPrice])->save();
 
         $this->saver->recordBaseChange($item, $old, $newPrice);
+    }
+
+    /**
+     * سقف اعتبار هر واحد — یک عدد مشترک برای همه گروه‌ها.
+     *
+     * خالی یعنی این کالا اعتبار نمی‌دهد؛ تاریخچه جدا ندارد چون خودِ
+     * مدل (`Product`/`Package`) این ستون را در `logOnly` فعالیتش دارد.
+     */
+    private function saveCreditCap(Model $item, ?int $cap): void
+    {
+        /** @var int|null $old */
+        $old = $item->getAttribute('credit_cap_per_unit_rial');
+
+        if ($old === $cap) {
+            return;
+        }
+
+        $item->forceFill(['credit_cap_per_unit_rial' => $cap])->save();
     }
 
     /**

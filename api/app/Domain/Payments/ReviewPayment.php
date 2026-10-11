@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Ordering\AdvanceStage;
+use App\Domain\Ordering\OrderStage;
+use App\Domain\Ordering\RecognizeOrderEarnings;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\Payment;
@@ -21,10 +24,18 @@ use Illuminate\Support\Facades\DB;
  * **وضعیت چک اینجا عوض نمی‌شود.** تأیید پرداخت یعنی حسابدار چک را دیده
  * و پذیرفته؛ پاس شدن یک رویداد بانکی بعدی است (`UpdateChequeStatus`).
  *
+ * **تأیید، وقتی بدهی را صفر کند، خودش سفارش را تأیید می‌کند.** پیش از
+ * این کارمند جدا دکمه «تأیید سفارش» را هم می‌زد — یعنی می‌شد سفارشی
+ * بدهکار را دستی تأیید کرد. حالا مسیر ورود به «تأییدشده» فقط همین‌جاست
+ * (خواسته کاربر، ۱۴۰۵/۰۷/۱۲): صفحه سفارش‌ها فقط مراحل بعد از پرداخت را
+ * نشان می‌دهد.
+ *
  * @see docs/SPEC.md بخش ۱۴
  */
 final class ReviewPayment
 {
+    public function __construct(private readonly AdvanceStage $advanceStage) {}
+
     public function approve(Payment $payment, ?int $userId = null): Payment
     {
         return $this->decide($payment, PaymentStatus::Approved, null, $userId);
@@ -50,6 +61,12 @@ final class ReviewPayment
         ?int $userId,
     ): Payment {
         return DB::transaction(function () use ($payment, $status, $reason, $userId): Payment {
+            // اول قفل **سفارش**، بعد پرداخت — همان ترتیب `RecordPayment`؛
+            // وگرنه تأیید و ثبت هم‌زمان، `paid_rial` را روی دو عدد
+            // قدیمی حساب می‌کردند یا به بن‌بست می‌خوردند.
+            $orderId = (int) Payment::query()->whereKey($payment->id)->value('order_id');
+            $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
+
             $payment = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
             /*
@@ -65,6 +82,10 @@ final class ReviewPayment
                 );
             }
 
+            if ($status === PaymentStatus::Approved) {
+                $this->assertApprovable($order, $payment);
+            }
+
             $payment->update([
                 'status' => $status,
                 'reject_reason' => $reason,
@@ -74,8 +95,101 @@ final class ReviewPayment
 
             $this->refreshOrderPaidAmount($payment->order_id);
 
+            if ($status === PaymentStatus::Approved) {
+                $this->advanceIfFullyPaid($payment->order_id, $userId);
+            } else {
+                $this->returnToAwaitingPayment($payment->order_id, $userId);
+            }
+
             return $payment;
         });
+    }
+
+    /**
+     * تأیید روی سفارش لغوشده ممکن نیست و جمع پرداخت‌شده نباید از مبلغ
+     * سفارش بیشتر شود.
+     *
+     * (رد کردنِ فیشِ در انتظارِ سفارش لغوشده مجاز است.)
+     */
+    private function assertApprovable(Order $order, Payment $payment): void
+    {
+        if ($order->stage === OrderStage::Cancelled) {
+            throw ApiException::conflict(
+                'این سفارش لغو شده و پرداختش تأیید نمی‌شود؛ فیش را رد کنید.',
+                ErrorCode::CONFLICT,
+            );
+        }
+
+        $alreadyPaid = (int) Payment::query()
+            ->where('order_id', $order->id)
+            ->counted()
+            ->sum('amount_rial');
+
+        if ($alreadyPaid + $payment->amount_rial > $order->total_rial) {
+            throw ApiException::conflict(
+                sprintf(
+                    'با تأیید این پرداخت، مبلغ پرداخت‌شده از مبلغ سفارش بیشتر می‌شود (%s ریال بدهی مانده است).',
+                    max(0, $order->total_rial - $alreadyPaid),
+                ),
+                ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+            );
+        }
+    }
+
+    /**
+     * اگر بدهی سفارش صفر شده، سفارش را به «تأییدشده» می‌برد.
+     *
+     * فقط وقتی سفارش هنوز **قبل از تأیید** است (`canMoveTo` این را خودش
+     * می‌سنجد) — سفارشی که از قبل تأییدشده یا جلوتر است و پرداخت تازه‌ای
+     * رویش تأیید شده (مثلاً باقیماندهٔ چک)، دوباره «تأیید» نمی‌شود.
+     *
+     * عمومی است چون اعتبار استثناست: `RecordPayment` پرداخت اعتباری را
+     * خودش **تأییدشده** می‌سازد و از مسیر `decide` اینجا رد نمی‌شود، ولی
+     * همان قاعدهٔ «بدهی صفر یعنی تأییدشده» را لازم دارد.
+     */
+    public function advanceIfFullyPaid(int $orderId, ?int $userId): void
+    {
+        $order = Order::query()->whereKey($orderId)->firstOrFail();
+
+        if (! $order->stage->canMoveTo(OrderStage::Confirmed)) {
+            return;
+        }
+
+        if ($order->outstandingRial() > 0) {
+            return;
+        }
+
+        ($this->advanceStage)($order, OrderStage::Confirmed, userId: $userId);
+    }
+
+    /**
+     * رد آخرین فیش در انتظار: سفارش از «بررسی پرداخت» به «در انتظار پرداخت»
+     * برمی‌گردد، تا مشتری دوباره بتواند پرداخت کند و سفارش در صف
+     * حسابدار گیر نکند. فقط وقتی که فیش در انتظار دیگری نمانده و بدهی هست.
+     */
+    private function returnToAwaitingPayment(int $orderId, ?int $userId): void
+    {
+        $order = Order::query()->whereKey($orderId)->firstOrFail();
+
+        if ($order->stage !== OrderStage::PaymentReview) {
+            return;
+        }
+
+        $hasPending = Payment::query()
+            ->where('order_id', $orderId)
+            ->where('status', PaymentStatus::Pending)
+            ->exists();
+
+        if ($hasPending || $order->outstandingRial() <= 0) {
+            return;
+        }
+
+        ($this->advanceStage)(
+            $order,
+            OrderStage::AwaitingPayment,
+            'بازگشت به انتظار پرداخت: پرداخت ردشد و فیش در انتظاری نمانده.',
+            $userId,
+        );
     }
 
     /**
@@ -94,5 +208,9 @@ final class ReviewPayment
             'paid_rial' => $paid,
             'updated_at' => now(),
         ]);
+
+        // سود و اعتبار فقط با پرداخت کامل به‌حساب می‌آیند و با کم شدن
+        // پرداخت (رد، چک برگشتی) پس گرفته می‌شوند.
+        app(RecognizeOrderEarnings::class)(Order::query()->whereKey($orderId)->firstOrFail());
     }
 }

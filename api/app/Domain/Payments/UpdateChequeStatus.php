@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Payments;
 
 use App\Exceptions\ApiException;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
@@ -29,12 +30,33 @@ final class UpdateChequeStatus
     public function __invoke(Payment $payment, ChequeStatus $target, ?int $userId = null): Payment
     {
         return DB::transaction(function () use ($payment, $target, $userId): Payment {
+            // قفل سفارش پیش از پرداخت، همان ترتیب `RecordPayment` و
+            // `ReviewPayment`: برگشت چک `paid_rial` را دوباره حساب می‌کند.
+            $orderId = (int) Payment::query()->whereKey($payment->id)->value('order_id');
+            $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
+
             $payment = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
             if ($payment->method !== PaymentMethod::Cheque) {
                 throw ApiException::unprocessable(
                     ErrorCode::VALIDATION_FAILED,
                     'این پرداخت چک نیست.',
+                );
+            }
+
+            // وضعیت بانکی فقط برای چکِ **تأییدشده** معنا دارد: چکِ در
+            // انتظار هنوز دیده نشده، و چکِ ردشده یا برگشتی تمام شده است.
+            if ($payment->status !== PaymentStatus::Approved) {
+                throw ApiException::conflict(
+                    'وضعیت بانکی فقط برای چکِ تأییدشده قابل ثبت است؛ ابتدا پرداخت را تأیید کنید.',
+                    ErrorCode::CONFLICT,
+                );
+            }
+
+            if ($order->stage->isFinal()) {
+                throw ApiException::conflict(
+                    sprintf('سفارش «%s» است و وضعیت چکش دیگر تغییر نمی‌کند.', $order->stage->label()),
+                    ErrorCode::CONFLICT,
                 );
             }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -11,6 +12,7 @@ import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useDeleteUnit, useSaveUnit, useUnits, type Unit } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
+import { parseNumberInput } from "@/lib/number-input";
 
 /**
  * واحدهای فروش.
@@ -26,6 +28,7 @@ export default function UnitsPage() {
 
   const units = useUnits();
   const remove = useDeleteUnit();
+  const [removeTarget, setRemoveTarget] = useState<Unit | null>(null);
 
   const [editing, setEditing] = useState<Unit | null | undefined>(undefined);
 
@@ -43,7 +46,6 @@ export default function UnitsPage() {
       </header>
 
       {units.isError && <Alert tone="error">{errorMessage(units.error)}</Alert>}
-      {remove.isError && <Alert tone="error">{errorMessage(remove.error)}</Alert>}
 
       {units.isLoading ? (
         <LoadingBlock />
@@ -78,8 +80,8 @@ export default function UnitsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          loading={remove.isPending}
-                          onClick={() => remove.mutate(row.id)}
+                          loading={remove.isPending && remove.variables === row.id}
+                          onClick={() => setRemoveTarget(row)}
                         >
                           حذف
                         </Button>
@@ -96,6 +98,20 @@ export default function UnitsPage() {
       {editing !== undefined && (
         <UnitForm unit={editing} onClose={() => setEditing(undefined)} />
       )}
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title="حذف واحد"
+        description={`واحد «${removeTarget?.name ?? ""}» حذف شود؟`}
+        confirmLabel="حذف"
+        loading={remove.isPending}
+        error={remove.error ?? undefined}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget === null) return;
+          remove.mutate(removeTarget.id, { onSuccess: () => setRemoveTarget(null) });
+        }}
+      />
     </div>
   );
 }
@@ -106,6 +122,8 @@ function UnitForm({ unit, onClose }: { unit: Unit | null; onClose: () => void })
   const [name, setName] = useState(unit?.name ?? "");
   const [symbol, setSymbol] = useState(unit?.symbol ?? "");
   const [sort, setSort] = useState(String(unit?.sort ?? 0));
+  const sortValue = sort.trim() === "" ? 0 : parseNumberInput(sort);
+  const sortInvalid = sortValue === null || sortValue < 0;
 
   return (
     <Modal
@@ -119,13 +137,13 @@ function UnitForm({ unit, onClose }: { unit: Unit | null; onClose: () => void })
           </Button>
           <Button
             loading={save.isPending}
-            disabled={name.trim() === ""}
+            disabled={name.trim() === "" || sortInvalid}
             onClick={() =>
               save.mutate(
                 {
                   name: name.trim(),
                   symbol: symbol.trim() === "" ? null : symbol.trim(),
-                  sort: Number(sort || 0),
+                  sort: sortValue ?? 0,
                 },
                 { onSuccess: onClose },
               )
@@ -170,7 +188,14 @@ function UnitForm({ unit, onClose }: { unit: Unit | null; onClose: () => void })
           )}
         </Field>
 
-        <Field label="ترتیب نمایش" error={fieldError(save.error, "sort")}>
+        <Field
+          label="ترتیب نمایش"
+          error={
+            sortInvalid
+              ? "ترتیب باید عددی صفر یا بیشتر باشد."
+              : fieldError(save.error, "sort")
+          }
+        >
           {(props) => (
             <input
               {...props}

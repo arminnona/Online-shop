@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -22,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  */
 class VisibilityRule extends Model
 {
+    use LogsActivity;
+
     /** @var list<string> */
     protected $fillable = ['group_id'];
 
@@ -39,5 +43,14 @@ class VisibilityRule extends Model
     public function group(): BelongsTo
     {
         return $this->belongsTo(CustomerGroup::class, 'group_id');
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['group_id'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('visibility_rule');
     }
 }

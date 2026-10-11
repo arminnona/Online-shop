@@ -6,6 +6,7 @@ import { IconPin } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -32,6 +33,7 @@ import { toEnglishDigits } from "@/lib/format";
 export default function AddressesPage() {
   const addresses = useAddresses();
   const remove = useDeleteAddress();
+  const [removeTarget, setRemoveTarget] = useState<AccountAddress | null>(null);
 
   const [editing, setEditing] = useState<AccountAddress | null | undefined>(undefined);
 
@@ -57,7 +59,6 @@ export default function AddressesPage() {
       </header>
 
       {addresses.isError && <Alert tone="error">{errorMessage(addresses.error)}</Alert>}
-      {remove.isError && <Alert tone="error">{errorMessage(remove.error)}</Alert>}
 
       {rows.length === 0 ? (
         <div className="glass-card flex flex-col items-center gap-3 rounded-4xl px-6 py-12 text-center">
@@ -119,8 +120,8 @@ export default function AddressesPage() {
                 <Button
                   variant="danger"
                   size="sm"
-                  loading={remove.isPending}
-                  onClick={() => remove.mutate(address.id)}
+                  loading={remove.isPending && remove.variables === address.id}
+                  onClick={() => setRemoveTarget(address)}
                 >
                   حذف
                 </Button>
@@ -129,6 +130,20 @@ export default function AddressesPage() {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title="حذف آدرس"
+        description={`آدرس ${removeTarget?.city ?? ""} حذف شود؟`}
+        confirmLabel="حذف"
+        loading={remove.isPending}
+        error={remove.error ?? undefined}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget === null) return;
+          remove.mutate(removeTarget.id, { onSuccess: () => setRemoveTarget(null) });
+        }}
+      />
 
       {editing !== undefined && (
         <AddressForm address={editing} onClose={() => setEditing(undefined)} />

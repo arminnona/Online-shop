@@ -7,9 +7,11 @@ namespace App\Http\Requests\Admin;
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Inventory\AllocationStrategyType;
+use App\Exceptions\ApiException;
 use App\Models\Product;
 use App\Support\Digits;
 use App\Support\Slug;
+use App\Support\UniqueCi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -34,6 +36,13 @@ use Illuminate\Validation\Validator;
  */
 class ProductRequest extends FormRequest
 {
+    /** ستون‌هایی که در دیتابیس NOT NULL (یا دارای پیش‌فرض) هستند. */
+    private const NOT_NULL_COLUMNS = [
+        'name', 'category_id', 'unit_id', 'status', 'out_of_stock_behavior',
+        'is_tax_exempt', 'base_price_rial', 'allocation_strategy',
+        'reserved_for_packages', 'low_stock_threshold',
+    ];
+
     /**
      * مقدارهای عددی ممکن است با ارقام فارسی و جداکننده هزارگان بیایند.
      */
@@ -57,13 +66,105 @@ class ProductRequest extends FormRequest
                 continue;
             }
 
-            // «۱٬۲۵۰٬۰۰۰» و «1,250,000» هر دو باید عدد شوند.
-            $clean[$field] = preg_replace('/[^0-9-]/', '', Digits::toLatin((string) $value));
+            $clean[$field] = self::normaliseInteger($value);
+        }
+
+        // نامک پیش از بررسی یکتایی یکسان می‌شود، وگرنه «A b» و «a-b» دو
+        // نامک متفاوت به نظر می‌آمدند ولی یکی ذخیره می‌شدند.
+        $slug = $this->input('slug');
+
+        if (is_string($slug) && trim($slug) !== '') {
+            $clean['slug'] = Slug::make($slug);
+            $this->slugRejected = $clean['slug'] === '';
         }
 
         if ($clean !== []) {
             $this->merge($clean);
         }
+    }
+
+    private bool $slugRejected = false;
+
+    /**
+     * «۱٬۲۵۰٬۰۰۰»، «1,250,000» و «1500000.00» همه باید عدد صحیح درست شوند.
+     *
+     * ارقام فارسی به لاتین می‌روند و جداکننده هزارگان حذف می‌شود، ولی
+     * «.» **حذف نمی‌شود** (حذفش «1500000.00» را صد برابر می‌کرد). اعشارِ
+     * صفر («.00») بریده می‌شود؛ اعشار واقعی یا هر نوشته غیرعددی همان‌طور
+     * می‌ماند تا قاعده `integer` ردش کند، نه این‌که بی‌صدا عدد دیگری شود.
+     */
+    public static function normaliseInteger(mixed $value): string
+    {
+        $text = Digits::toLatin(trim((string) $value));
+        $text = str_replace('٫', '.', $text);
+        $text = str_replace(['،', '٬', ',', ' ', "\u{00A0}", "\u{200C}"], '', $text);
+
+        if (preg_match('/^([+-]?\d+)\.0+$/', $text, $m) === 1) {
+            $text = $m[1];
+        }
+
+        return $text;
+    }
+
+    /**
+     * تغییر قیمت پایه یک محصول **موجود** نیاز به `prices.edit` دارد؛ قیمت
+     * جای خودش را دارد (صفحه «قیمت‌ها») چون تاریخچه به آن وصل است. ساخت
+     * محصول تازه با قیمت اولیه آزاد است (فقط `catalog.edit`).
+     */
+    public function authorize(): bool
+    {
+        $product = $this->route('product');
+        $canEditPrices = $this->user()?->can('prices.edit') === true;
+
+        if ($canEditPrices) {
+            return true;
+        }
+
+        // سقف اعتبار و معافیت مالیاتی هم قیمتی‌اند و prices.edit می‌خواهند.
+        $creditCap = $this->input('credit_cap_per_unit_rial');
+        $taxExempt = $this->input('is_tax_exempt');
+
+        if (! $product instanceof Product) {
+            // ساخت محصول تازه: قیمت اولیه آزاد است، ولی سقف اعتبار و
+            // معافیت مالیاتی نه.
+            return ($creditCap === null || $creditCap === '')
+                && ($taxExempt === null || $taxExempt === ''
+                    || filter_var($taxExempt, FILTER_VALIDATE_BOOLEAN) === false);
+        }
+
+        if ($this->has('credit_cap_per_unit_rial')) {
+            $same = ($creditCap === null || $creditCap === '')
+                ? $product->credit_cap_per_unit_rial === null
+                : (is_numeric($creditCap) && $product->credit_cap_per_unit_rial !== null
+                    && (int) $creditCap === (int) $product->credit_cap_per_unit_rial);
+
+            if (! $same) {
+                return false;
+            }
+        }
+
+        if ($taxExempt !== null && $taxExempt !== ''
+            && filter_var($taxExempt, FILTER_VALIDATE_BOOLEAN) !== (bool) $product->is_tax_exempt) {
+            return false;
+        }
+
+        if (! $this->has('base_price_rial')) {
+            return true;
+        }
+
+        $submitted = $this->input('base_price_rial');
+
+        // نفرستادن یا خالی‌فرستادن، قیمت را تغییر نمی‌دهد.
+        if ($submitted === null || $submitted === '') {
+            return true;
+        }
+
+        return is_numeric($submitted) && (int) $submitted === (int) $product->base_price_rial;
+    }
+
+    protected function failedAuthorization(): never
+    {
+        throw ApiException::forbidden('برای تغییر قیمت، سقف اعتبار یا معافیت مالیاتی دسترسی «ویرایش قیمت» لازم است.');
     }
 
     /**
@@ -79,7 +180,7 @@ class ProductRequest extends FormRequest
             'name' => [$this->requirednessOnCreateOnly(), 'string', 'max:200'],
             'sku' => [
                 'nullable', 'string', 'max:64',
-                Rule::unique('products', 'sku')->ignore($id),
+                UniqueCi::rule('products', 'sku', $id, 'این کد کالا قبلاً استفاده شده است.'),
             ],
             'slug' => [
                 'nullable', 'string', 'max:220',
@@ -166,6 +267,10 @@ class ProductRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($this->slugRejected) {
+                    $validator->errors()->add('slug', 'نامک معتبر نیست؛ حداقل یک حرف یا رقم لازم است.');
+                }
+
                 // یک واحد نمی‌تواند دو بار در فهرست واحدهای فروش بیاید.
                 $unitIds = array_column($this->input('sales_units') ?? [], 'unit_id');
 
@@ -266,12 +371,22 @@ class ProductRequest extends FormRequest
         // کد کالا و نامک خالی یعنی «خودت بساز».
         if (($data['sku'] ?? null) === null || $data['sku'] === '') {
             unset($data['sku']);
+        } else {
+            $data['sku'] = trim((string) $data['sku']);
         }
 
         if (($data['slug'] ?? null) === null || $data['slug'] === '') {
             unset($data['slug']);
         } else {
             $data['slug'] = Slug::make($data['slug']);
+        }
+
+        // ستون‌های NOT NULL: null یا رشته خالی یعنی «دست نزن»، نه «خالی کن».
+        // وگرنه UPDATE با NULL خطای ۵۰۰ دیتابیس می‌داد.
+        foreach (self::NOT_NULL_COLUMNS as $column) {
+            if (array_key_exists($column, $data) && ($data[$column] === null || $data[$column] === '')) {
+                unset($data[$column]);
+            }
         }
 
         // فیلد نافرستاده نباید مقدار قبلی را پاک کند: فرم فقط بخشی از

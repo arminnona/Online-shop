@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { IconShield, IconTruck, IconWallet } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { api } from "@/lib/api/client";
 import { errorMessage, fieldError } from "@/lib/api/errors";
-import { useLogin, type AuthUser } from "@/lib/auth";
+import { useAuth, useLogin, type AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { toEnglishDigits, toPersianDigits } from "@/lib/format";
 
@@ -42,19 +42,46 @@ export default function LoginPage() {
 
 type Mode = "otp" | "password";
 
+/**
+ * فقط مسیرهای هم‌مبدأ: با یک `/` شروع شود و `//host` یا `/\host` نباشد
+ * (مرورگر هر دو را آدرس بیرونی می‌داند). هر چیز دیگر → صفحه اصلی.
+ */
+function safeNext(raw: string | null, fallback: string): string {
+  if (raw === null) return fallback;
+
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
+    return "/";
+  }
+
+  return raw;
+}
+
 function LoginCard() {
   const params = useSearchParams();
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const next = params.get("next") ?? "/account";
+  const next = safeNext(params.get("next"), "/account");
   const [mode, setMode] = useState<Mode>("otp");
+  // از لحظه موفق شدن ورود تا رفتن به مقصد، فرم‌ها قفل‌اند تا دوباره ارسال نشوند.
+  const [finishing, setFinishing] = useState(false);
+  const finishingRef = useRef(false);
+
+  // کسی که از قبل وارد شده، به مقصد برمی‌گردد و فرم ورود نمی‌بیند.
+  const { user: current } = useAuth();
+  useEffect(() => {
+    if (current !== null && !finishingRef.current) router.replace(next);
+  }, [current, next, router]);
 
   /**
    * پس از هر ورودی، سبد مهمان به حساب منتقل می‌شود و بعد به مقصد
    * می‌رویم.
    */
   const afterLogin = async (user: AuthUser) => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setFinishing(true);
+
     queryClient.setQueryData(["auth", "me"], user);
 
     try {
@@ -63,7 +90,10 @@ function LoginCard() {
       // نبودن سبد مهمان خطا نیست؛ ورود انجام شده و نباید متوقف شود.
     }
 
+    // قیمت‌ها و علاقه‌مندی‌های فروشگاه به گروه مشتری بسته‌اند، پس بعد از
+    // ورود باید دوباره گرفته شوند، نه از کش مهمان بمانند.
     void queryClient.invalidateQueries({ queryKey: ["cart"] });
+    void queryClient.invalidateQueries({ queryKey: ["shop"] });
     router.push(next);
   };
 
@@ -71,7 +101,7 @@ function LoginCard() {
     <div className="mx-auto max-w-md space-y-5 py-6">
       {/* بنر کوچک بالای فرم: به مشتری می‌گوید **چرا** وارد می‌شود. در
           خرید عمده، دلیل ورود «دیدن قیمت خودم» است و نه رسم سایت. */}
-      <section className="brand-wash relative overflow-hidden rounded-4xl px-6 py-8 text-center text-white">
+      <section className="brand-wash relative overflow-hidden rounded-3xl px-6 py-8 text-center text-white">
         <div
           aria-hidden
           className="absolute -end-10 -top-14 size-44 rounded-full bg-white/10 blur-2xl"
@@ -96,9 +126,9 @@ function LoginCard() {
         </div>
 
         {mode === "otp" ? (
-          <OtpForm onDone={afterLogin} />
+          <OtpForm onDone={afterLogin} locked={finishing} />
         ) : (
-          <PasswordForm onDone={afterLogin} />
+          <PasswordForm onDone={afterLogin} locked={finishing} />
         )}
       </div>
 
@@ -147,17 +177,38 @@ function Tab({
 
 /* ─── ورود با کد پیامکی ──────────────────────────────────────────── */
 
-function OtpForm({ onDone }: { onDone: (user: AuthUser) => void }) {
+/** فاصله حداقلی بین دو درخواست کد. */
+const RESEND_SECONDS = 60;
+
+function OtpForm({
+  onDone,
+  locked,
+}: {
+  onDone: (user: AuthUser) => void;
+  locked: boolean;
+}) {
   const [mobile, setMobile] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
   const request = useMutation({
     mutationFn: async () =>
       (await api.post<{ ttl_seconds: number }>("/shop/auth/otp/request", { mobile }))
         .data,
-    onSuccess: () => setSent(true),
+    onSuccess: () => {
+      setSent(true);
+      setCooldown(RESEND_SECONDS);
+    },
   });
+
+  // شمارش معکوس ارسال دوباره؛ هر ثانیه یک واحد کم می‌شود.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+
+    const timer = window.setTimeout(() => setCooldown((old) => old - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   const verify = useMutation({
     mutationFn: async () =>
@@ -235,24 +286,42 @@ function OtpForm({ onDone }: { onDone: (user: AuthUser) => void }) {
       <Button
         type="submit"
         className="h-12 w-full justify-center rounded-2xl"
-        loading={request.isPending || verify.isPending}
+        loading={request.isPending || verify.isPending || locked}
       >
         {sent ? "ورود" : "فرستادن کد"}
       </Button>
 
       {sent && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-full justify-center"
-          onClick={() => {
-            setSent(false);
-            setCode("");
-          }}
-        >
-          عوض کردن شماره
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="flex-1 justify-center"
+            disabled={cooldown > 0 || locked}
+            loading={request.isPending}
+            onClick={() => request.mutate()}
+          >
+            {cooldown > 0
+              ? `ارسال دوباره کد (${toPersianDigits(cooldown)} ثانیه)`
+              : "ارسال دوباره کد"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="flex-1 justify-center"
+            disabled={locked}
+            onClick={() => {
+              setSent(false);
+              setCode("");
+              setCooldown(0);
+            }}
+          >
+            عوض کردن شماره
+          </Button>
+        </div>
       )}
     </form>
   );
@@ -260,7 +329,13 @@ function OtpForm({ onDone }: { onDone: (user: AuthUser) => void }) {
 
 /* ─── ورود با رمز ────────────────────────────────────────────────── */
 
-function PasswordForm({ onDone }: { onDone: (user: AuthUser) => void }) {
+function PasswordForm({
+  onDone,
+  locked,
+}: {
+  onDone: (user: AuthUser) => void;
+  locked: boolean;
+}) {
   const login = useLogin();
 
   const [identifier, setIdentifier] = useState("");
@@ -286,7 +361,9 @@ function PasswordForm({ onDone }: { onDone: (user: AuthUser) => void }) {
             dir="ltr"
             autoComplete="username"
             value={identifier}
-            onChange={(event) => setIdentifier(event.target.value)}
+            // موبایل با ارقام فارسی هم پذیرفته می‌شود؛ نام کاربری لاتین است،
+            // پس تبدیل ارقام به آن آسیب نمی‌زند.
+            onChange={(event) => setIdentifier(toEnglishDigits(event.target.value))}
           />
         )}
       </Field>
@@ -307,7 +384,11 @@ function PasswordForm({ onDone }: { onDone: (user: AuthUser) => void }) {
 
       {login.isError && <Alert tone="error">{errorMessage(login.error)}</Alert>}
 
-      <Button type="submit" className="w-full justify-center" loading={login.isPending}>
+      <Button
+        type="submit"
+        className="w-full justify-center"
+        loading={login.isPending || locked}
+      >
         ورود
       </Button>
     </form>

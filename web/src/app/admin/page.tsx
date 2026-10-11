@@ -14,6 +14,7 @@ import {
   IconUser,
   IconWallet,
 } from "@/components/shop/icons";
+import { DashboardCharts } from "@/components/admin/dashboard-charts";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useOrders, usePayments, stageTone } from "@/lib/api/orders";
@@ -31,8 +32,11 @@ import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
  * می‌مانند**: زدن روی کارت دقیقاً همان فیلتر را باز می‌کند که عدد از آن
  * آمده.
  *
- * چهار کارت بالا همه **کار** هستند و نه آمار: چیزی که منتظر کسی است.
- * «جمع فروش امسال» عدد خوبی است ولی کاری نمی‌خواهد و جایش گزارش‌هاست.
+ * چیدمان از بالا به پایین **فوریت** را دنبال می‌کند و نه دسته‌بندی
+ * موضوعی: کارت بزرگ جمع کل کارهای باز است، کارت هلویی تنها چیزی که
+ * تصمیم آدم می‌خواهد (فیش منتظر بررسی)، و ردیف زیرشان تفکیک همان جمع.
+ * همه **کار** هستند و نه آمار: «جمع فروش امسال» عدد خوبی است ولی کاری
+ * نمی‌خواهد و جایش گزارش‌هاست.
  *
  * دسترسی هر کارت جدا بررسی می‌شود: کسی که پرداخت‌ها را نمی‌بیند، نباید
  * شمارش پرداخت منتظر تأیید را هم ببیند.
@@ -50,66 +54,160 @@ export default function AdminDashboardPage() {
    | می‌شود. خواندن isLoading یکی و data دیگری، کارتی می‌سازد که یک
    | لحظه صفر نشان می‌دهد و بعد عدد واقعی می‌پرد بالا.
    */
-  const overdue = useOrders({ overdue: true });
-  const awaiting = useOrders({ stage: "awaiting_payment" });
-  const cheques = useOrders({ uncleared_cheque: true });
-  const pendingPayments = usePayments({ status: "pending" });
-  const recent = useOrders({});
+  const overdue = useOrders({ overdue: true }, seeOrders);
+  const awaiting = useOrders({ stage: "awaiting_payment" }, seeOrders);
+  const cheques = useOrders({ uncleared_cheque: true }, seeOrders);
+  const pendingPayments = usePayments({ status: "pending" }, seePayments);
+  const recent = useOrders({}, seeOrders);
+
+  /*
+   | جمع کارت بزرگ فقط وقتی نشان داده می‌شود که **هر سه** عدد رسیده
+   | باشند. جمع ناقص بدتر از نبودِ عدد است: عددی می‌گوید که درست به نظر
+   | می‌رسد و نیست.
+   */
+  const openReady =
+    seeOrders && !awaiting.isLoading && !overdue.isLoading && !cheques.isLoading;
+
+  /*
+   | یک سفارش می‌تواند هم معوق باشد و هم چک نقدنشده داشته باشد؛ جمع ساده
+   | آن را دوبار می‌شمرد. پس اتحاد شناسه‌ها را می‌گیریم. اگر فهرستی
+   | صفحه‌بندی شده و همه‌اش نرسیده، باقی‌ماندهٔ شمارش آن را اضافه می‌کنیم.
+   */
+  const lists = [awaiting.data, overdue.data, cheques.data];
+  const openIds = new Set<number>();
+  let unseen = 0;
+  for (const list of lists) {
+    if (list === undefined) continue;
+    for (const row of list.rows) openIds.add(row.id);
+    unseen += Math.max(0, (list.meta.total ?? list.rows.length) - list.rows.length);
+  }
+  const openTotal = openReady ? openIds.size + unseen : null;
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold">
-          سلام{user?.name !== undefined ? `، ${user.name}` : ""}
-        </h1>
-        <p className="text-ink-muted text-sm">کارهایی که منتظر شما هستند.</p>
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold">
+            سلام{user?.name != null ? `، ${user.name}` : ""}
+          </h1>
+          <p className="text-ink-muted text-sm">کارهایی که منتظر شما هستند.</p>
+        </div>
       </header>
 
       {seeOrders ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile
-            icon={<IconClock />}
-            label="منتظر پرداخت"
-            value={awaiting.isLoading ? null : (awaiting.data?.meta.total ?? 0)}
-            href="/admin/orders?stage=awaiting_payment"
-          />
-          <Tile
-            icon={<IconReceipt />}
-            label="معوق"
-            value={overdue.isLoading ? null : (overdue.data?.meta.total ?? 0)}
-            href="/admin/orders?overdue=1"
-            urgent={(overdue.data?.meta.total ?? 0) > 0}
-          />
-          <Tile
-            icon={<IconWallet />}
-            label="پرداخت منتظر بررسی"
-            /*
-              این عدد **پرداخت** است و نه سفارش. جایگزین کردنش با
-              «سفارش‌های مرحله بررسی پرداخت» وسوسه‌انگیز بود ولی غلط
-              است: یک سفارش می‌تواند دو فیش داشته باشد و یکی تأیید شده
-              باشد.
-            */
-            value={
-              !seePayments || pendingPayments.isLoading
-                ? null
-                : (pendingPayments.data?.meta.total ?? 0)
-            }
-            href="/admin/payments?status=pending"
-            disabled={!seePayments}
-          />
-          <Tile
-            icon={<IconTag />}
-            label="چک نقد نشده"
-            value={cheques.isLoading ? null : (cheques.data?.meta.total ?? 0)}
-            href="/admin/orders?uncleared_cheque=1"
-            urgent={(cheques.data?.meta.total ?? 0) > 0}
-          />
-        </div>
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {/* کارت قهرمان: جمع کارهای باز، فشرده. */}
+            <section className="admin-hero relative flex flex-wrap items-center gap-x-6 gap-y-3 overflow-hidden px-5 py-4 lg:col-span-2">
+              <div>
+                <p className="text-xs text-[#10242b]/85">کار باز روی میز</p>
+                {openTotal === null ? (
+                  <span className="mt-1 block h-10 w-20 rounded-xl bg-white/20" aria-hidden />
+                ) : (
+                  <p className="text-4xl leading-tight font-bold" data-numeric>
+                    {toPersianDigits(openTotal)}
+                  </p>
+                )}
+              </div>
+
+              <dl className="flex flex-1 flex-wrap gap-5">
+                <HeroStat
+                  label="منتظر پرداخت"
+                  value={awaiting.isLoading ? null : (awaiting.data?.meta.total ?? 0)}
+                />
+                <HeroStat
+                  label="معوق"
+                  value={overdue.isLoading ? null : (overdue.data?.meta.total ?? 0)}
+                />
+                <HeroStat
+                  label="چک نقد نشده"
+                  value={cheques.isLoading ? null : (cheques.data?.meta.total ?? 0)}
+                />
+              </dl>
+
+              <Link
+                href="/admin/orders"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white/40 px-3.5 py-2 text-sm font-medium text-[#10242b] backdrop-blur transition hover:bg-white/60"
+              >
+                رفتن به سفارش‌ها
+                <IconArrowLeft className="size-4" />
+              </Link>
+            </section>
+
+            {/* کارت هلویی: تنها عددی که تصمیم آدم می‌خواهد. */}
+            <section className="admin-peach flex items-center gap-4 px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs opacity-80">پرداخت منتظر بررسی</p>
+                {!seePayments ? (
+                  <p className="text-4xl font-bold opacity-50">—</p>
+                ) : pendingPayments.isLoading ? (
+                  <span className="mt-1 block h-10 w-16 rounded-xl bg-black/10" aria-hidden />
+                ) : (
+                  <p className="text-4xl leading-tight font-bold" data-numeric>
+                    {toPersianDigits(pendingPayments.data?.meta.total ?? 0)}
+                  </p>
+                )}
+              </div>
+
+              {seePayments && (
+                <Link
+                  href="/admin/payments?status=pending"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-white/70 px-3.5 py-2 text-sm font-medium transition hover:bg-white"
+                >
+                  بررسی فیش‌ها
+                  <IconArrowLeft className="size-4" />
+                </Link>
+              )}
+            </section>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Tile
+              icon={<IconClock />}
+              label="منتظر پرداخت"
+              value={awaiting.isLoading ? null : (awaiting.data?.meta.total ?? 0)}
+              href="/admin/orders?stage=awaiting_payment"
+            />
+            <Tile
+              icon={<IconReceipt />}
+              label="معوق"
+              value={overdue.isLoading ? null : (overdue.data?.meta.total ?? 0)}
+              href="/admin/orders?overdue=1"
+              urgent={(overdue.data?.meta.total ?? 0) > 0}
+            />
+            <Tile
+              icon={<IconWallet />}
+              label="پرداخت منتظر بررسی"
+              /*
+                این عدد **پرداخت** است و نه سفارش. جایگزین کردنش با
+                «سفارش‌های مرحله بررسی پرداخت» وسوسه‌انگیز بود ولی غلط
+                است: یک سفارش می‌تواند دو فیش داشته باشد و یکی تأیید شده
+                باشد.
+              */
+              value={
+                !seePayments || pendingPayments.isLoading
+                  ? null
+                  : (pendingPayments.data?.meta.total ?? 0)
+              }
+              href="/admin/payments?status=pending"
+              disabled={!seePayments}
+            />
+            <Tile
+              icon={<IconTag />}
+              label="چک نقد نشده"
+              value={cheques.isLoading ? null : (cheques.data?.meta.total ?? 0)}
+              href="/admin/orders?uncleared_cheque=1"
+              urgent={(cheques.data?.meta.total ?? 0) > 0}
+            />
+          </div>
+        </>
       ) : (
         <Alert tone="info">
           شما به سفارش‌ها دسترسی ندارید، پس خلاصه کارها نشان داده نمی‌شود.
         </Alert>
       )}
+
+      <DashboardCharts />
 
       {seeOrders && (
         <section className="space-y-3">
@@ -134,7 +232,7 @@ export default function AdminDashboardPage() {
             <Alert tone="info">هنوز سفارشی ثبت نشده است.</Alert>
           ) : (
             /* جدول روی زمینه ساده می‌ماند — قاعده خوانایی SPEC بخش ۲۰. */
-            <div className="plain-surface overflow-x-auto rounded-2xl">
+            <div className="plain-surface overflow-x-auto rounded-3xl">
               <table className="w-full text-sm">
                 <thead className="bg-surface-2 text-ink-muted text-xs">
                   <tr>
@@ -234,7 +332,7 @@ export default function AdminDashboardPage() {
         یک «به‌زودی» کوچک: ادمینی که دنبال گزارش می‌گردد باید یک‌جا
         بفهمد کجا را بگردد و کجا را نه.
       */}
-      <section className="plain-surface rounded-2xl p-5">
+      <section className="admin-card p-5">
         <h2 className="flex items-center gap-2 font-bold">
           <IconList className="text-ink-muted size-4.5" />
           در مرحله بعدی
@@ -249,6 +347,22 @@ export default function AdminDashboardPage() {
           <li>اتصال به سرویس پیامک واقعی</li>
         </ul>
       </section>
+    </div>
+  );
+}
+
+/** یک عدد کوچک داخل کارت قهرمان. */
+function HeroStat({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-[#10242b]/80">{label}</dt>
+      {value === null ? (
+        <dd className="mt-1 h-5 w-8 rounded bg-white/20" aria-hidden />
+      ) : (
+        <dd className="text-lg font-bold" data-numeric>
+          {toPersianDigits(value)}
+        </dd>
+      )}
     </div>
   );
 }
@@ -279,40 +393,44 @@ function Tile({
     <>
       <span
         className={cn(
-          "grid size-9 place-items-center rounded-2xl",
+          "grid size-10 place-items-center rounded-2xl",
           urgent
-            ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
-            : "bg-brand-tint text-brand",
+            ? "bg-[color:var(--admin-amber)]/15 text-[color:var(--admin-amber)]"
+            : "bg-[color:var(--admin-teal)]/12 text-[color:var(--admin-teal)]",
         )}
       >
         {icon}
       </span>
 
-      <span className="text-ink-muted text-xs">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="text-ink-muted block text-xs">{label}</span>
 
-      {disabled ? (
-        // بدون دسترسی، اسکلتِ همیشه‌درحال‌چرخش می‌گفت «دارد می‌آید» —
-        // در حالی که هیچ‌وقت نمی‌آید.
-        <span className="text-ink-muted text-xl font-bold">—</span>
-      ) : value === null ? (
-        <span className="skeleton h-7 w-10 rounded" aria-hidden />
-      ) : (
-        <span
-          className={cn(
-            "text-xl leading-7 font-bold",
-            urgent && "text-rose-600 dark:text-rose-400",
-          )}
-          data-numeric
-        >
-          {toPersianDigits(value)}
-        </span>
-      )}
+        {disabled ? (
+          // بدون دسترسی، اسکلتِ همیشه‌درحال‌چرخش می‌گفت «دارد می‌آید» —
+          // در حالی که هیچ‌وقت نمی‌آید.
+          <span className="text-ink-muted block text-2xl leading-8 font-bold">
+            —
+          </span>
+        ) : value === null ? (
+          <span className="skeleton mt-1 block h-7 w-10 rounded" aria-hidden />
+        ) : (
+          <span
+            className={cn(
+              "block text-2xl leading-8 font-bold",
+              urgent && "text-[color:var(--admin-amber)]",
+            )}
+            data-numeric
+          >
+            {toPersianDigits(value)}
+          </span>
+        )}
+      </span>
     </>
   );
 
   if (disabled) {
     return (
-      <div className="glass-card flex flex-col gap-2 rounded-3xl p-4 opacity-55">
+      <div className="admin-card flex items-center gap-3 p-4 opacity-55">
         {body}
       </div>
     );
@@ -321,10 +439,7 @@ function Tile({
   return (
     <Link
       href={href}
-      className={cn(
-        "glass-card hover-lift flex flex-col gap-2 rounded-3xl p-4",
-        urgent && "border-rose-300 dark:border-rose-900",
-      )}
+      className="admin-card hover-lift flex items-center gap-3 p-4 transition"
     >
       {body}
     </Link>
@@ -359,9 +474,9 @@ function Shortcut({
     <li>
       <Link
         href={href}
-        className="glass-card hover-lift flex h-full gap-3 rounded-3xl p-4"
+        className="admin-card hover-lift flex h-full gap-3 p-4 transition"
       >
-        <span className="bg-brand-tint text-brand grid size-10 shrink-0 place-items-center rounded-2xl">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[color:var(--admin-teal)]/12 text-[color:var(--admin-teal)]">
           {icon}
         </span>
 

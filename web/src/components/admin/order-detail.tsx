@@ -1,13 +1,19 @@
 "use client";
 
+import { OrderTimeline } from "@/components/shop/order-timeline";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/ui/modal";
+import { PaymentInfoCard } from "@/components/shop/payment-info-card";
+import { useStockLots } from "@/lib/api/inventory";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
+import { useReassignAllocation, useReturnOrderLine } from "@/lib/api/ledger";
 import {
   invoiceUrl,
   useAdvanceStage,
@@ -16,12 +22,19 @@ import {
   useRejectPayment,
   useUpdateChequeStatus,
   type ChequeStatus,
+  type OrderAllocation,
   type OrderDetail,
+  type OrderLine,
   type OrderPayment,
   type OrderStage,
 } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
-import { formatJalaliDateTime, formatNumber, formatToman } from "@/lib/format";
+import { parseNumberInput } from "@/lib/number-input";
+import {
+  formatJalaliShort,
+  formatNumber,
+  formatToman,
+} from "@/lib/format";
 
 /**
  * صفحه یک سفارش.
@@ -84,8 +97,22 @@ function Header({ order }: { order: OrderDetail }) {
         <Figure label="مبلغ کل" value={formatToman(order.total_rial)} />
         <Figure label="پرداخت‌شده" value={formatToman(order.paid_rial)} />
         <Figure label="مانده" value={formatToman(order.outstanding_rial)} />
-        <Figure label="اعتبار این خرید" value={formatToman(order.earned_credit_rial)} />
+        <Figure
+          label="اعتبار این خرید"
+          value={
+            order.earnings_recognized
+              ? formatToman(order.earned_credit_rial)
+              : "پس از تأیید پرداخت"
+          }
+        />
       </div>
+
+      {!order.earnings_recognized && order.stage !== "cancelled" && (
+        <p className="text-ink-muted rounded-xl bg-amber-50 px-3 py-2 text-xs dark:bg-amber-950/30">
+          سود و اعتبار این سفارش پس از تأیید کامل پرداخت محاسبه می‌شود. ارقام سود و تخصیص
+          زیر موقتی‌اند.
+        </p>
+      )}
 
       <div className="plain-surface grid gap-3 rounded-2xl p-3 text-sm sm:grid-cols-2">
         <div>
@@ -262,6 +289,13 @@ function StageActions({ order }: { order: OrderDetail }) {
 /* ─── ردیف‌ها و دفتر مالکیت ──────────────────────────────────────────── */
 
 function Lines({ order }: { order: OrderDetail }) {
+  const { can } = useAuth();
+  const [reassigning, setReassigning] = useState<{
+    line: OrderLine;
+    allocation: OrderAllocation;
+  } | null>(null);
+  const [returning, setReturning] = useState<OrderLine | null>(null);
+
   return (
     <section className="space-y-3">
       <h3 className="text-sm font-medium">ردیف‌ها</h3>
@@ -309,25 +343,51 @@ function Lines({ order }: { order: OrderDetail }) {
               <div className="text-xs">
                 <p className="text-ink-muted mb-1">
                   دفتر مالکیت: هر واحد از کدام دسته و کدام شریک
+                  {!order.earnings_recognized && " (موقت)"}
                 </p>
                 <ul className="space-y-0.5">
                   {line.allocations.map((allocation) => (
-                    <li key={allocation.id} className="flex flex-wrap gap-2">
+                    <li key={allocation.id} className="flex flex-wrap items-center gap-2">
                       <span className="min-w-0 flex-1">{allocation.owner_name}</span>
                       <span data-numeric>×{formatNumber(allocation.qty)}</span>
                       <span className="text-ink-muted" data-numeric>
                         خرید {formatToman(allocation.unit_cost_rial)}
                       </span>
                       <span data-numeric>سود {formatToman(allocation.profit_rial)}</span>
+
+                      {can("ownership.transfer") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setReassigning({ line, allocation })}
+                        >
+                          جابجایی
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
 
+            {can("orders.return") && line.returned_qty < line.qty && (
+              <div className="flex items-center gap-2 text-xs">
+                {line.returned_qty > 0 && (
+                  <span className="text-ink-muted">
+                    تا الان {formatNumber(line.returned_qty)} عدد مرجوع شده
+                  </span>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => setReturning(line)}>
+                  ثبت مرجوعی
+                </Button>
+              </div>
+            )}
+
             {line.owner_shares !== undefined && line.owner_shares.length > 0 && (
               <div className="text-xs">
-                <p className="text-ink-muted mb-1">سهم نهایی شرکا از این ردیف</p>
+                <p className="text-ink-muted mb-1">
+                  سهم نهایی شرکا از این ردیف{!order.earnings_recognized && " (موقت)"}
+                </p>
                 <ul className="space-y-0.5">
                   {line.owner_shares.map((share) => (
                     <li key={share.owner_id} className="flex flex-wrap gap-2">
@@ -366,7 +426,268 @@ function Lines({ order }: { order: OrderDetail }) {
           </li>
         ))}
       </ul>
+
+      {reassigning !== null && (
+        <ReassignModal
+          line={reassigning.line}
+          allocation={reassigning.allocation}
+          onClose={() => setReassigning(null)}
+        />
+      )}
+
+      {returning !== null && (
+        <ReturnModal
+          orderId={order.id}
+          line={returning}
+          onClose={() => setReturning(null)}
+        />
+      )}
     </section>
+  );
+}
+
+/**
+ * جابجایی دستی: تعدادی از این تخصیص را از دسته (و مالک) دیگری حساب کن.
+ *
+ * دسته مقصد باید از همین کالا باشد؛ شناسه‌اش را از فهرست دسته‌های انبار
+ * (صفحه «انبار») پیدا کنید.
+ *
+ * @see docs/SPEC.md بخش ۱۱
+ */
+function ReassignModal({
+  line,
+  allocation,
+  onClose,
+}: {
+  line: OrderLine;
+  allocation: OrderAllocation;
+  onClose: () => void;
+}) {
+  const reassign = useReassignAllocation();
+  const candidates =
+    line.item_type === "product"
+      ? [{ id: line.item_id, name: line.item_name }]
+      : line.shares.map((share) => ({ id: share.product_id, name: share.product_name }));
+  const [productId, setProductId] = useState<number | null>(candidates[0]?.id ?? null);
+  const lots = useStockLots(productId);
+  const [toLotId, setToLotId] = useState("");
+  const [qty, setQty] = useState(String(allocation.qty));
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+
+  const lotValue = parseNumberInput(toLotId);
+  const qtyValue = parseNumberInput(qty);
+  const lotError =
+    tried && (lotValue === null || lotValue < 1) ? "دسته مقصد را انتخاب کنید." : undefined;
+  const qtyError =
+    tried && (qtyValue === null || qtyValue < 1 || qtyValue > allocation.qty)
+      ? `تعداد باید بین ۱ و ${formatNumber(allocation.qty)} باشد.`
+      : undefined;
+
+  return (
+    <Modal
+      open
+      title={`جابجایی دستی — ${allocation.owner_name}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            بستن
+          </Button>
+          <Button
+            loading={reassign.isPending}
+            onClick={() => {
+              setTried(true);
+              if (
+                lotValue === null ||
+                lotValue < 1 ||
+                qtyValue === null ||
+                qtyValue < 1 ||
+                qtyValue > allocation.qty
+              ) {
+                return;
+              }
+
+              reassign.mutate(
+                {
+                  allocationId: allocation.id,
+                  lineId: line.id,
+                  to_stock_lot_id: lotValue,
+                  qty: qtyValue,
+                  reason,
+                },
+                { onSuccess: onClose },
+              );
+            }}
+          >
+            ثبت جابجایی
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {reassign.isError && <Alert tone="error">{errorMessage(reassign.error)}</Alert>}
+
+        <p className="text-ink-muted text-xs">
+          الان {formatNumber(allocation.qty)} عدد از دسته شماره {allocation.stock_lot_id}{" "}
+          به نام «{allocation.owner_name}» حساب شده.
+        </p>
+
+        {candidates.length > 1 && (
+          <Field label="کالا">
+            {(props) => (
+              <select
+                {...props}
+                className={inputClass}
+                value={productId ?? ""}
+                onChange={(event) => {
+                  setProductId(Number(event.target.value));
+                  setToLotId("");
+                }}
+              >
+                {candidates.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
+
+        <Field label="دسته مقصد" required error={lotError}>
+          {(props) => (
+            <select
+              {...props}
+              className={inputClass}
+              value={toLotId}
+              onChange={(event) => setToLotId(event.target.value)}
+            >
+              <option value="">
+                {lots.isLoading ? "در حال بارگذاری…" : "یک دسته انتخاب کنید"}
+              </option>
+              {(lots.data?.lots ?? [])
+                .filter((lot) => lot.id !== allocation.stock_lot_id)
+                .map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {`دسته ${formatNumber(lot.id)} — ${lot.owner_name} — آزاد ${formatNumber(lot.free)}`}
+                    {lot.batch_no !== null ? ` — ${lot.batch_no}` : ""}
+                  </option>
+                ))}
+            </select>
+          )}
+        </Field>
+
+        <Field label="تعداد" required error={qtyError}>
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              inputMode="numeric"
+              value={qty}
+              onChange={(event) => setQty(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field label="دلیل" required>
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/** مرجوعی کامل یا جزئی یک ردیف. */
+function ReturnModal({
+  orderId,
+  line,
+  onClose,
+}: {
+  orderId: number;
+  line: OrderLine;
+  onClose: () => void;
+}) {
+  const returnLine = useReturnOrderLine();
+  const remaining = line.qty - line.returned_qty;
+  const [qty, setQty] = useState(String(remaining));
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+
+  const qtyValue = parseNumberInput(qty);
+  const qtyError =
+    tried && (qtyValue === null || qtyValue < 1 || qtyValue > remaining)
+      ? `تعداد باید بین ۱ و ${formatNumber(remaining)} باشد.`
+      : undefined;
+
+  return (
+    <Modal
+      open
+      title={`مرجوعی — ${line.item_name}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            بستن
+          </Button>
+          <Button
+            loading={returnLine.isPending}
+            onClick={() => {
+              setTried(true);
+              if (qtyValue === null || qtyValue < 1 || qtyValue > remaining) return;
+
+              returnLine.mutate(
+                { orderId, lineId: line.id, qty: qtyValue, reason },
+                { onSuccess: onClose },
+              );
+            }}
+          >
+            ثبت مرجوعی
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {returnLine.isError && (
+          <Alert tone="error">{errorMessage(returnLine.error)}</Alert>
+        )}
+
+        <Field
+          label="تعداد"
+          required
+          hint={`حداکثر ${formatNumber(remaining)} عدد`}
+          error={qtyError}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              inputMode="numeric"
+              value={qty}
+              onChange={(event) => setQty(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field label="دلیل" required>
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -377,9 +698,13 @@ function Payments({ order }: { order: OrderDetail }) {
 
   if (order.payments.length === 0) {
     return (
-      <section>
-        <h3 className="mb-2 text-sm font-medium">پرداخت‌ها</h3>
+      <section className="space-y-3">
+        <h3 className="text-sm font-medium">پرداخت‌ها</h3>
         <p className="text-ink-muted text-sm">پرداختی ثبت نشده است.</p>
+        <PaymentInfoCard
+          title="اطلاعاتی که به مشتری گفته شده"
+          allowedMethods={order.allowed_methods}
+        />
       </section>
     );
   }
@@ -398,6 +723,11 @@ function Payments({ order }: { order: OrderDetail }) {
           />
         ))}
       </ul>
+
+      <PaymentInfoCard
+          title="اطلاعاتی که به مشتری گفته شده"
+          allowedMethods={order.allowed_methods}
+        />
     </section>
   );
 }
@@ -417,6 +747,8 @@ function PaymentCard({
 
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const [confirmCheque, setConfirmCheque] = useState<ChequeStatus | null>(null);
 
   // گذارهای مجاز چک — همان نقشه بک‌اند، کوتاه‌شده برای دکمه‌ها.
   const chequeNext: Record<ChequeStatus, ChequeStatus[]> = {
@@ -470,7 +802,7 @@ function PaymentCard({
         <p className="text-ink-muted text-xs" data-numeric>
           شماره {payment.cheque.number ?? "—"}
           {payment.cheque.bank !== null && ` — ${payment.cheque.bank}`}
-          {payment.cheque.due_date !== null && ` — سررسید ${payment.cheque.due_date}`}
+          {payment.cheque.due_date !== null && ` — سررسید ${formatJalaliShort(payment.cheque.due_date)}`}
         </p>
       )}
 
@@ -482,9 +814,23 @@ function PaymentCard({
 
       {payment.note !== null && <p className="text-ink-muted text-xs">{payment.note}</p>}
 
-      {approve.isError && <Alert tone="error">{errorMessage(approve.error)}</Alert>}
+      {payment.document_url !== null && (
+        <a
+          href={payment.document_url}
+          target="_blank"
+          rel="noreferrer"
+          className="border-line block w-fit overflow-hidden rounded-xl border"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- عکس آپلودی کاربر، نه دارایی سایت */}
+          <img
+            src={payment.document_thumb_url ?? payment.document_url}
+            alt="عکس فیش یا چک"
+            className="block h-28 w-auto object-cover"
+          />
+        </a>
+      )}
+
       {reject.isError && <Alert tone="error">{errorMessage(reject.error)}</Alert>}
-      {cheque.isError && <Alert tone="error">{errorMessage(cheque.error)}</Alert>}
 
       {/* بررسی فقط یک بار ممکن است؛ تغییر نظر با پرداخت تازه. */}
       {canReview && payment.status === "pending" && !rejecting && (
@@ -495,15 +841,54 @@ function PaymentCard({
           <Button
             size="sm"
             loading={approve.isPending}
-            onClick={() => approve.mutate(payment.id)}
+            onClick={() => setConfirmApprove(true)}
           >
             تأیید
           </Button>
         </div>
       )}
 
+      <ConfirmDialog
+        open={confirmApprove}
+        danger={false}
+        title="تأیید پرداخت"
+        description={`پرداخت ${payment.method_label} به مبلغ ${formatToman(payment.amount_rial)} تأیید شود؟`}
+        confirmLabel="تأیید پرداخت"
+        loading={approve.isPending}
+        error={approve.error ?? undefined}
+        onClose={() => setConfirmApprove(false)}
+        onConfirm={() =>
+          approve.mutate(payment.id, { onSuccess: () => setConfirmApprove(false) })
+        }
+      />
+
+      <ConfirmDialog
+        open={confirmCheque !== null}
+        danger={confirmCheque === "bounced"}
+        title="تغییر وضعیت چک"
+        description={
+          confirmCheque === null
+            ? undefined
+            : `وضعیت چک ${formatToman(payment.amount_rial)} به «${chequeLabels[confirmCheque]}» تغییر کند؟`
+        }
+        loading={cheque.isPending}
+        error={cheque.error ?? undefined}
+        onClose={() => setConfirmCheque(null)}
+        onConfirm={() => {
+          if (confirmCheque === null) return;
+          cheque.mutate(
+            { paymentId: payment.id, status: confirmCheque },
+            { onSuccess: () => setConfirmCheque(null) },
+          );
+        }}
+      />
+
       {rejecting && (
         <div className="space-y-2">
+          <p className="text-xs">
+            رد پرداخت <span data-numeric>{formatToman(payment.amount_rial)}</span>
+          </p>
+
           <Field label="دلیل رد" required>
             {(props) => (
               <input
@@ -523,6 +908,7 @@ function PaymentCard({
             <Button
               size="sm"
               loading={reject.isPending}
+              disabled={reason.trim() === ""}
               onClick={() =>
                 reject.mutate(
                   { paymentId: payment.id, reason },
@@ -547,8 +933,8 @@ function PaymentCard({
                 key={next}
                 variant="secondary"
                 size="sm"
-                loading={cheque.isPending}
-                onClick={() => cheque.mutate({ paymentId: payment.id, status: next })}
+                loading={cheque.isPending && cheque.variables?.status === next}
+                onClick={() => setConfirmCheque(next)}
               >
                 {chequeLabels[next]}
               </Button>
@@ -565,25 +951,7 @@ function Timeline({ order }: { order: OrderDetail }) {
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-medium">خط زمانی</h3>
-
-      <ol className="border-line space-y-2 border-s ps-4 text-sm">
-        {order.timeline.map((entry) => (
-          <li key={entry.id}>
-            <p>
-              {entry.from_label !== null && (
-                <span className="text-ink-muted">{entry.from_label} ← </span>
-              )}
-              <strong>{entry.to_label}</strong>
-            </p>
-            <p className="text-ink-muted text-xs">
-              {formatJalaliDateTime(entry.created_at)}
-              {/* کاربر خالی یعنی خود سامانه. */}
-              {entry.user_name !== null ? ` — ${entry.user_name}` : " — سامانه"}
-              {entry.note !== null && ` — ${entry.note}`}
-            </p>
-          </li>
-        ))}
-      </ol>
+      <OrderTimeline stage={order.stage} history={order.timeline} showActor />
     </section>
   );
 }

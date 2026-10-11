@@ -112,14 +112,16 @@ final class InvoicePdf
 
             'buyer' => [
                 // نام فاکتوری، و اگر نبود نام حساب.
-                'name' => $order->customer->invoice_name ?? $order->customer->user->name,
+                'name' => $order->customer->invoice_name ?? $order->customer->user->displayName(),
                 'national_id' => $order->customer->national_id,
                 'economic_code' => $order->customer->economic_code,
                 'mobile' => $order->customer->user->mobile,
             ],
 
             // تاریخ شمسی، همان‌جا که نمایش است.
-            'placedAtJalali' => Jalalian::fromCarbon($order->placed_at->toMutable())
+            'placedAtJalali' => Jalalian::fromCarbon(
+                $order->placed_at->toMutable()->setTimezone((string) config('shop.timezone', 'Asia/Tehran')),
+            )
                 ->format('Y/m/d H:i'),
         ];
     }

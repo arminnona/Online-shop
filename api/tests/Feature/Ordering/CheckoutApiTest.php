@@ -153,3 +153,27 @@ it('keeps the customer note on the order', function (): void {
 
     expect(Order::query()->value('customer_note'))->toBe('لطفاً صبح تحویل دهید');
 });
+
+it('requires a name at checkout for a nameless account', function (): void {
+    $this->customer->user->forceFill(['name' => null])->save();
+    ($this->fillCart)();
+
+    $this->actingAs($this->customer->user)
+        ->postJson('/api/v1/shop/checkout')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('customer_name');
+
+    expect(Order::query()->count())->toBe(0);
+});
+
+it('saves the checkout name on the account and the order', function (): void {
+    $this->customer->user->forceFill(['name' => null])->save();
+    ($this->fillCart)();
+
+    $this->actingAs($this->customer->user)
+        ->postJson('/api/v1/shop/checkout', ['customer_name' => 'علی رضایی'])
+        ->assertCreated();
+
+    expect($this->customer->user->fresh()->name)->toBe('علی رضایی')
+        ->and(Order::query()->value('ship_to_name'))->toBe('علی رضایی');
+});

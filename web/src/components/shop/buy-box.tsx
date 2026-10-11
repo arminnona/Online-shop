@@ -42,6 +42,7 @@ export function BuyBox({
   salesUnits = [],
   creditPerUnitRial,
   remainingThisMonth,
+  priceTiers = [],
 }: {
   itemType: ItemType;
   itemId: number;
@@ -53,6 +54,8 @@ export function BuyBox({
   salesUnits?: SalesUnitOption[];
   creditPerUnitRial: number | null;
   remainingThisMonth: number | null;
+  /** اگر سرور پله‌های قیمت را فرستاده باشد، برای جمع استفاده می‌شود. */
+  priceTiers?: { min_qty: number; unit_price_rial: number }[];
 }) {
   const add = useAddToCart();
 
@@ -62,14 +65,24 @@ export function BuyBox({
   const chosen = salesUnits.find((one) => one.unit_id === unitId) ?? null;
   const factor = chosen?.factor ?? 1;
 
-  const off = discountPercent(unitPriceRial, compareAtRial);
-  const saving = compareAtRial === null ? 0 : (compareAtRial - unitPriceRial) * qty;
+  // قیمت هر واحد انتخابی = قیمت پایه × ضریب (همان محاسبه سبد).
+  const baseQty = qty * factor;
+  const tier = [...priceTiers]
+    .sort((a, b) => b.min_qty - a.min_qty)
+    .find((one) => baseQty >= one.min_qty);
+  const basePrice = tier?.unit_price_rial ?? unitPriceRial;
+  const pricePerSelected = basePrice * factor;
+  const comparePerSelected = compareAtRial === null ? null : compareAtRial * factor;
+
+  const off = discountPercent(basePrice, compareAtRial);
+  const saving =
+    comparePerSelected === null ? 0 : (comparePerSelected - pricePerSelected) * qty;
 
   return (
-    <div className="glass-card space-y-5 rounded-3xl p-4 sm:p-5">
+    <div className="glass-card border-t-brand space-y-5 rounded-3xl border-t-2 p-4 sm:p-5">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Price rial={unitPriceRial} compareAtRial={compareAtRial} size="lg" />
+          <Price rial={pricePerSelected} compareAtRial={comparePerSelected} size="lg" />
           {off !== null && (
             <span className="pill bg-rose-600/90 font-bold text-white">
               {toPersianDigits(off)}٪
@@ -102,7 +115,7 @@ export function BuyBox({
                     "rounded-2xl border px-3.5 py-2 text-sm transition",
                     on
                       ? "bg-brand border-brand text-white"
-                      : "border-line hover:border-brand/50 hover:bg-page-tint",
+                      : "border-line hover:border-brand/50 hover:bg-brand-tint",
                   )}
                 >
                   {unit.name ?? "واحد"}
@@ -144,7 +157,7 @@ export function BuyBox({
                 value={qty}
                 dir="ltr"
                 onChange={(event) => setQty(Math.max(1, Number(event.target.value) || 1))}
-                className="h-full w-14 bg-transparent text-center font-medium outline-none"
+                className="no-spinner h-full w-14 bg-transparent text-center font-medium outline-none"
                 data-numeric
               />
 
@@ -174,7 +187,7 @@ export function BuyBox({
         <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
           <span className="text-ink-muted">جمع این کالا</span>
           <span className="font-bold" data-numeric>
-            {formatToman(unitPriceRial * qty)}
+            {formatToman(pricePerSelected * qty)}
           </span>
         </div>
 
@@ -207,7 +220,7 @@ export function BuyBox({
 
       {creditPerUnitRial !== null && creditPerUnitRial > 0 && (
         <div className="bg-brand-tint flex gap-3 rounded-2xl p-3.5">
-          <IconWallet className="text-brand mt-0.5 size-5 shrink-0" />
+          <IconWallet className="text-brand-fg mt-0.5 size-5 shrink-0" />
 
           <p className="text-xs leading-6">
             اعتباری که از این خرید می‌گیرید: حدود{" "}
@@ -287,7 +300,7 @@ export function MobileBuyBar({
   isAvailable: boolean;
 }) {
   return (
-    <div className="glass-bar fixed inset-x-0 bottom-14 z-30 border-t px-4 py-2.5 lg:hidden">
+    <div className="glass-bar fixed inset-x-0 bottom-14 z-30 border-t px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <Price rial={unitPriceRial} compareAtRial={compareAtRial} />
@@ -298,7 +311,7 @@ export function MobileBuyBar({
           className={cn(
             "rounded-2xl px-5 py-2.5 text-sm font-bold transition",
             isAvailable
-              ? "bg-brand text-white"
+              ? "btn-brand"
               : "border-line text-ink-muted pointer-events-none border",
           )}
         >

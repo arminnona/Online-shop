@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Payments\PaymentStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $payment_due_at
  * @property CarbonImmutable|null $overdue_notified_at
  * @property CarbonImmutable|null $cancelled_at
+ * @property CarbonImmutable|null $profit_recognized_at
  * @property string|null $cancel_reason
  * @property string|null $customer_note
  */
@@ -49,6 +51,7 @@ class Order extends Model
     /** @var list<string> */
     protected $fillable = [
         'number',
+        'idempotency_key',
         'customer_id',
         'group_id',
         'stage',
@@ -72,6 +75,7 @@ class Order extends Model
         'payment_due_at',
         'overdue_notified_at',
         'cancelled_at',
+        'profit_recognized_at',
         'cancel_reason',
         'customer_note',
     ];
@@ -96,6 +100,7 @@ class Order extends Model
             'payment_due_at' => 'immutable_datetime',
             'overdue_notified_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'profit_recognized_at' => 'immutable_datetime',
         ];
     }
 
@@ -147,10 +152,37 @@ class Order extends Model
         return $this->belongsTo(CustomerGroup::class, 'group_id');
     }
 
+    /** سود و اعتبار این سفارش به‌حساب آمده (کامل پرداخت شده). */
+    public function earningsRecognized(): bool
+    {
+        return $this->profit_recognized_at !== null;
+    }
+
     /** مبلغی که هنوز پرداخت نشده. */
     public function outstandingRial(): int
     {
         return max(0, $this->total_rial - $this->paid_rial);
+    }
+
+    /**
+     * مجموع پرداخت‌هایی که ثبت شده ولی هنوز بررسی نشده‌اند.
+     *
+     * این‌ها هنوز پول نیستند و در `paid_rial` نمی‌آیند، ولی برای
+     * «چقدر هنوز می‌شود پرداخت کرد» حساب می‌شوند: دو فیش هم‌زمان، هر
+     * کدام به‌تنهایی کل بدهی، نباید با هم از بدهی بیشتر شوند.
+     */
+    public function pendingRial(): int
+    {
+        return (int) $this->payments()
+            ->reorder()
+            ->where('status', PaymentStatus::Pending)
+            ->sum('amount_rial');
+    }
+
+    /** مبلغی که هنوز می‌شود پرداخت ثبت کرد: بدهی منهای پرداخت‌های در انتظار بررسی. */
+    public function payableRial(): int
+    {
+        return max(0, $this->outstandingRial() - $this->pendingRial());
     }
 
     /**

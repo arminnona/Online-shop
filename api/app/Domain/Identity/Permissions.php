@@ -47,6 +47,9 @@ final class Permissions
 
     public const INVENTORY_ADJUST = 'inventory.adjust';
 
+    /** بهای تمام‌شده، ارزش موجودی و نام مالک‌ها. */
+    public const INVENTORY_VIEW_COSTS = 'inventory.view_costs';
+
     public const OWNERSHIP_VIEW = 'ownership.view';
 
     public const OWNERSHIP_TRANSFER = 'ownership.transfer';
@@ -66,6 +69,8 @@ final class Permissions
 
     public const ORDERS_CANCEL = 'orders.cancel';
 
+    public const ORDERS_RETURN = 'orders.return';
+
     // ─── پرداخت ─────────────────────────────────────────────────────
     public const PAYMENTS_VIEW = 'payments.view';
 
@@ -82,8 +87,6 @@ final class Permissions
 
     public const CREDIT_VIEW = 'credit.view';
 
-    public const CREDIT_GRANT = 'credit.grant';
-
     // ─── گزارش ──────────────────────────────────────────────────────
     public const REPORTS_SALES = 'reports.sales';
 
@@ -99,6 +102,9 @@ final class Permissions
     public const SETTINGS_MANAGE = 'settings.manage';
 
     public const ACTIVITY_LOG_VIEW = 'activity_log.view';
+
+    // ─── نظرات ───────────────────────────────────────────────────────
+    public const REVIEWS_MODERATE = 'reviews.moderate';
 
     /**
      * همه دسترسی‌ها، همراه نام فارسی برای نمایش در پنل نقش‌ها.
@@ -124,6 +130,7 @@ final class Permissions
             self::INVENTORY_VIEW => 'دیدن موجودی',
             self::INVENTORY_RECEIVE => 'ثبت رسید ورود',
             self::INVENTORY_ADJUST => 'اصلاح موجودی',
+            self::INVENTORY_VIEW_COSTS => 'دیدن بهای تمام‌شده و ارزش موجودی',
             self::OWNERSHIP_VIEW => 'دیدن دفتر مالکیت',
             self::OWNERSHIP_TRANSFER => 'جابجایی مالکیت',
 
@@ -134,6 +141,7 @@ final class Permissions
             self::ORDERS_SHIP => 'ارسال و کد رهگیری',
             self::ORDERS_DELIVER => 'ثبت تحویل',
             self::ORDERS_CANCEL => 'لغو سفارش',
+            self::ORDERS_RETURN => 'ثبت مرجوعی',
 
             self::PAYMENTS_VIEW => 'دیدن پرداخت‌ها',
             self::PAYMENTS_REVIEW => 'بررسی و تأیید پرداخت',
@@ -143,7 +151,6 @@ final class Permissions
             self::PARTNERS_EDIT => 'ویرایش شرکا و درصد سهم',
             self::SETTLEMENTS_MANAGE => 'تسویه با شرکا',
             self::CREDIT_VIEW => 'دیدن اعتبار مشتری‌ها',
-            self::CREDIT_GRANT => 'ثبت اعتبار دستی',
 
             self::REPORTS_SALES => 'گزارش‌های فروش',
             self::REPORTS_FINANCE => 'گزارش‌های مالی',
@@ -153,6 +160,8 @@ final class Permissions
             self::ROLES_MANAGE => 'مدیریت نقش‌ها و دسترسی‌ها',
             self::SETTINGS_MANAGE => 'مدیریت تنظیمات',
             self::ACTIVITY_LOG_VIEW => 'دیدن لاگ تغییرات',
+
+            self::REVIEWS_MODERATE => 'تأیید نظرات مشتری',
         ];
     }
 
@@ -174,24 +183,26 @@ final class Permissions
                 self::PRICES_VIEW, self::PRICES_EDIT,
                 self::FESTIVALS_EDIT, self::LIMITS_EDIT,
                 self::CUSTOMERS_VIEW, self::CUSTOMERS_EDIT, self::CUSTOMER_GROUPS_EDIT,
-                self::ORDERS_VIEW, self::ORDERS_CONFIRM, self::ORDERS_CANCEL,
-                self::INVENTORY_VIEW,
+                self::ORDERS_VIEW, self::ORDERS_CONFIRM, self::ORDERS_CANCEL, self::ORDERS_RETURN,
+                self::INVENTORY_VIEW, self::INVENTORY_VIEW_COSTS,
                 self::REPORTS_SALES,
+                self::REVIEWS_MODERATE,
             ],
 
             Roles::ACCOUNTANT => [
-                self::ORDERS_VIEW,
+                self::ORDERS_VIEW, self::ORDERS_RETURN,
                 self::PAYMENTS_VIEW, self::PAYMENTS_REVIEW, self::CHEQUES_MANAGE,
                 self::PARTNERS_VIEW, self::SETTLEMENTS_MANAGE,
-                self::CREDIT_VIEW, self::CREDIT_GRANT,
+                self::OWNERSHIP_VIEW, self::OWNERSHIP_TRANSFER,
+                self::CREDIT_VIEW,
                 self::CUSTOMERS_VIEW,
                 self::REPORTS_FINANCE, self::REPORTS_SALES,
             ],
 
             Roles::WAREHOUSE_KEEPER => [
                 self::CATALOG_VIEW,
-                self::INVENTORY_VIEW, self::INVENTORY_RECEIVE, self::INVENTORY_ADJUST,
-                self::OWNERSHIP_VIEW,
+                self::INVENTORY_VIEW, self::INVENTORY_VIEW_COSTS, self::INVENTORY_RECEIVE, self::INVENTORY_ADJUST,
+                self::OWNERSHIP_VIEW, self::OWNERSHIP_TRANSFER,
                 self::ORDERS_VIEW, self::ORDERS_PICK, self::ORDERS_PACK,
                 self::REPORTS_INVENTORY,
             ],

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ترتیب کار، و دلیل اینکه جابجا کردنش غلط است:
  *
- *   ۱. **قفل ردیف** روی دسته‌های محصول (`lockForUpdate`). بدون این، دو
+ *   ۱. **قفل ردیف** روی دسته‌های محصول (`lockForUpdate`، فقط `stock_lots`). بدون این، دو
  *      خرید همزمان هر دو موجودی آزاد را یکسان می‌خوانند و یک کالا دو
  *      بار فروخته می‌شود. قفل روی دسته‌هاست، نه روی محصول، تا دو خرید
  *      از دو محصول مختلف معطل هم نشوند.
@@ -66,6 +66,22 @@ final class ReserveStock
         }
 
         return DB::transaction(function () use ($product, $qty, $source, $userId, $forPackage): array {
+            /*
+             | قفل فقط روی ردیف‌های `stock_lots`، به ترتیب شناسه.
+             |
+             | `lockForUpdate()` روی کوئری‌ای که با `owners` join دارد،
+             | ردیف مالک‌ها را هم قفل می‌کرد (هر رزرو، همه رزروهای دیگرِ
+             | همان مالک را معطل می‌کرد). ترتیب شناسه هم قفل‌ها را بین دو
+             | تراکنش هم‌زمان یکسان می‌گیرد و جلوی بن‌بست را می‌گیرد؛
+             | ترتیب نوبت مالک‌ها (که برای تقسیم لازم است) با شناسه یکی
+             | نیست. خواندنِ بعدی چون قفل در دست است، نسخه تازه را می‌بیند.
+             */
+            StockLot::query()
+                ->where('product_id', $product->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
+
             /** @var \Illuminate\Database\Eloquent\Collection<int, StockLot> $lots */
             $lots = StockLot::query()
                 ->where('product_id', $product->id)
@@ -76,7 +92,6 @@ final class ReserveStock
                 ->orderBy('owners.id')
                 ->orderBy('stock_lots.id')
                 ->select('stock_lots.*')
-                ->lockForUpdate()
                 ->get();
 
             $lotsByOwner = $lots->groupBy('owner_id');

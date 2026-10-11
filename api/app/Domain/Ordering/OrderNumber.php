@@ -38,7 +38,9 @@ final class OrderNumber
 
     public function next(): string
     {
-        $date = Jalalian::fromCarbon(now()->toMutable())->format('Ymd');
+        $date = Jalalian::fromCarbon(
+            now()->toMutable()->setTimezone((string) config('shop.timezone', 'Asia/Tehran')),
+        )->format('Ymd');
 
         for ($try = 0; $try < self::MAX_TRIES; $try++) {
             $number = $date.'-'.$this->randomPart();

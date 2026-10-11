@@ -63,7 +63,8 @@ final class SpendCredit
 
             // از مبلغ بدهی سفارش بیشتر خرج نمی‌شود: اعتبار پرداخت است،
             // نه هدیه، و این سامانه مکانیزم پس‌دادن مانده را ندارد.
-            $outstanding = $order->outstandingRial();
+            // فیش‌های در انتظار بررسی هم از بدهی کم می‌شوند.
+            $outstanding = $order->payableRial();
 
             if ($amountRial > $outstanding) {
                 throw ApiException::unprocessable(

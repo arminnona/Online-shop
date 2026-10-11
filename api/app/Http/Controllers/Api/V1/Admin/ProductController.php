@@ -10,6 +10,7 @@ use App\Domain\Catalog\ProductAttributeValidator;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Catalog\SaveProduct;
 use App\Domain\Inventory\AllocationStrategyType;
+use App\Domain\Pricing\SavePriceRows;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ProductRequest;
@@ -23,6 +24,7 @@ use App\Support\ErrorCode;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -40,13 +42,14 @@ class ProductController extends Controller
     public function __construct(
         private readonly SaveProduct $saveProduct,
         private readonly ProductAttributeValidator $attributeValidator,
+        private readonly SavePriceRows $priceHistory,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $query = Product::query()
             ->with(['category', 'unit', 'primaryImage'])
-            ->search($request->string('q')->toString());
+            ->search(mb_substr($request->string('q')->toString(), 0, 100));
 
         if ($request->filled('category_id')) {
             $category = Category::query()->findOrFail($request->integer('category_id'));
@@ -91,12 +94,19 @@ class ProductController extends Controller
 
     public function store(ProductRequest $request): JsonResponse
     {
-        $product = $this->saveProduct->create(
-            $request->productAttributes(),
-            $request->has('attributes') ? ($request->input('attributes') ?? []) : null,
-            $request->has('visible_group_ids') ? $this->intList($request->input('visible_group_ids')) : null,
-            $request->has('sales_units') ? $this->salesUnits($request->input('sales_units')) : null,
-        );
+        $product = DB::transaction(function () use ($request): Product {
+            $created = $this->saveProduct->create(
+                $request->productAttributes(),
+                $request->has('attributes') ? ($request->input('attributes') ?? []) : null,
+                $request->has('visible_group_ids') ? $this->intList($request->input('visible_group_ids')) : null,
+                $request->has('sales_units') ? $this->salesUnits($request->input('sales_units')) : null,
+            );
+
+            // ردیف اول تاریخچه قیمت، تا نمودار قیمت از همان ابتدا کامل باشد.
+            $this->priceHistory->recordInitialBase($created, (int) $created->base_price_rial);
+
+            return $created;
+        });
 
         $product->load(['category', 'unit', 'visibilityRules', 'productUnits.unit']);
 
@@ -105,13 +115,23 @@ class ProductController extends Controller
 
     public function update(ProductRequest $request, Product $product): JsonResponse
     {
-        $product = $this->saveProduct->update(
-            $product,
-            $request->productAttributes(),
-            $request->has('attributes') ? ($request->input('attributes') ?? []) : null,
-            $request->has('visible_group_ids') ? $this->intList($request->input('visible_group_ids')) : null,
-            $request->has('sales_units') ? $this->salesUnits($request->input('sales_units')) : null,
-        );
+        // دسترسی تغییر قیمت در `ProductRequest::authorize` سنجیده شده؛ این‌جا
+        // فقط تاریخچه را از همان مسیر صفحه «قیمت‌ها» ثبت می‌کنیم.
+        $oldPrice = (int) $product->base_price_rial;
+
+        $product = DB::transaction(function () use ($request, $product, $oldPrice): Product {
+            $saved = $this->saveProduct->update(
+                $product,
+                $request->productAttributes(),
+                $request->has('attributes') ? ($request->input('attributes') ?? []) : null,
+                $request->has('visible_group_ids') ? $this->intList($request->input('visible_group_ids')) : null,
+                $request->has('sales_units') ? $this->salesUnits($request->input('sales_units')) : null,
+            );
+
+            $this->priceHistory->recordBaseChange($saved, $oldPrice, (int) $saved->base_price_rial);
+
+            return $saved;
+        });
 
         $product->load(['category', 'unit', 'visibilityRules', 'productUnits.unit']);
 

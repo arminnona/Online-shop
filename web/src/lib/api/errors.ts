@@ -48,7 +48,21 @@ export class ApiError extends Error {
 
   /** پیام آماده نمایش: ترجیح فارسیِ نگاشت‌شده بر متن سرور. */
   get displayMessage(): string {
-    return ERROR_MESSAGES[this.code] ?? this.message ?? FALLBACK_MESSAGE;
+    const mapped = ERROR_MESSAGES[this.code];
+
+    // سقف‌های خرید و خطای اعتبارسنجی جزئیات دقیق (عدد سقف، فیلد) را در پیام
+    // یا `meta` سرور می‌آورند؛ متن فارسی نگاشت‌شده آن جزئیات را ندارد.
+    if (
+      mapped !== undefined &&
+      (this.code.startsWith("LIMIT_") || this.code === "VALIDATION_FAILED")
+    ) {
+      if (this.message !== "" && this.message !== mapped) return this.message;
+
+      const detail = this.meta?.message;
+      if (typeof detail === "string" && detail !== "") return `${mapped} ${detail}`;
+    }
+
+    return mapped ?? this.message ?? FALLBACK_MESSAGE;
   }
 }
 

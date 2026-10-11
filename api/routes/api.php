@@ -4,26 +4,39 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
+use App\Http\Controllers\Api\V1\Account\ReviewController as AccountReviewController;
+use App\Http\Controllers\Api\V1\Account\WishlistController;
+use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\CreditController;
+use App\Http\Controllers\Api\V1\Admin\CustomerController;
+use App\Http\Controllers\Api\V1\Admin\CustomerGroupController;
+use App\Http\Controllers\Api\V1\Admin\ExcelController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OrderController;
 use App\Http\Controllers\Api\V1\Admin\OwnerController;
+use App\Http\Controllers\Api\V1\Admin\OwnershipController;
 use App\Http\Controllers\Api\V1\Admin\PackageController;
 use App\Http\Controllers\Api\V1\Admin\PaymentController;
 use App\Http\Controllers\Api\V1\Admin\PricingController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ReportController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Api\V1\Admin\RoleController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\SettlementController;
 use App\Http\Controllers\Api\V1\Admin\StockController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
+use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CatalogController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
+use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -94,13 +107,25 @@ Route::prefix('v1')->group(function (): void {
          | اختیاری دارند — اگر کوکی نشست بیاید، قیمت گروه همان مشتری
          | اعمال می‌شود.
          */
-        Route::get('brand', [CatalogController::class, 'brand'])->name('brand');
-        Route::get('home', [CatalogController::class, 'home'])->name('home');
-        Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
-        Route::get('categories/{slug}', [CatalogController::class, 'category'])->name('category');
-        Route::get('products/{slug}', [CatalogController::class, 'product'])->name('product');
-        Route::get('packages/{slug}', [CatalogController::class, 'package'])->name('package');
-        Route::get('search', [CatalogController::class, 'search'])->name('search');
+        Route::middleware('throttle:120,1')->group(function (): void {
+            Route::get('brand', [CatalogController::class, 'brand'])->name('brand');
+            Route::get('home', [CatalogController::class, 'home'])->name('home');
+            Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
+            Route::get('categories/{slug}', [CatalogController::class, 'category'])->name('category');
+            Route::get('products/{slug}', [CatalogController::class, 'product'])->name('product');
+            Route::get('packages/{slug}', [CatalogController::class, 'package'])->name('package');
+
+            Route::get('products/{slug}/reviews', [ShopReviewController::class, 'product'])
+                ->name('products.reviews');
+
+            Route::get('packages/{slug}/reviews', [ShopReviewController::class, 'package'])
+                ->name('packages.reviews');
+            Route::get('payment-info', [CatalogController::class, 'paymentInfo'])->name('payment-info');
+        });
+
+        Route::get('search', [CatalogController::class, 'search'])
+            ->middleware(['throttle:60,1', 'search.limit'])
+            ->name('search');
 
         /*
          | ─── سبد خرید ──────────────────────────────────────────────
@@ -167,6 +192,9 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('throttle:30,1')
                     ->name('pay');
 
+                Route::get('{order}/payments/{payment}/document', [AccountOrderController::class, 'paymentDocument'])
+                    ->name('payment-document');
+
                 // فاکتور یا پیش‌فاکتور؛ کدام‌یک، از خود سفارش درمی‌آید.
                 Route::get('{order}/invoice', [AccountOrderController::class, 'invoice'])
                     ->name('invoice');
@@ -191,6 +219,14 @@ Route::prefix('v1')->group(function (): void {
 
             Route::get('profile', [ProfileController::class, 'profile'])->name('profile');
             Route::put('profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
+
+            Route::post('reviews', [AccountReviewController::class, 'store'])->name('reviews.store');
+
+            Route::prefix('wishlist')->name('wishlist.')->group(function (): void {
+                Route::get('/', [WishlistController::class, 'index'])->name('index');
+                Route::post('{product}', [WishlistController::class, 'store'])->name('store');
+                Route::delete('{product}', [WishlistController::class, 'destroy'])->name('destroy');
+            });
         });
 
     // ─── پنل شریک ───────────────────────────────────────────────────
@@ -375,10 +411,11 @@ Route::prefix('v1')->group(function (): void {
              | نوع کالا در مسیر است (`products` یا `packages`) چون قیمت
              | پکیج مستقل از اجزای آن است و همان ساختار را دارد.
              |
-             | دسترسی: دیدن با `prices.view`، و ذخیره با `prices.edit`.
-             | جشنواره و سقف دسترسی جدا دارند (`festivals.edit` و
-             | `limits.edit`)، ولی چون در یک فرم ذخیره می‌شوند، مسیر
-             | ذخیره هر سه را می‌خواهد.
+             | دسترسی: دیدن با `prices.view`. مسیر ذخیره «یکی از» سه دسترسی
+             | `prices.edit` (قیمت و پله‌ها)، `festivals.edit` (جشنواره) و
+             | `limits.edit` (سقف خرید و سقف اعتبار) را می‌خواهد، و خودِ
+             | کنترلر هر بخش را جدا بررسی می‌کند: بخشی که دسترسی‌اش نیست و
+             | در درخواست عوض شده باشد ۴۰۳ می‌دهد.
              */
             Route::prefix('pricing')->name('pricing.')->group(function (): void {
                 Route::get('/', [PricingController::class, 'index'])
@@ -396,6 +433,33 @@ Route::prefix('v1')->group(function (): void {
                     ->name('update');
             });
 
+            // ─── ورود و خروج اکسل ───────────────────────────────────
+            Route::prefix('excel')->name('excel.')->middleware('throttle:30,1')->group(function (): void {
+                Route::get('products', [ExcelController::class, 'exportProducts'])
+                    ->middleware('permission:catalog.view')
+                    ->name('products.export');
+
+                Route::post('products', [ExcelController::class, 'importProducts'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('products.import');
+
+                Route::get('prices', [ExcelController::class, 'exportPrices'])
+                    ->middleware('permission:prices.view')
+                    ->name('prices.export');
+
+                Route::post('prices', [ExcelController::class, 'importPrices'])
+                    ->middleware('permission:prices.edit')
+                    ->name('prices.import');
+
+                Route::get('inventory', [ExcelController::class, 'exportInventory'])
+                    ->middleware('permission:inventory.view')
+                    ->name('inventory.export');
+
+                Route::post('inventory', [ExcelController::class, 'importInventory'])
+                    ->middleware('permission:inventory.adjust')
+                    ->name('inventory.import');
+            });
+
             // ─── تنظیم‌های سراسری ───────────────────────────────────
             Route::prefix('settings')->name('settings.')->group(function (): void {
                 Route::get('/', [SettingController::class, 'index'])
@@ -407,6 +471,151 @@ Route::prefix('v1')->group(function (): void {
                     ->name('update');
             });
 
+            // ─── مشتری‌ها و گروه‌ها ──────────────────────────────────
+            Route::prefix('customer-groups')->name('customer_groups.')->group(function (): void {
+                Route::get('/', [CustomerGroupController::class, 'index'])
+                    ->middleware('permission:customers.view')
+                    ->name('index');
+
+                Route::post('/', [CustomerGroupController::class, 'store'])
+                    ->middleware('permission:customer_groups.edit')
+                    ->name('store');
+
+                Route::put('{group}', [CustomerGroupController::class, 'update'])
+                    ->middleware('permission:customer_groups.edit')
+                    ->name('update');
+
+                Route::delete('{group}', [CustomerGroupController::class, 'destroy'])
+                    ->middleware('permission:customer_groups.edit')
+                    ->name('destroy');
+
+                Route::post('{group}/apply-credit-default', [CreditController::class, 'applyGroupDefault'])
+                    ->middleware('permission:customer_groups.edit')
+                    ->name('apply-credit-default');
+            });
+
+            Route::prefix('customers')->name('customers.')->group(function (): void {
+                Route::get('/', [CustomerController::class, 'index'])
+                    ->middleware('permission:customers.view')
+                    ->name('index');
+
+                Route::get('export', [CustomerController::class, 'export'])
+                    ->middleware(['permission:customers.view', 'throttle:20,1'])
+                    ->name('export');
+
+                Route::get('group-options', [CustomerController::class, 'groupOptions'])
+                    ->middleware('permission:customers.view')
+                    ->name('group-options');
+
+                Route::get('{customer}', [CustomerController::class, 'show'])
+                    ->middleware('permission:customers.view')
+                    ->name('show');
+
+                Route::put('{customer}', [CustomerController::class, 'update'])
+                    ->middleware('permission:customers.edit')
+                    ->name('update');
+
+                Route::put('{customer}/password', [CustomerController::class, 'setPassword'])
+                    ->middleware(['permission:customers.edit', 'throttle:20,1'])
+                    ->name('password');
+
+                Route::get('{customer}/credit', [CreditController::class, 'ledger'])
+                    ->middleware('permission:credit.view')
+                    ->name('credit');
+            });
+
+            // ─── گزارش‌ها ────────────────────────────────────────────
+            Route::prefix('reports')->name('reports.')->middleware('throttle:60,1')->group(function (): void {
+                // ارزش موجودی به تفکیک مالک (همان خروجی stock/by-owner).
+                Route::get('inventory', [StockController::class, 'byOwner'])
+                    ->middleware(['permission:reports.inventory', 'permission:inventory.view_costs'])
+                    ->name('inventory');
+
+                Route::get('sales', [ReportController::class, 'sales'])
+                    ->middleware('permission:reports.sales')
+                    ->name('sales');
+
+                Route::get('partner-profit', [ReportController::class, 'partnerProfit'])
+                    ->middleware('permission:reports.finance')
+                    ->name('partner-profit');
+
+                Route::get('partner-profit/{owner}', [ReportController::class, 'partnerProfitDetail'])
+                    ->middleware('permission:reports.finance')
+                    ->name('partner-profit.detail');
+
+                Route::get('vat', [ReportController::class, 'vat'])
+                    ->middleware('permission:reports.finance')
+                    ->name('vat');
+
+                Route::get('cheques', [ReportController::class, 'cheques'])
+                    ->middleware('permission:reports.finance')
+                    ->name('cheques');
+
+                Route::get('outstanding', [ReportController::class, 'outstanding'])
+                    ->middleware('permission:reports.finance')
+                    ->name('outstanding');
+
+                Route::get('credit', [ReportController::class, 'credit'])
+                    ->middleware('permission:reports.finance')
+                    ->name('credit');
+            });
+
+            // ─── کاربران و نقش‌ها ───────────────────────────────────
+            Route::prefix('users')->name('users.')->group(function (): void {
+                Route::get('/', [UserController::class, 'index'])
+                    ->middleware('permission:users.manage')
+                    ->name('index');
+
+                Route::post('/', [UserController::class, 'store'])
+                    ->middleware('permission:users.manage')
+                    ->name('store');
+
+                Route::get('role-options', [UserController::class, 'roleOptions'])
+                    ->middleware('permission:users.manage')
+                    ->name('role-options');
+
+                Route::put('{user}', [UserController::class, 'update'])
+                    ->middleware('permission:users.manage')
+                    ->name('update');
+
+                Route::delete('{user}', [UserController::class, 'destroy'])
+                    ->middleware('permission:users.manage')
+                    ->name('destroy');
+            });
+
+            Route::prefix('roles')->name('roles.')->group(function (): void {
+                Route::get('/', [RoleController::class, 'index'])
+                    ->middleware('permission:roles.manage')
+                    ->name('index');
+
+                Route::post('/', [RoleController::class, 'store'])
+                    ->middleware('permission:roles.manage')
+                    ->name('store');
+
+                Route::put('{role}', [RoleController::class, 'update'])
+                    ->middleware('permission:roles.manage')
+                    ->name('update');
+
+                Route::delete('{role}', [RoleController::class, 'destroy'])
+                    ->middleware('permission:roles.manage')
+                    ->name('destroy');
+            });
+
+            // ─── لاگ تغییرات ────────────────────────────────────────
+            Route::get('activity-log', [ActivityLogController::class, 'index'])
+                ->middleware('permission:activity_log.view')
+                ->name('activity-log');
+
+            // ─── نظرات ──────────────────────────────────────────────
+            Route::prefix('reviews')->name('reviews.')
+                ->middleware('permission:reviews.moderate')
+                ->group(function (): void {
+                    Route::get('/', [AdminReviewController::class, 'index'])->name('index');
+                    Route::post('{review}/approve', [AdminReviewController::class, 'approve'])->name('approve');
+                    Route::post('{review}/reject', [AdminReviewController::class, 'reject'])->name('reject');
+                    Route::delete('{review}', [AdminReviewController::class, 'destroy'])->name('destroy');
+                });
+
             /*
              | ─── انبار ─────────────────────────────────────────────
              |
@@ -416,23 +625,19 @@ Route::prefix('v1')->group(function (): void {
              | ولی رسید نمی‌زند.
              */
             /*
-             | ─── اعتبار دستی ───────────────────────────────────────
+             | ─── اعتبار مشتری‌ها ────────────────────────────────────
              |
-             | جستجوی مشتری پیش از `{credit?}`‌دار نیست چون این
-             | کنترلر شناسه در URL نمی‌گیرد؛ ترتیب مسیرها مهم نیست.
+             | اعتبار دستی حذف شد؛ این فقط جستجوی مشتری است — دفتر هر
+             | مشتری از `customers.credit` بالا خوانده می‌شود.
              */
             Route::prefix('credit')->name('credit.')->group(function (): void {
-                Route::get('customers', [CreditController::class, 'searchCustomers'])
-                    ->middleware('permission:credit.grant')
-                    ->name('customers');
-
                 Route::get('/', [CreditController::class, 'index'])
                     ->middleware('permission:credit.view')
                     ->name('index');
 
-                Route::post('grant', [CreditController::class, 'grant'])
-                    ->middleware('permission:credit.grant')
-                    ->name('grant');
+                Route::get('customers', [CreditController::class, 'searchCustomers'])
+                    ->middleware('permission:credit.view')
+                    ->name('customers');
             });
 
             Route::prefix('owners')->name('owners.')->group(function (): void {
@@ -483,7 +688,7 @@ Route::prefix('v1')->group(function (): void {
                     ->name('movements');
 
                 Route::get('by-owner', [StockController::class, 'byOwner'])
-                    ->middleware('permission:ownership.view')
+                    ->middleware(['permission:ownership.view', 'permission:inventory.view_costs'])
                     ->name('by-owner');
 
                 Route::get('products/{product}/lots', [StockController::class, 'lots'])
@@ -528,6 +733,44 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('{order}/invoice', [OrderController::class, 'invoice'])
                     ->middleware('permission:orders.view')
                     ->name('invoice');
+
+                Route::post('{order}/lines/{line}/return', [OrderController::class, 'returnLine'])
+                    ->middleware('permission:orders.return')
+                    ->name('lines.return');
+            });
+
+            // ─── دفتر مالکیت ────────────────────────────────────────
+            Route::prefix('ownership')->name('ownership.')->group(function (): void {
+                Route::get('lines/{line}/allocations', [OwnershipController::class, 'lineAllocations'])
+                    ->middleware('permission:ownership.view')
+                    ->name('allocations');
+
+                Route::post('allocations/{allocation}/reassign', [OwnershipController::class, 'reassign'])
+                    ->middleware('permission:ownership.transfer')
+                    ->name('reassign');
+
+                Route::get('transfers', [OwnershipController::class, 'transfers'])
+                    ->middleware('permission:ownership.view')
+                    ->name('transfers.index');
+
+                Route::post('transfers', [OwnershipController::class, 'transfer'])
+                    ->middleware('permission:ownership.transfer')
+                    ->name('transfers.store');
+            });
+
+            // ─── شرکا و تسویه‌ها ────────────────────────────────────
+            Route::prefix('settlements')->name('settlements.')->group(function (): void {
+                Route::get('/', [SettlementController::class, 'index'])
+                    ->middleware('permission:partners.view')
+                    ->name('index');
+
+                Route::get('{owner}', [SettlementController::class, 'show'])
+                    ->middleware('permission:partners.view')
+                    ->name('show');
+
+                Route::post('{owner}', [SettlementController::class, 'store'])
+                    ->middleware('permission:settlements.manage')
+                    ->name('store');
             });
 
             // ─── پرداخت‌ها و چک‌ها ─────────────────────────────────
@@ -535,6 +778,10 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('/', [PaymentController::class, 'index'])
                     ->middleware('permission:payments.view')
                     ->name('index');
+
+                Route::get('{payment}/document', [PaymentController::class, 'document'])
+                    ->middleware('permission:payments.view')
+                    ->name('document');
 
                 Route::post('{payment}/approve', [PaymentController::class, 'approve'])
                     ->middleware('permission:payments.review')

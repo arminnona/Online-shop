@@ -6,9 +6,14 @@
  * @see api/app/Http/Resources/OrderResource.php — docs/SPEC.md بخش ۱۳ و ۱۴
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { api, type ApiMeta } from "@/lib/api/client";
+import { api, apiUrl, type ApiMeta } from "@/lib/api/client";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -104,6 +109,7 @@ export interface OrderLine {
   item_name: string;
   item_sku: string | null;
   qty: number;
+  returned_qty: number;
   base_qty: number;
   unit_name: string | null;
 
@@ -116,6 +122,8 @@ export interface OrderLine {
   net_rial: number;
   vat_rial: number;
   earned_credit_rial: number;
+  /** فقط کارمند: اعتبار موقتِ پیش از پرداخت کامل. */
+  provisional_earned_credit_rial?: number;
 
   shares: OrderShare[];
 
@@ -134,6 +142,8 @@ export interface OrderPayment {
   paid_at: string | null;
   reference: string | null;
   card_last4: string | null;
+  document_url: string | null;
+  document_thumb_url: string | null;
   cheque: {
     number: string | null;
     sayad_id: string | null;
@@ -164,7 +174,12 @@ export interface OrderDetail extends OrderRow {
   vat_rial: number;
   vat_rate_bp: number;
   credit_used_rial: number;
+  /** تا پرداخت کامل سفارش ۰ است. */
   earned_credit_rial: number;
+  /** سود شرکا و اعتبار مشتری به‌حساب آمده (سفارش کامل پرداخت شده). */
+  earnings_recognized: boolean;
+  /** روش‌های پرداختی که گروه این سفارش می‌تواند بزند (چک فقط برای گروه مجاز). */
+  allowed_methods: string[];
 
   customer_note: string | null;
   cancel_reason: string | null;
@@ -203,6 +218,8 @@ export interface PaymentRow {
   amount_rial: number;
   paid_at: string | null;
   reference: string | null;
+  document_url: string | null;
+  document_thumb_url: string | null;
   cheque_status: ChequeStatus | null;
   cheque_status_label: string | null;
   cheque_due_date: string | null;
@@ -238,9 +255,10 @@ export const orderKeys = {
 
 /* ─── خواندن ─────────────────────────────────────────────────────────── */
 
-export function useOrders(filters: OrderFilters) {
+export function useOrders(filters: OrderFilters, enabled = true) {
   return useQuery({
     queryKey: orderKeys.list(filters),
+    enabled,
     queryFn: async () => {
       const result = await api.get<OrderRow[]>("/admin/orders", {
         query: {
@@ -274,8 +292,9 @@ export interface OrderBoardColumn {
  *
  * @see api/app/Http/Controllers/Api/V1/Admin/OrderController.php — docs/ROADMAP.md
  */
-export function useOrderBoard(q: string) {
+export function useOrderBoard(q: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: orderKeys.board(q),
     queryFn: async () =>
       (
@@ -295,9 +314,12 @@ export function useOrder(id: number | null) {
   });
 }
 
-export function usePayments(filters: PaymentFilters) {
+export function usePayments(filters: PaymentFilters, enabled = true) {
   return useQuery({
     queryKey: orderKeys.payments(filters),
+    enabled,
+    // گزینه‌های فیلتر از همین پاسخ می‌آیند و هنگام بارگذاری نباید خالی شوند.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const result = await api.get<PaymentRow[]>("/admin/payments", {
         query: { ...filters },
@@ -424,5 +446,5 @@ export function stageTone(
 
 /** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
 export function invoiceUrl(orderId: number): string {
-  return `/api/v1/admin/orders/${orderId}/invoice`;
+  return apiUrl(`/admin/orders/${orderId}/invoice`);
 }

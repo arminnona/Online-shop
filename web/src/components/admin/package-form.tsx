@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { MoneyInput } from "@/components/ui/money-input";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage, fieldError } from "@/lib/api/errors";
+import { useStockLots } from "@/lib/api/inventory";
 import { useUploadMediaTo } from "@/lib/api/media";
 import {
   usePackage,
@@ -26,10 +27,16 @@ import {
 import { formatNumber, formatToman, toEnglishDigits } from "@/lib/format";
 
 /**
- * فرم پکیج: اجزا، قیمت و روش سهم.
+ * فرم پکیج: اجزا و قیمت.
  *
- * در روش دستی، جمع درصد سهم‌ها باید دقیقاً ۱۰۰٪ باشد و فرم همان‌جا جمع
- * فعلی را نشان می‌دهد؛ سرور هم همین را بررسی می‌کند.
+ * قیمت پکیج دیگر مستقیم گرفته نمی‌شود — از جمع «قیمت هر واحد در این
+ * پکیج × تعداد» تک‌تک اجزا حساب می‌شود. پیش‌فرض هر جزء قیمت خودش در
+ * کاتالوگ است؛ با تغییر آن، هم قیمت کل پکیج و هم سود تخمینی آن جزء
+ * به‌روز می‌شود (خواسته کاربر، ۱۴۰۵/۰۷/۱۲).
+ *
+ * سهم هر جزء از قیمت کل (`manual_share_bp`) در لحظه ذخیره از همین
+ * قیمت‌های واحد حساب می‌شود، با باقیمانده بزرگ‌تر (`splitShares`) تا
+ * جمعش همیشه دقیقاً ۱۰۰٪ شود — کاربر دیگر درصدی نمی‌بیند.
  *
  * @see docs/SPEC.md بخش ۵ — docs/ACCOUNTING.md بخش ۳
  */
@@ -40,8 +47,37 @@ const FULL_SHARE_BP = 10_000;
 interface ItemRow {
   product_id: number;
   product_name: string;
+  /** قیمت فروش خود کالا در کاتالوگ — پیش‌فرض قیمت هر واحد در پکیج. */
+  catalog_price_rial: number;
   qty: string;
-  manual_share_bp: string;
+  /** قیمتی که برای فروش این جزء، داخل این پکیج، تعیین شده. */
+  unit_price_rial: number | null;
+}
+
+/**
+ * سهم هر جزء از قیمت کل، با باقیمانده بزرگ‌تر تا جمع دقیقاً ۱۰۰٪ شود
+ * (همان روش `Money::split` سمت سرور، اینجا برای درصد).
+ */
+function splitShares(weights: number[]): number[] {
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  if (totalWeight <= 0) return weights.map(() => 0);
+
+  const raw = weights.map((w) => (w / totalWeight) * FULL_SHARE_BP);
+  const floors = raw.map((v) => Math.floor(v));
+  let remainder = FULL_SHARE_BP - floors.reduce((sum, v) => sum + v, 0);
+
+  const order = raw
+    .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+    .sort((a, b) => b.frac - a.frac);
+
+  const shares = [...floors];
+  for (const { i } of order) {
+    if (remainder <= 0) break;
+    shares[i] += 1;
+    remainder -= 1;
+  }
+
+  return shares;
 }
 
 /**
@@ -91,13 +127,10 @@ function PackageFormFields({
 
   const [name, setName] = useState(row?.name ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
-  const [basePriceRial, setBasePriceRial] = useState<number | null>(
-    row?.base_price_rial ?? null,
+  const [creditCapRial, setCreditCapRial] = useState<number | null>(
+    row?.credit_cap_per_unit_rial ?? null,
   );
   const [notes, setNotes] = useState<ItemNote[]>(row?.notes ?? []);
-  const [shareMode, setShareMode] = useState<"auto" | "manual">(
-    row?.share_mode ?? "auto",
-  );
   const [visibleGroupIds, setVisibleGroupIds] = useState<number[]>(
     row?.visible_group_ids ?? [],
   );
@@ -109,54 +142,68 @@ function PackageFormFields({
   const [draft, setDraft] = useState<File[]>([]);
   const uploadDraft = useUploadMediaTo("package");
   const [items, setItems] = useState<ItemRow[]>(
-    (row?.items ?? []).map((item) => ({
-      product_id: item.product_id,
-      product_name: item.product_name ?? "؟",
-      qty: String(item.qty),
-      manual_share_bp:
-        item.manual_share_bp === null ? "" : String(item.manual_share_bp / 100),
-    })),
-  );
+    (row?.items ?? []).map((item) => {
+      const qty = item.qty || 1;
+      const catalogPriceRial = item.base_price_rial ?? 0;
+      const unitPriceRial =
+        item.manual_share_bp !== null && row?.base_price_rial
+          ? Math.round(
+              ((item.manual_share_bp / FULL_SHARE_BP) * row.base_price_rial) / qty,
+            )
+          : catalogPriceRial;
 
-  const shareSumBp = useMemo(
-    () =>
-      items.reduce(
-        (total, item) =>
-          total + Math.round(Number(toEnglishDigits(item.manual_share_bp) || 0) * 100),
-        0,
-      ),
-    [items],
+      return {
+        product_id: item.product_id,
+        product_name: item.product_name ?? "؟",
+        catalog_price_rial: catalogPriceRial,
+        qty: String(qty),
+        unit_price_rial: unitPriceRial,
+      };
+    }),
   );
 
   /*
-   | سهم دستی باید دقیقاً ۱۰۰٪ باشد تا پکیج **منتشر** شود. برای
-   | پیش‌نویس اشکالی ندارد، و چون فیلد وضعیت از فرم برداشته شد، این
-   | شرط فقط روی دکمه «ذخیره و انتشار» می‌نشیند.
+   | قیمت کل پکیج دیگر فیلد جداگانه نیست — همیشه جمع (قیمت واحد × تعداد)
+   | تک‌تک اجزاست، همان‌طور که کاربر خواست: «قیمت بر اساس اونی که برای
+   | هر کالا تعیین می‌کنم باشه».
    */
-  const sharesInvalid = shareMode === "manual" && shareSumBp !== FULL_SHARE_BP;
+  const totalPriceRial = useMemo(
+    () =>
+      items.reduce((total, item) => {
+        const qty = Number(toEnglishDigits(item.qty) || 0);
+        return total + (item.unit_price_rial ?? 0) * qty;
+      }, 0),
+    [items],
+  );
 
   const submit = (nextStatus: ItemStatus) => {
+    const weights = items.map((item) => {
+      const qty = Number(toEnglishDigits(item.qty) || 0);
+      return (item.unit_price_rial ?? 0) * qty;
+    });
+    const shares = splitShares(weights);
+
     save.mutate(
       {
         name,
         description: description === "" ? null : description,
         status: nextStatus,
-        base_price_rial: basePriceRial,
-        share_mode: shareMode,
+        base_price_rial: totalPriceRial > 0 ? totalPriceRial : null,
+        credit_cap_per_unit_rial: creditCapRial,
+
+        // فرم همیشه قیمت هر جزء را مستقیم می‌گیرد — بدون سوییچ
+        // خودکار/دستی که فقط گیج‌کننده بود.
+        share_mode: "manual",
         notes: notes.filter((note) => note.title.trim() !== ""),
 
         // فهرست خالی یعنی «همه گروه‌ها».
         visible_group_ids: visibleGroupIds,
 
-        // کد پکیج خودکار ساخته می‌شود و سقف اعتبار در «قیمت‌ها و
-        // سقف‌ها» تنظیم می‌شود — فرم هیچ‌کدام را نمی‌پرسد.
-        items: items.map((item) => ({
+        // کد پکیج خودکار ساخته می‌شود.
+        items: items.map((item, index) => ({
           product_id: item.product_id,
           qty: Number(toEnglishDigits(item.qty) || 0),
-          manual_share_bp:
-            shareMode === "manual" && item.manual_share_bp !== ""
-              ? Math.round(Number(toEnglishDigits(item.manual_share_bp)) * 100)
-              : undefined,
+          manual_share_bp: shares[index],
         })),
       },
       {
@@ -195,7 +242,7 @@ function PackageFormFields({
           </Button>
           <Button
             loading={save.isPending || uploadDraft.isPending}
-            disabled={name.trim() === "" || sharesInvalid}
+            disabled={name.trim() === "" || totalPriceRial <= 0}
             onClick={() => submit("active")}
           >
             ذخیره و انتشار
@@ -238,51 +285,38 @@ function PackageFormFields({
           )}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="قیمت پکیج"
-            required
-            hint="شامل مالیات."
-            error={fieldError(save.error, "base_price_rial")}
-          >
-            {(props) => (
-              <MoneyInput
-                {...props}
-                valueRial={basePriceRial}
-                onChangeRial={setBasePriceRial}
-              />
-            )}
-          </Field>
+        <div className="plain-surface flex items-center justify-between gap-2 rounded-2xl p-4">
+          <div>
+            <p className="text-ink-muted text-xs">قیمت پکیج (شامل مالیات)</p>
+            <p className="text-brand mt-1 text-xl font-bold" data-numeric>
+              {formatToman(totalPriceRial)}
+            </p>
+          </div>
+          <p className="text-ink-muted max-w-[60%] text-xs">
+            از جمع «قیمت هر واحد × تعداد» اجزای پایین حساب می‌شود؛ قیمت هر جزء را پایین‌تر
+            عوض کنید تا این عدد خودش تغییر کند.
+          </p>
         </div>
 
+        {fieldError(save.error, "base_price_rial") !== undefined && (
+          <Alert tone="error">{fieldError(save.error, "base_price_rial")}</Alert>
+        )}
+
         <Field
-          label="روش سهم اجزا از قیمت"
-          hint="خودکار: به نسبت قیمت پایه هر جزء × تعدادش."
-          error={fieldError(save.error, "share_mode")}
+          label="سقف اعتبار هر واحد"
+          hint="خالی یعنی این پکیج اصلاً اعتبار نمی‌دهد — مستقل از سقف اجزای داخلش."
+          error={fieldError(save.error, "credit_cap_per_unit_rial")}
         >
           {(props) => (
-            <select
+            <MoneyInput
               {...props}
-              className={inputClass}
-              value={shareMode}
-              onChange={(event) => setShareMode(event.target.value as "auto" | "manual")}
-            >
-              {(options.data?.share_modes ?? []).map((row) => (
-                <option key={row.value} value={row.value}>
-                  {row.label}
-                </option>
-              ))}
-            </select>
+              valueRial={creditCapRial}
+              onChangeRial={setCreditCapRial}
+            />
           )}
         </Field>
 
-        <ItemsEditor
-          items={items}
-          shareMode={shareMode}
-          shareSumBp={shareSumBp}
-          error={save.error}
-          onChange={setItems}
-        />
+        <ItemsEditor items={items} error={save.error} onChange={setItems} />
 
         <NotesEditor notes={notes} error={save.error} onChange={setNotes} />
 
@@ -308,8 +342,8 @@ function PackageFormFields({
         )}
 
         <Alert tone="info">
-          کد پکیج خودکار ساخته می‌شود. سقف اعتبار، قیمت گروهی و سقف خرید در «قیمت‌ها و
-          سقف‌ها» تنظیم می‌شوند.
+          کد پکیج خودکار ساخته می‌شود. قیمت گروهی و سقف خرید در «قیمت‌ها و سقف‌ها» تنظیم
+          می‌شوند.
         </Alert>
       </div>
     </Modal>
@@ -318,14 +352,10 @@ function PackageFormFields({
 
 function ItemsEditor({
   items,
-  shareMode,
-  shareSumBp,
   error,
   onChange,
 }: {
   items: ItemRow[];
-  shareMode: "auto" | "manual";
-  shareSumBp: number;
   error: unknown;
   onChange: (items: ItemRow[]) => void;
 }) {
@@ -338,14 +368,8 @@ function ItemsEditor({
 
   return (
     <section className="plain-surface rounded-2xl p-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 flex-1 font-semibold">اجزای پکیج</h3>
-
-        {shareMode === "manual" && (
-          <Badge tone={shareSumBp === 10_000 ? "success" : "danger"}>
-            جمع سهم‌ها: {formatNumber(Math.round(shareSumBp / 100))}٪
-          </Badge>
-        )}
+      <header>
+        <h3 className="font-semibold">اجزای پکیج</h3>
       </header>
 
       {fieldError(error, "items") !== undefined && (
@@ -361,48 +385,45 @@ function ItemsEditor({
       ) : (
         <ul className="divide-line mt-3 divide-y">
           {items.map((item, index) => (
-            <li key={item.product_id} className="flex flex-wrap items-end gap-3 py-3">
-              <span className="min-w-0 flex-1 text-sm font-medium">
-                {item.product_name}
-              </span>
+            <li key={item.product_id} className="py-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <span className="min-w-0 flex-1 text-sm font-medium">
+                  {item.product_name}
+                </span>
 
-              <Field label="تعداد" className="w-24">
-                {(props) => (
-                  <input
-                    {...props}
-                    className={inputClass}
-                    dir="ltr"
-                    inputMode="numeric"
-                    value={item.qty}
-                    onChange={(event) =>
-                      onChange(
-                        items.map((row, i) =>
-                          i === index ? { ...row, qty: event.target.value } : row,
-                        ),
-                      )
-                    }
-                  />
-                )}
-              </Field>
-
-              {shareMode === "manual" && (
-                <Field
-                  label="سهم (٪)"
-                  className="w-24"
-                  error={fieldError(error, `items.${index}.manual_share_bp`)}
-                >
+                <Field label="تعداد" className="w-24">
                   {(props) => (
                     <input
                       {...props}
                       className={inputClass}
                       dir="ltr"
-                      inputMode="decimal"
-                      value={item.manual_share_bp}
+                      inputMode="numeric"
+                      value={item.qty}
                       onChange={(event) =>
                         onChange(
                           items.map((row, i) =>
+                            i === index ? { ...row, qty: event.target.value } : row,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  label="قیمت هر واحد در این پکیج (تومان)"
+                  className="w-44"
+                  error={fieldError(error, `items.${index}.manual_share_bp`)}
+                >
+                  {(props) => (
+                    <MoneyInput
+                      {...props}
+                      valueRial={item.unit_price_rial}
+                      onChangeRial={(unitPriceRial) =>
+                        onChange(
+                          items.map((row, i) =>
                             i === index
-                              ? { ...row, manual_share_bp: event.target.value }
+                              ? { ...row, unit_price_rial: unitPriceRial }
                               : row,
                           ),
                         )
@@ -410,15 +431,21 @@ function ItemsEditor({
                     />
                   )}
                 </Field>
-              )}
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onChange(items.filter((_, i) => i !== index))}
-              >
-                حذف
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onChange(items.filter((_, i) => i !== index))}
+                >
+                  حذف
+                </Button>
+              </div>
+
+              <ItemProfitEstimate
+                productId={item.product_id}
+                qty={Number(toEnglishDigits(item.qty) || 0)}
+                unitPriceRial={item.unit_price_rial ?? 0}
+              />
             </li>
           ))}
         </ul>
@@ -437,7 +464,7 @@ function ItemsEditor({
         </Field>
 
         {search.trim() !== "" && (
-          <ul className="mt-2 max-h-48 overflow-y-auto text-sm">
+          <ul className="thin-scroll mt-2 max-h-48 overflow-y-auto text-sm">
             {(products.data?.rows ?? [])
               .filter((row) => !chosenIds.includes(row.id))
               .map((row) => (
@@ -451,8 +478,11 @@ function ItemsEditor({
                         {
                           product_id: row.id,
                           product_name: row.name,
+                          catalog_price_rial: row.base_price_rial,
                           qty: "1",
-                          manual_share_bp: "",
+                          // پیش‌فرض: قیمت خودِ کالا در کاتالوگ، تا ادمین از
+                          // صفر شروع نکند — همین‌جا هم قابل تغییر است.
+                          unit_price_rial: row.base_price_rial,
                         },
                       ]);
                       setSearch("");
@@ -472,6 +502,67 @@ function ItemsEditor({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * سود تخمینی این جزء، به تفکیک مالک — فقط برای **تصمیم قیمت‌گذاری**،
+ * نه حسابداری قطعی: سود واقعی هر فروش از روی دسته‌های واقعاً
+ * تخصیص‌یافته همان لحظه حساب می‌شود (`LineAccounting`)، نه میانگین
+ * اینجا.
+ *
+ * @see docs/ACCOUNTING.md بخش ۵
+ */
+function ItemProfitEstimate({
+  productId,
+  qty,
+  unitPriceRial,
+}: {
+  productId: number;
+  qty: number;
+  unitPriceRial: number;
+}) {
+  const lots = useStockLots(productId);
+
+  if (unitPriceRial <= 0 || lots.data === undefined || lots.data.lots.length === 0) {
+    return null;
+  }
+
+  const byOwner = new Map<string, { onHand: number; costTotal: number }>();
+
+  for (const lot of lots.data.lots) {
+    const current = byOwner.get(lot.owner_name) ?? { onHand: 0, costTotal: 0 };
+    current.onHand += lot.qty_on_hand;
+    current.costTotal += lot.qty_on_hand * lot.unit_cost_rial;
+    byOwner.set(lot.owner_name, current);
+  }
+
+  const rows = [...byOwner.entries()]
+    .filter(([, v]) => v.onHand > 0)
+    .map(([ownerName, v]) => {
+      const avgCostRial = Math.round(v.costTotal / v.onHand);
+      const profitPerUnitRial = unitPriceRial - avgCostRial;
+      return { ownerName, avgCostRial, profitPerUnitRial };
+    });
+
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="text-ink-muted mt-2 flex flex-wrap gap-x-4 gap-y-1 ps-2 text-xs">
+      <span>
+        سود تخمینی هر واحد ({formatToman(unitPriceRial)} × {formatNumber(qty)} عدد):
+      </span>
+      {rows.map((row) => (
+        <span key={row.ownerName}>
+          {row.ownerName}: خرید {formatToman(row.avgCostRial)} →{" "}
+          <span
+            className={row.profitPerUnitRial < 0 ? "text-red-600" : "text-emerald-600"}
+          >
+            سود {formatToman(row.profitPerUnitRial)}
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 

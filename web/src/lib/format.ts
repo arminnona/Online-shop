@@ -29,6 +29,21 @@ export function toEnglishDigits(value: string): string {
 }
 
 /**
+ * اسلاگ مسیر را به متن برمی‌گرداند. بسته به نسخه، Next گاهی خودش decode
+ * کرده است؛ پس فقط اگر درصدِ کدگذاری دارد decode می‌کنیم و `%` ناقص
+ * (که decodeURIComponent را می‌اندازد) همان‌طور می‌ماند.
+ */
+export function decodeSlug(slug: string): string {
+  if (!slug.includes("%")) return slug;
+
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
+}
+
+/**
  * یکسان‌سازی متن جستجو: «ی/ي»، «ک/ك» و اعداد فارسی و انگلیسی.
  * بک‌اند هم همین کار را می‌کند؛ این نسخه فقط برای فیلتر سمت کاربر است.
  *
@@ -54,7 +69,10 @@ export function formatToman(
   const toman = Math.round(rial / RIAL_PER_TOMAN);
   const grouped = toman.toLocaleString("en-US");
   const digits = persianDigits ? toPersianDigits(grouped) : grouped;
-  return withUnit ? `${digits} تومان` : digits;
+  // علامت منفی در متن راست‌به‌چپ می‌پرد آخر عدد («۵۰۰-»)؛ عدد را در یک
+  // ایزولهٔ چپ‌به‌راست (LRI تا PDI) می‌گذاریم تا همیشه «-۵۰۰» دیده شود.
+  const shown = toman < 0 ? `⁦${digits}⁩` : digits;
+  return withUnit ? `${shown} تومان` : shown;
 }
 
 /** عدد با جداکننده هزارگان و اعداد فارسی. */
@@ -67,7 +85,7 @@ export function formatNumber(value: number, persianDigits = true): string {
 export function formatBasisPoints(bp: number): string {
   const percent = bp / 100;
   const text = Number.isInteger(percent) ? String(percent) : percent.toFixed(2);
-  return `${toPersianDigits(text)}٪`;
+  return `${toPersianDigits(text).replace(".", "٫")}٪`;
 }
 
 /**

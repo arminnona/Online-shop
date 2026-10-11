@@ -56,7 +56,7 @@ export function Tabs({ tabs }: { tabs: Tab[] }) {
       <div
         role="tablist"
         aria-label="بخش‌های کالا"
-        className="bg-page-tint no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1"
+        className="bg-brand-tint no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1"
         onKeyDown={(event) => {
           // در راست‌به‌چپ، پیکان چپ یعنی «جلوتر».
           if (event.key === "ArrowLeft") move(1);
@@ -78,7 +78,9 @@ export function Tabs({ tabs }: { tabs: Tab[] }) {
               onClick={() => setActiveKey(tab.key)}
               className={cn(
                 "rounded-xl px-4 py-2 text-sm whitespace-nowrap transition",
-                on ? "bg-surface font-medium shadow-sm" : "text-ink-muted hover:text-ink",
+                on
+                  ? "bg-surface text-brand-fg ring-brand-line font-medium shadow-sm ring-1"
+                  : "text-ink-muted hover:text-brand-fg",
               )}
             >
               {tab.label}

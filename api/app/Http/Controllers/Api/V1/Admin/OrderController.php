@@ -7,10 +7,12 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Domain\Ordering\AdvanceStage;
 use App\Domain\Ordering\InvoicePdf;
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Ordering\ReturnOrderLine;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
+use App\Models\OrderLine;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +41,7 @@ class OrderController extends Controller
     public function __construct(
         private readonly AdvanceStage $advanceStage,
         private readonly InvoicePdf $invoicePdf,
+        private readonly ReturnOrderLine $returnOrderLine,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -199,6 +202,32 @@ class OrderController extends Controller
                 ),
             ],
         );
+    }
+
+    /** مرجوعی کامل یا جزئی یک ردیف — SPEC بخش ۱۳. */
+    public function returnLine(Request $request, Order $order, OrderLine $line): JsonResponse
+    {
+        abort_unless($line->order_id === $order->id, 404);
+
+        $validated = $request->validate([
+            'qty' => ['required', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], [
+            'qty.required' => 'تعداد مرجوعی را وارد کنید.',
+            'reason.required' => 'دلیل مرجوعی را بنویسید.',
+        ]);
+
+        $return = ($this->returnOrderLine)(
+            line: $line,
+            qty: $validated['qty'],
+            reason: $validated['reason'],
+            userId: $request->user()?->id,
+        );
+
+        return ApiResponse::created([
+            'return_id' => $return->id,
+            'returned_qty' => $line->refresh()->returned_qty,
+        ]);
     }
 
     /**

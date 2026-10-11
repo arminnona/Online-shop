@@ -32,7 +32,7 @@ export function ProductCard({ item }: { item: ShopCard }) {
     <Link
       href={itemHref(item)}
       className={cn(
-        "glass-card hover-lift group flex w-full flex-col overflow-hidden rounded-3xl",
+        "glass-card hover-lift brand-hover group flex w-full flex-col overflow-hidden rounded-3xl",
         !item.is_available && "opacity-85",
       )}
     >
@@ -60,7 +60,7 @@ export function ProductCard({ item }: { item: ShopCard }) {
             خوانا بمانند. */}
         <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1.5">
           {item.type === "package" && (
-            <span className="pill bg-brand/85 font-medium text-white">پکیج</span>
+            <span className="pill bg-brand/90 font-medium text-white shadow-sm">پکیج</span>
           )}
 
           {off !== null && (

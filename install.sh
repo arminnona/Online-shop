@@ -16,6 +16,7 @@ cd "$(dirname "$0")"
 require_docker
 
 if [ -f .env ]; then
+	chmod 600 .env 2>/dev/null || true
 	warn "فایل .env از قبل وجود دارد."
 	if ! confirm "می‌خواهید با همان ادامه دهم؟"; then
 		die "برای نصب تازه، اول .env را جابجا یا حذف کنید."
@@ -23,7 +24,10 @@ if [ -f .env ]; then
 else
 	step "ساخت فایل تنظیمات"
 
+	# فایل شامل رمزهاست؛ فقط مالک بخواند.
+	umask 077
 	cp .env.example .env
+	chmod 600 .env
 
 	domain="$(ask 'دامنه سایت (مثلاً shop.example.ir)' 'localhost')"
 	set_env APP_DOMAIN "$domain"
@@ -91,10 +95,11 @@ while [ -z "$admin_mobile" ]; do
 done
 admin_password="$(ask_secret 'رمز مدیر')"
 
-compose_prod exec -T \
+# رمز از stdin می‌رود، نه آرگومان فرایند (با ps دیده نمی‌شود).
+printf '%s\n' "$admin_password" | compose_prod exec -T \
 	-e ADMIN_MOBILE="$admin_mobile" \
-	-e ADMIN_PASSWORD="$admin_password" \
-	api php artisan shop:create-admin --no-interaction
+	api sh -c 'ADMIN_PASSWORD="$(cat)" && export ADMIN_PASSWORD && exec php artisan shop:create-admin --no-interaction'
+unset admin_password
 
 step "پایان"
 url="$(get_env APP_URL)"

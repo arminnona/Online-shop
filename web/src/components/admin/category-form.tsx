@@ -9,6 +9,7 @@ import { MediaManager } from "@/components/admin/media-manager";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useUploadMediaTo } from "@/lib/api/media";
@@ -48,6 +49,7 @@ export function CategoryForm({
 
   const save = useSaveCategory(categoryId);
   const remove = useDeleteCategory();
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   // تصویر دسته تازه تا لحظه ذخیره در مرورگر می‌ماند؛ دلیلش در
   // `MediaManager` نوشته شده.
@@ -98,9 +100,7 @@ export function CategoryForm({
             <Button
               variant="danger"
               loading={remove.isPending}
-              onClick={() => {
-                remove.mutate(existing.id, { onSuccess: onClose });
-              }}
+              onClick={() => setConfirmRemove(true)}
             >
               حذف
             </Button>
@@ -126,11 +126,19 @@ export function CategoryForm({
         </Alert>
       )}
 
-      {remove.isError && (
-        <Alert tone="error" className="mb-4">
-          {errorMessage(remove.error)}
-        </Alert>
-      )}
+      <ConfirmDialog
+        open={confirmRemove && existing !== null}
+        title="حذف دسته"
+        description={`دسته «${existing?.name ?? ""}» حذف شود؟`}
+        confirmLabel="حذف"
+        loading={remove.isPending}
+        error={remove.error ?? undefined}
+        onClose={() => setConfirmRemove(false)}
+        onConfirm={() => {
+          if (existing === null) return;
+          remove.mutate(existing.id, { onSuccess: onClose });
+        }}
+      />
 
       {uploadDraft.isError && (
         <Alert tone="error" className="mb-4">

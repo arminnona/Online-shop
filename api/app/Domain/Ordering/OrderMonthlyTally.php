@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Domain\Pricing\MonthlyPurchaseTally;
+use App\Models\Product;
 use App\Support\JalaliMonth;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -33,18 +35,34 @@ use Illuminate\Support\Facades\DB;
  */
 final class OrderMonthlyTally implements MonthlyPurchaseTally
 {
+    public function __construct(private readonly Settings $settings) {}
+
     public function quantityFor(Model $item, int $customerId, JalaliMonth $month): int
     {
-        return (int) DB::table('order_lines')
+        $base = DB::table('order_lines')
             ->join('orders', 'orders.id', '=', 'order_lines.order_id')
             ->where('orders.customer_id', $customerId)
             ->whereNot('orders.stage', OrderStage::Cancelled->value)
             // بازه نیم‌باز [شروع، پایان): سفارش نیمه‌شب در دو ماه
             // شمرده نشود.
             ->where('orders.placed_at', '>=', $month->startsAt)
-            ->where('orders.placed_at', '<', $month->endsAt)
+            ->where('orders.placed_at', '<', $month->endsAt);
+
+        // اجزای پکیج‌ها هم در سقف محصول می‌آیند (تنظیم `limits.count_package_components`):
+        // سهم هر جزء از ردیف‌های محصول و پکیج، یک‌جا از `order_line_shares`.
+        if ($item instanceof Product && $this->settings->bool('limits.count_package_components')) {
+            return (int) $base
+                ->join('order_line_shares', 'order_line_shares.order_line_id', '=', 'order_lines.id')
+                ->where('order_line_shares.product_id', $item->getKey())
+                ->sum(DB::raw(
+                    '(order_line_shares.qty * (order_lines.qty - order_lines.returned_qty)) / order_lines.qty'
+                ));
+        }
+
+        // مرجوعی از شمارش کم می‌شود: کالایی که برگشته، سهمیه را نمی‌سوزاند.
+        return (int) $base
             ->where('order_lines.item_type', $item->getMorphClass())
             ->where('order_lines.item_id', $item->getKey())
-            ->sum('order_lines.base_qty');
+            ->sum(DB::raw('order_lines.base_qty - (order_lines.returned_qty * order_lines.factor)'));
     }
 }

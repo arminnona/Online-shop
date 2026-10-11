@@ -1,245 +1,317 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import {
   useCreditCustomerSearch,
-  useCreditGrants,
-  useGrantCredit,
+  useCreditHolders,
+  useCreditLedger,
   type CreditCustomerOption,
 } from "@/lib/api/credit";
-import { errorMessage, fieldError } from "@/lib/api/errors";
-import { useAuth } from "@/lib/auth";
+import { errorMessage } from "@/lib/api/errors";
+import { cn } from "@/lib/cn";
 import {
+  formatBasisPoints,
   formatJalaliShort,
   formatToman,
-  toEnglishDigits,
   toPersianDigits,
 } from "@/lib/format";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 /**
- * اعتبار دستی.
+ * اعتبار مشتری‌ها.
  *
- * **مشتری‌ها و گروه‌ها هنوز پنل مستقل ندارند** — این صفحه فقط همان یک
- * کار را می‌کند: اعتبار دستی دادن. برای همین مشتری با جستجو انتخاب
- * می‌شود و نه از یک فهرست، و هیچ اطلاعات دیگری از مشتری اینجا نیست.
+ * اعتبار دستی حذف شده — تنها منبع اعتبار خرید است که از ابتدا به یک
+ * ردیف سفارش و یک مالک مشخص وصل است؛ وقتی منقضی و بی‌مصرف بماند، سودش
+ * به حساب همان مالک می‌نشیند (`CreditExpiry`). این صفحه فقط **نمایش**
+ * می‌دهد: همه مشتری‌هایی که الان مانده دارند، زودترین انقضا اول؛ یا
+ * جستجوی یک مشتری مشخص برای دیدن دفتر کاملش.
  *
- * **هزینه همین‌جا، همان لحظه نشان داده می‌شود:** این اعتبار پشت هیچ
- * فروشی نیست، پس هزینه‌اش بین شرکای اصلی فعال تقسیم و به حساب «اعتبار
- * جذب‌نشده» هرکدام اضافه می‌شود (ACCOUNTING بخش ۶). ادمین باید همین‌جا
- * ببیند این تصمیم با پول چه کسی تمام می‌شود.
+ * درصد اعتبار و انقضای پیش‌فرض هر گروه، و اعمال گروهی‌اش روی اعضا، در
+ * «مشتری‌ها و گروه‌ها» ← تب «گروه‌ها» است.
  *
- * @see docs/SPEC.md بخش ۱۵ — docs/ACCOUNTING.md بخش ۶
+ * @see docs/ACCOUNTING.md بخش ۶
  */
 export default function CreditPage() {
-  const { can } = useAuth();
-  const [page, setPage] = useState(1);
-
-  const grants = useCreditGrants(page);
+  const [customer, setCustomer] = useState<CreditCustomerOption | null>(null);
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-brand text-2xl font-bold">اعتبار دستی</h1>
+        <h1 className="text-brand text-2xl font-bold">اعتبار مشتری‌ها</h1>
         <p className="text-ink-muted mt-1 text-sm">
-          اعتباری که پشت هیچ خریدی نیست — برای جبران یا جایزه. بلافاصله قابل خرج می‌شود.
+          مشتری‌هایی که الان مانده قابل‌خرج دارند، به ترتیب نزدیک‌ترین انقضا.
         </p>
       </header>
 
-      {can("credit.grant") && <GrantForm />}
+      <div className="flex flex-wrap items-end gap-3">
+        <CustomerPicker value={customer} onPick={setCustomer} />
 
-      <section className="space-y-3">
-        <h2 className="font-bold">اعتبارهای دستی ثبت‌شده</h2>
-
-        {grants.isError && <Alert tone="error">{errorMessage(grants.error)}</Alert>}
-
-        {grants.isLoading ? (
-          <LoadingBlock />
-        ) : (
-          <div className="plain-surface overflow-x-auto rounded-2xl">
-            <table className="w-full text-sm">
-              <thead className="bg-page-tint text-ink-muted text-xs">
-                <tr>
-                  <th className="px-4 py-3 text-start font-medium">مشتری</th>
-                  <th className="px-4 py-3 text-start font-medium">مبلغ</th>
-                  <th className="px-4 py-3 text-start font-medium">دلیل</th>
-                  <th className="px-4 py-3 text-start font-medium">انقضا</th>
-                  <th className="px-4 py-3 text-start font-medium">تاریخ</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-line divide-y">
-                {(grants.data?.rows ?? []).map((row) => (
-                  <tr key={row.id}>
-                    <td className="px-4 py-3">{row.customer_name}</td>
-                    <td className="px-4 py-3 font-medium" data-numeric>
-                      {formatToman(row.amount_rial)}
-                    </td>
-                    <td className="text-ink-muted max-w-xs truncate px-4 py-3">
-                      {row.reason}
-                    </td>
-                    <td className="text-ink-muted px-4 py-3 text-xs">
-                      {row.expires_at === null ? "—" : formatJalaliShort(row.expires_at)}
-                    </td>
-                    <td className="text-ink-muted px-4 py-3 text-xs">
-                      {formatJalaliShort(row.created_at)}
-                    </td>
-                  </tr>
-                ))}
-
-                {(grants.data?.rows ?? []).length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="text-ink-muted px-4 py-8 text-center">
-                      هنوز اعتبار دستی‌ای ثبت نشده است.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        {customer !== null && (
+          <button
+            type="button"
+            className="text-brand text-sm hover:underline"
+            onClick={() => setCustomer(null)}
+          >
+            بازگشت به فهرست
+          </button>
         )}
+      </div>
 
-        <Pagination
-          page={Number(grants.data?.meta.page ?? 1)}
-          lastPage={Number(grants.data?.meta.last_page ?? 1)}
-          total={Number(grants.data?.meta.total ?? 0)}
-          onChange={setPage}
-        />
-      </section>
+      {customer !== null ? (
+        <CustomerLedger customerId={customer.id} />
+      ) : (
+        <CreditHoldersList onPick={setCustomer} />
+      )}
     </div>
   );
 }
 
-/* ─── فرم اعتبار دستی ────────────────────────────────────────────────── */
-
-function GrantForm() {
-  const grant = useGrantCredit();
-
-  const [customer, setCustomer] = useState<CreditCustomerOption | null>(null);
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
-  const [expiresAt, setExpiresAt] = useState("");
-
-  const reset = () => {
-    setCustomer(null);
-    setAmount("");
-    setReason("");
-    setExpiresAt("");
-  };
-
-  const submit = () => {
-    if (customer === null) return;
-
-    grant.mutate(
-      {
-        customerId: customer.id,
-        amountRial: Number(toEnglishDigits(amount)) || 0,
-        reason,
-        expiresAt: expiresAt === "" ? undefined : expiresAt,
-      },
-      { onSuccess: reset },
-    );
-  };
+function CreditHoldersList({
+  onPick,
+}: {
+  onPick: (customer: CreditCustomerOption) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const holders = useCreditHolders(page);
 
   return (
-    <section className="plain-surface space-y-4 rounded-2xl p-4">
-      <h2 className="font-medium">اعتبار تازه</h2>
+    <div className="space-y-3">
+      {holders.isError && <Alert tone="error">{errorMessage(holders.error)}</Alert>}
 
-      {grant.isError && <Alert tone="error">{errorMessage(grant.error)}</Alert>}
+      {holders.isLoading ? (
+        <LoadingBlock />
+      ) : (
+        <div className="plain-surface overflow-x-auto rounded-2xl">
+          <table className="w-full text-sm">
+            <thead className="bg-page-tint text-ink-muted text-xs">
+              <tr>
+                <th className="px-4 py-3 text-start font-medium">مشتری</th>
+                <th className="px-4 py-3 text-start font-medium">گروه</th>
+                <th className="px-4 py-3 text-start font-medium">مانده قابل خرج</th>
+                <th className="px-4 py-3 text-start font-medium">تا انقضا</th>
+              </tr>
+            </thead>
 
-      {grant.isSuccess && (
-        <Alert tone="success">
-          {formatToman(grant.data.entry.amount_rial)} اعتبار ثبت شد.
-          {grant.data.charges.length > 0 && (
-            <>
-              {" "}
-              هزینه‌اش بین {toPersianDigits(grant.data.charges.length)} شریک اصلی تقسیم
-              شد:{" "}
-              {grant.data.charges
-                .map((charge) => formatToman(charge.amount_rial, { withUnit: false }))
-                .join("، ")}{" "}
-              تومان.
-            </>
-          )}
-        </Alert>
+            <tbody className="divide-line divide-y">
+              {(holders.data?.rows ?? []).map((row) => (
+                <tr key={row.customer_id}>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      className="text-brand hover:underline"
+                      onClick={() =>
+                        onPick({
+                          id: row.customer_id,
+                          name: row.name,
+                          mobile: row.mobile,
+                          group_name: row.group_name,
+                          available_rial: row.available_rial,
+                        })
+                      }
+                    >
+                      {row.name} — <span dir="ltr">{toPersianDigits(row.mobile)}</span>
+                    </button>
+                  </td>
+                  <td className="px-4 py-3">{row.group_name}</td>
+                  <td className="px-4 py-3 font-medium" data-numeric>
+                    {formatToman(row.available_rial)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <ExpiryBadge expiresAt={row.nearest_expiry_at} />
+                  </td>
+                </tr>
+              ))}
+
+              {(holders.data?.rows ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={4} className="text-ink-muted px-4 py-8 text-center">
+                    هیچ مشتری‌ای الان اعتبار قابل‌خرج ندارد.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CustomerPicker value={customer} onPick={setCustomer} />
-
-        <Field
-          label="مبلغ (ریال)"
-          required
-          error={fieldError(grant.error, "amount_rial")}
-        >
-          {(props) => (
-            <input
-              {...props}
-              className={inputClass}
-              dir="ltr"
-              inputMode="numeric"
-              value={amount}
-              onChange={(event) => setAmount(toEnglishDigits(event.target.value))}
-            />
-          )}
-        </Field>
-
-        <Field
-          label="دلیل"
-          required
-          className="sm:col-span-2"
-          error={fieldError(grant.error, "reason")}
-        >
-          {(props) => (
-            <input
-              {...props}
-              className={inputClass}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          )}
-        </Field>
-
-        <Field
-          label="تاریخ انقضا"
-          hint="اختیاری — خالی یعنی بدون انقضا."
-          error={fieldError(grant.error, "expires_at")}
-        >
-          {(props) => (
-            <input
-              {...props}
-              type="date"
-              className={inputClass}
-              dir="ltr"
-              value={expiresAt}
-              onChange={(event) => setExpiresAt(event.target.value)}
-            />
-          )}
-        </Field>
-      </div>
-
-      <Button
-        loading={grant.isPending}
-        disabled={customer === null || reason.trim() === "" || amount === ""}
-        onClick={submit}
-      >
-        ثبت اعتبار
-      </Button>
-    </section>
+      <Pagination
+        page={Number(holders.data?.meta.page ?? 1)}
+        lastPage={Number(holders.data?.meta.last_page ?? 1)}
+        total={Number(holders.data?.meta.total ?? 0)}
+        onChange={setPage}
+      />
+    </div>
   );
 }
 
 /**
- * انتخاب مشتری با جستجو.
- *
- * همان الگوی `ProductPicker`: یک `<select>` با هزاران مشتری بی‌فایده
- * است، و فروشنده موبایل یا نام را می‌داند، نه جای مشتری در فهرست.
+ * اشتراک در گذر روز — بیرون از کامپوننت، همان الگوی `Countdown`، تا
+ * `useSyncExternalStore` هر رندر دوباره مشترک نشود.
+ */
+function subscribeToDays(onChange: () => void): () => void {
+  const timer = window.setInterval(onChange, 3_600_000);
+  return () => window.clearInterval(timer);
+}
+
+/** روزهای مانده تا انقضا — نزدیک (۷ روز یا کمتر) قرمز، بدون انقضا خنثی. */
+function ExpiryBadge({ expiresAt }: { expiresAt: string | null }) {
+  /*
+   | `Date.now()` مستقیم در رندر، ساعت سرور و مرورگر را به تناقض
+   | می‌انداخت؛ همان دلیلی که `Countdown` از `useSyncExternalStore`
+   | استفاده می‌کند — تصویر سمت سرور عمداً null است.
+   */
+  // تصویر باید بین دو بار خواندن **یکسان** بماند وگرنه React رندر را تکرار
+  // می‌کند؛ پس عدد ساعت می‌دهیم و نه Date.now() خام (مثل `Countdown`).
+  const hour = useSyncExternalStore(
+    subscribeToDays,
+    () => Math.floor(Date.now() / 3_600_000),
+    () => null,
+  );
+  const now = hour === null ? null : hour * 3_600_000;
+
+  if (expiresAt === null) {
+    return <span className="text-ink-muted text-xs">بدون انقضا</span>;
+  }
+
+  if (now === null) {
+    return null;
+  }
+
+  const days = Math.ceil((new Date(expiresAt).getTime() - now) / 86_400_000);
+
+  if (days < 0) {
+    return <Badge tone="danger">منقضی</Badge>;
+  }
+
+  return (
+    <Badge tone={days <= 7 ? "danger" : days <= 30 ? "warning" : "neutral"}>
+      {days === 0 ? "امروز" : `${toPersianDigits(days)} روز دیگر`}
+    </Badge>
+  );
+}
+
+function CustomerLedger({ customerId }: { customerId: number }) {
+  const ledger = useCreditLedger(customerId);
+
+  if (ledger.isLoading) return <LoadingBlock />;
+  if (ledger.isError) return <Alert tone="error">{errorMessage(ledger.error)}</Alert>;
+  if (ledger.data === undefined) return null;
+
+  const { customer, balance, entries } = ledger.data;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Figure label="نام" value={customer.name} />
+        <Figure label="گروه" value={customer.group_name} />
+        <Figure label="درصد اعتبار" value={formatBasisPoints(customer.credit_rate_bp)} />
+        <Figure
+          label="مانده قابل خرج"
+          value={formatToman(balance.available_rial)}
+          emphasize
+        />
+      </div>
+
+      {balance.pending_rial > 0 && (
+        <p className="text-ink-muted text-xs">
+          {formatToman(balance.pending_rial)} دیگر هم «در انتظار» است — تا سفارش مربوطه
+          بسته نشود قابل خرج نیست.
+        </p>
+      )}
+
+      <div className="plain-surface overflow-x-auto rounded-2xl">
+        <table className="w-full text-sm">
+          <thead className="bg-page-tint text-ink-muted text-xs">
+            <tr>
+              <th className="px-4 py-3 text-start font-medium">منبع</th>
+              <th className="px-4 py-3 text-start font-medium">مبلغ</th>
+              <th className="px-4 py-3 text-start font-medium">وضعیت</th>
+              <th className="px-4 py-3 text-start font-medium">فاکتور</th>
+              <th className="px-4 py-3 text-start font-medium">انقضا</th>
+              <th className="px-4 py-3 text-start font-medium">تاریخ</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-line divide-y">
+            {entries.map((entry) => (
+              <tr key={entry.id}>
+                <td className="px-4 py-3">{entry.source_label}</td>
+                <td
+                  className={cn(
+                    "px-4 py-3 font-medium",
+                    entry.amount_rial < 0 && "text-red-600",
+                  )}
+                  data-numeric
+                >
+                  {formatToman(entry.amount_rial)}
+                </td>
+                <td className="px-4 py-3">
+                  <Badge
+                    tone={
+                      entry.status === "available"
+                        ? "brand"
+                        : entry.status === "expired" || entry.status === "reversed"
+                          ? "danger"
+                          : "neutral"
+                    }
+                  >
+                    {entry.status_label}
+                  </Badge>
+                </td>
+                <td className="text-ink-muted px-4 py-3 text-xs" dir="ltr">
+                  {entry.order_number ?? "—"}
+                </td>
+                <td className="text-ink-muted px-4 py-3 text-xs">
+                  {entry.expires_at === null ? "—" : formatJalaliShort(entry.expires_at)}
+                </td>
+                <td className="text-ink-muted px-4 py-3 text-xs">
+                  {formatJalaliShort(entry.created_at)}
+                </td>
+              </tr>
+            ))}
+
+            {entries.length === 0 && (
+              <tr>
+                <td colSpan={6} className="text-ink-muted px-4 py-8 text-center">
+                  هنوز اعتباری کسب نکرده.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Figure({
+  label,
+  value,
+  emphasize = false,
+}: {
+  label: string;
+  value: string;
+  emphasize?: boolean;
+}) {
+  return (
+    <div className="plain-surface rounded-2xl p-4">
+      <p className="text-ink-muted text-xs">{label}</p>
+      <p className={cn("mt-1 text-lg font-bold", emphasize && "text-brand")} data-numeric>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * انتخاب مشتری با جستجو — همان الگوی `ProductPicker`: فروشنده موبایل
+ * یا نام را می‌داند، نه جای مشتری در یک فهرست هزاران‌تایی.
  */
 function CustomerPicker({
   value,
@@ -251,11 +323,11 @@ function CustomerPicker({
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
 
-  const results = useCreditCustomerSearch(search);
+  const results = useCreditCustomerSearch(useDebouncedValue(search));
 
   if (value !== null && !open) {
     return (
-      <Field label="مشتری" required>
+      <Field label="مشتری" className="max-w-sm">
         {() => (
           <button
             type="button"
@@ -273,7 +345,7 @@ function CustomerPicker({
   }
 
   return (
-    <Field label="مشتری" required>
+    <Field label="مشتری" className="max-w-sm">
       {(props) => (
         <div className="relative">
           <input

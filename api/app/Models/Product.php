@@ -6,8 +6,11 @@ namespace App\Models;
 
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
+use App\Domain\Catalog\ReviewStatus;
 use App\Domain\Inventory\AllocationStrategyType;
 use App\Models\Concerns\HasPricing;
+use App\Models\Concerns\VisibleToGroups;
+use App\Support\Like;
 use App\Support\SearchText;
 use App\Support\Slug;
 use Database\Factories\ProductFactory;
@@ -56,7 +59,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory, HasPricing, LogsActivity;
+    use HasFactory, HasPricing, LogsActivity, VisibleToGroups;
 
     /*
      | مقدار پیش‌فرض ستون‌ها اینجا هم تکرار می‌شود، نه فقط در migration.
@@ -238,6 +241,32 @@ class Product extends Model
         return $this->morphOne(Media::class, 'mediable')->where('is_primary', true);
     }
 
+    /**
+     * @return MorphMany<Review, $this>
+     */
+    public function reviews(): MorphMany
+    {
+        return $this->morphMany(Review::class, 'reviewable');
+    }
+
+    /**
+     * @return MorphMany<Review, $this>
+     */
+    public function approvedReviews(): MorphMany
+    {
+        return $this->reviews()->where('status', ReviewStatus::Approved);
+    }
+
+    /**
+     * مشتری‌هایی که این محصول را به علاقه‌مندی‌ها اضافه کرده‌اند.
+     *
+     * @return BelongsToMany<Customer, $this>
+     */
+    public function wishlistedBy(): BelongsToMany
+    {
+        return $this->belongsToMany(Customer::class, 'wishlist_items');
+    }
+
     /** @param  Builder<Product>  $query */
     public function scopeVisibleInShop(Builder $query): void
     {
@@ -265,7 +294,7 @@ class Product extends Model
             return;
         }
 
-        $like = '%'.$term.'%';
+        $like = Like::contains($term);
         $map = SearchText::translateBindings();
 
         $query->where(function (Builder $query) use ($like, $map): void {

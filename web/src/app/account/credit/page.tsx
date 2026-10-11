@@ -48,7 +48,7 @@ export default function CreditPage() {
         دیگر زیرش و کوچک‌ترند، چون جنسشان فرق دارد — یکی پولی است که
         هست، دوتای دیگر وعده و نرخ‌اند.
       */}
-      <section className="brand-wash relative overflow-hidden rounded-4xl p-6 text-white sm:p-8">
+      <section className="brand-wash relative overflow-hidden rounded-3xl p-6 text-white sm:p-8">
         <div
           aria-hidden
           className="absolute -end-12 -top-16 size-56 rounded-full bg-white/10 blur-3xl"
@@ -60,11 +60,11 @@ export default function CreditPage() {
             اعتبار قابل استفاده
           </div>
 
-          <p className="text-3xl leading-tight font-bold sm:text-4xl" data-numeric>
+          <p className="text-2xl leading-tight font-bold sm:text-4xl" data-numeric>
             {formatToman(data?.available_rial ?? 0)}
           </p>
 
-          <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t border-white/20 pt-4 text-sm">
+          <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t-2 border-white/10 pt-4 text-sm">
             <div>
               <dt className="text-xs text-white/70">در انتظار</dt>
               <dd className="font-bold" data-numeric>

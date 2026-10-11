@@ -71,4 +71,12 @@ class CreditEntry extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    /**
+     * @return BelongsTo<OrderLine, $this>
+     */
+    public function orderLine(): BelongsTo
+    {
+        return $this->belongsTo(OrderLine::class);
+    }
 }

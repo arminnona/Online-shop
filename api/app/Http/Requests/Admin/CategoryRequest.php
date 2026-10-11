@@ -12,6 +12,20 @@ use Illuminate\Validation\Validator;
 
 class CategoryRequest extends FormRequest
 {
+    private bool $slugRejected = false;
+
+    protected function prepareForValidation(): void
+    {
+        // نامک پیش از بررسی یکتایی یکسان می‌شود.
+        $slug = $this->input('slug');
+
+        if (is_string($slug) && trim($slug) !== '') {
+            $normalized = Slug::make($slug);
+            $this->slugRejected = $normalized === '';
+            $this->merge(['slug' => $normalized]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -52,6 +66,10 @@ class CategoryRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($this->slugRejected) {
+                    $validator->errors()->add('slug', 'نامک معتبر نیست؛ حداقل یک حرف یا رقم لازم است.');
+                }
+
                 $category = $this->route('category');
 
                 if (! $category instanceof Category) {
@@ -85,6 +103,13 @@ class CategoryRequest extends FormRequest
             unset($data['slug']);
         } else {
             $data['slug'] = Slug::make($data['slug']);
+        }
+
+        // ستون‌های NOT NULL: null یا رشته خالی یعنی «دست نزن».
+        foreach (['name', 'sort', 'is_active'] as $column) {
+            if (array_key_exists($column, $data) && ($data[$column] === null || $data[$column] === '')) {
+                unset($data[$column]);
+            }
         }
 
         return $data;

@@ -24,6 +24,8 @@ use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\payTestOrderInFull;
+
 /**
  * ثبت سفارش: نسخه ثابت، رزرو، و حساب شرکا و اعتبار.
  *
@@ -172,6 +174,11 @@ it('earns the customer credit and parks it as pending', function (): void {
 
     // سقف ۲۰,۰۰۰ × ۴ = ۸۰,۰۰۰ و ۵٪ از net هم بیشتر از آن است.
     expect($order->earned_credit_rial)->toBe(80_000);
+
+    // هنگام ثبت اعتباری ساخته نمی‌شود؛ با پرداخت کامل سفارش ساخته می‌شود.
+    expect(CreditEntry::query()->count())->toBe(0);
+
+    payTestOrderInFull($order);
 
     $entry = CreditEntry::query()->firstOrFail();
 

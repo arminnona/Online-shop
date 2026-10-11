@@ -171,7 +171,11 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // پیش‌فرض: اگر APP_URL با https شروع شود، کوکی فقط روی HTTPS می‌رود.
+    // مقدار خالی (از docker-compose) هم «تعیین‌نشده» حساب می‌شود.
+    'secure' => in_array(env('SESSION_SECURE_COOKIE'), [null, ''], true)
+        ? str_starts_with(strtolower((string) env('APP_URL', '')), 'https')
+        : filter_var(env('SESSION_SECURE_COOKIE'), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

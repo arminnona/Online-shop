@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  *   • **چک فقط برای گروه مجاز** (SPEC بخش ۲).
  *   • **سفارش پایانی پرداخت نمی‌پذیرد:** پرداخت روی سفارش لغوشده پولی
  *     است که باید همان لحظه برگردد.
+ *   • **مبلغ از بدهی بیشتر نمی‌شود،** با احتساب فیش‌های هنوز-بررسی‌نشده
+ *     (`Order::payableRial`)؛ سفارش قفل است و دو ثبت هم‌زمان هر دو
+ *     نمی‌توانند کل بدهی را ببینند.
  *
  * ثبت پرداخت، سفارش را از «در انتظار پرداخت» به «بررسی پرداخت» می‌برد
  * تا در صف حسابدار دیده شود.
@@ -33,7 +36,10 @@ use Illuminate\Support\Facades\DB;
  * **اعتبار استثناست:** مبلغش همان لحظه از دفتر اعتبار مشتری کم
  * می‌شود (`SpendCredit`) و پرداختش **تأییدشده** ثبت می‌شود، نه در
  * انتظار — سامانه همان لحظه با قطعیت کامل می‌داند مشتری چقدر اعتبار
- * دارد، برخلاف فیشی که تا دیده نشود پول نیست.
+ * دارد، برخلاف فیشی که تا دیده نشود پول نیست. همین قطعیت یعنی اگر
+ * اعتبار به‌تنهایی بدهی را صفر کند، سفارش همان لحظه تأیید می‌شود
+ * (`ReviewPayment::advanceIfFullyPaid`) — نه با بررسی بعدی حسابدار،
+ * چون چیزی برای بررسی نمانده.
  *
  * @see docs/SPEC.md بخش ۱۴ — docs/ACCOUNTING.md بخش ۶
  */
@@ -56,6 +62,9 @@ final class RecordPayment
 
             $amount = (int) $data['amount_rial'];
             $isCredit = $method === PaymentMethod::Credit;
+
+            $this->assertWithinPayable($order, $amount);
+            $this->assertSayadUnique($method, $data);
 
             if ($isCredit) {
                 // اعتبار کافی نبودن یا بیشتر از بدهی سفارش بودن همین‌جا
@@ -91,12 +100,64 @@ final class RecordPayment
 
             if ($isCredit) {
                 $this->reviewPayment->refreshOrderPaidAmount($order->id);
+                $this->moveToReview($order, $userId);
+                $this->reviewPayment->advanceIfFullyPaid($order->id, $userId);
+
+                return $payment;
             }
 
             $this->moveToReview($order, $userId);
 
             return $payment;
         });
+    }
+
+    /**
+     * مبلغ از آنچه هنوز می‌شود پرداخت کرد (بدهی منهای فیش‌های در انتظار
+     * بررسی) بیشتر نباشد؛ سفارش قفل است، پس دو پرداخت هم‌زمان نمی‌توانند
+     * هر دو کل بدهی را ببینند.
+     */
+    private function assertWithinPayable(Order $order, int $amount): void
+    {
+        $payable = $order->payableRial();
+
+        if ($amount > $payable) {
+            throw ApiException::unprocessable(
+                ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+                $payable > 0
+                    ? sprintf('مبلغ از بدهی قابل پرداخت سفارش (%s ریال) بیشتر است.', $payable)
+                    : 'این سفارش بدهی قابل پرداختی ندارد (بدهی صفر است یا فیش‌های در انتظار بررسی آن را پوشانده‌اند).',
+                ['amount_rial' => ['مبلغ بیشتر از بدهی است.']],
+            );
+        }
+    }
+
+    /**
+     * شناسه صیاد هر چک یک بار ثبت می‌شود (جز پرداخت‌های ردشده)؛
+     * ایندکس یکتای دیتابیس هم همین را تضمین می‌کند.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertSayadUnique(PaymentMethod $method, array $data): void
+    {
+        $sayad = $data['cheque_sayad_id'] ?? null;
+
+        if ($method !== PaymentMethod::Cheque || $sayad === null || $sayad === '') {
+            return;
+        }
+
+        $exists = Payment::query()
+            ->where('cheque_sayad_id', $sayad)
+            ->where('status', '<>', PaymentStatus::Rejected->value)
+            ->exists();
+
+        if ($exists) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'این شناسه صیاد قبلاً برای چک دیگری ثبت شده است.',
+                ['cheque_sayad_id' => ['شناسه صیاد تکراری است.']],
+            );
+        }
     }
 
     private function assertAcceptable(Order $order, PaymentMethod $method): void
@@ -112,9 +173,10 @@ final class RecordPayment
             $order->loadMissing('group');
 
             if (! $order->group->allow_cheque) {
-                throw ApiException::forbidden(
-                    'گروه این مشتری اجازه پرداخت با چک ندارد.',
+                throw ApiException::unprocessable(
                     ErrorCode::CHEQUE_NOT_ALLOWED,
+                    'گروه این مشتری اجازه پرداخت با چک ندارد.',
+                    ['method' => ['پرداخت با چک برای این گروه فعال نیست.']],
                 );
             }
         }

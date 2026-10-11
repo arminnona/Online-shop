@@ -7,6 +7,7 @@ import { PackageForm } from "@/components/admin/package-form";
 import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { inputClass } from "@/components/ui/field";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -38,6 +39,9 @@ export default function PackagesPage() {
 
   const packages = usePackages(filters);
   const archive = useArchivePackage();
+  const [archiveTarget, setArchiveTarget] = useState<{ id: number; name: string } | null>(
+    null,
+  );
 
   return (
     <div className="space-y-6">
@@ -171,8 +175,8 @@ export default function PackagesPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            loading={archive.isPending}
-                            onClick={() => archive.mutate(row.id)}
+                            loading={archive.isPending && archive.variables === row.id}
+                            onClick={() => setArchiveTarget({ id: row.id, name: row.name })}
                           >
                             بایگانی
                           </Button>
@@ -193,6 +197,20 @@ export default function PackagesPage() {
           />
         </>
       )}
+
+      <ConfirmDialog
+        open={archiveTarget !== null}
+        title="بایگانی پکیج"
+        description={`«${archiveTarget?.name ?? ""}» بایگانی شود؟ از فروشگاه برداشته می‌شود.`}
+        confirmLabel="بایگانی"
+        loading={archive.isPending}
+        error={archive.error ?? undefined}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={() => {
+          if (archiveTarget === null) return;
+          archive.mutate(archiveTarget.id, { onSuccess: () => setArchiveTarget(null) });
+        }}
+      />
 
       {editingId !== undefined && (
         <PackageForm packageId={editingId} onClose={() => setEditingId(undefined)} />

@@ -28,7 +28,7 @@ export function Breadcrumbs({ trail }: { trail: { label: string; href?: string }
                 {step.label}
               </span>
             ) : (
-              <Link href={step.href} className="hover:text-brand transition">
+              <Link href={step.href} className="hover:text-brand-fg transition">
                 {step.label}
               </Link>
             )}

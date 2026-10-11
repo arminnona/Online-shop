@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Account;
 
 use App\Domain\Ordering\InvoicePdf;
-use App\Domain\Payments\RecordPayment;
+use App\Domain\Payments\PaymentDocument;
+use App\Domain\Payments\PayOutstanding;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\PaymentRequest;
+use App\Http\Requests\AccountPaymentRequest;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * سفارش‌های مشتری در پنل خودش.
@@ -25,18 +28,33 @@ use Illuminate\Http\Response;
  * و نه ۴۰۳: جواب دادن «این سفارش مال تو نیست» خودش تأیید می‌کند که
  * سفارشی با این شماره وجود دارد.
  *
- * مشتری خودش فیش، چک و پرداخت از اعتبار را ثبت می‌کند (SPEC بخش ۱۸).
- * مبلغ اعتبار نمی‌تواند از مانده قابل خرج یا بدهی سفارش بیشتر باشد —
- * هر دو قاعده در `SpendCredit` اجرا می‌شوند، نه اینجا.
+ * مشتری خودش فیش و چک را ثبت می‌کند (SPEC بخش ۱۸). اعتبار دیگر یک
+ * «روش» در کنار بقیه نیست — یک تیک جداست (`use_credit`) که با زدنش،
+ * تا سقف بدهی سفارش خرج می‌شود (`PayOutstanding`)؛ مشتری برای
+ * باقیماندهٔ احتمالی روش انتخاب می‌کند.
  *
  * @see docs/SPEC.md بخش ۱۴ و ۱۸ — docs/ACCOUNTING.md بخش ۶
  */
 class OrderController extends Controller
 {
     public function __construct(
-        private readonly RecordPayment $recordPayment,
+        private readonly PayOutstanding $payOutstanding,
         private readonly InvoicePdf $invoicePdf,
+        private readonly PaymentDocument $documents,
     ) {}
+
+    /** فیش پرداختِ یکی از سفارش‌های خودِ مشتری. */
+    public function paymentDocument(Request $request, Order $order, Payment $payment): BinaryFileResponse
+    {
+        $order = $this->ownOrder($request, $order);
+
+        // پرداختی از سفارش دیگر → ۴۰۴، نه ۴۰۳.
+        if ($payment->order_id !== $order->id) {
+            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این پرداخت در سفارش شما نیست.');
+        }
+
+        return $this->documents->response($payment, $request->boolean('thumb'));
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -62,7 +80,7 @@ class OrderController extends Controller
     {
         $order = $this->ownOrder($request, $order);
 
-        $payload = OrderResource::full($order);
+        $payload = OrderResource::full($order, forAccount: true);
 
         /*
          | مشتری سود و قیمت خرید شرکا را نمی‌بیند.
@@ -80,34 +98,43 @@ class OrderController extends Controller
         return ApiResponse::ok(['order' => $payload]);
     }
 
-    /** ثبت فیش یا چک توسط خود مشتری. */
-    public function pay(PaymentRequest $request, Order $order): JsonResponse
+    /**
+     * پرداخت بدهی سفارش — اعتبار قابل‌خرج همیشه اول و خودکار اعمال
+     * می‌شود؛ اگر چیزی ماند، با فیش/کارت/چکی که مشتری انتخاب کرده.
+     */
+    public function pay(AccountPaymentRequest $request, Order $order): JsonResponse
     {
         $order = $this->ownOrder($request, $order);
+        $customer = $this->customer($request);
 
-        $method = $request->paymentMethod();
-
-        if (! $method->isCustomerFacing()) {
-            throw ApiException::forbidden(
-                'این روش پرداخت از پنل مشتری ثبت نمی‌شود.',
-                ErrorCode::PAYMENT_METHOD_NOT_ALLOWED,
-            );
-        }
-
-        $payment = ($this->recordPayment)(
+        $result = ($this->payOutstanding)(
             order: $order,
-            method: $method,
+            customer: $customer,
+            useCredit: $request->useCredit(),
+            method: $request->paymentMethod(),
             data: $request->paymentData(),
+            document: $request->file('document'),
             userId: $request->user()?->id,
         );
 
         return ApiResponse::created([
-            'payment' => [
-                'id' => $payment->id,
-                'status' => $payment->status->value,
-                'status_label' => $payment->status->label(),
-            ],
+            'credit_payment' => $this->paymentPayload($result['credit_payment']),
+            'remainder_payment' => $this->paymentPayload($result['remainder_payment']),
         ]);
+    }
+
+    /** @return array{id: int, status: string, status_label: string}|null */
+    private function paymentPayload(?Payment $payment): ?array
+    {
+        if ($payment === null) {
+            return null;
+        }
+
+        return [
+            'id' => $payment->id,
+            'status' => $payment->status->value,
+            'status_label' => $payment->status->label(),
+        ];
     }
 
     /** فاکتور یا پیش‌فاکتور همین سفارش. */

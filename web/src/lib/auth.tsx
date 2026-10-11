@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
 import { api } from "@/lib/api/client";
@@ -18,7 +19,7 @@ import { ApiError } from "@/lib/api/errors";
 
 export interface AuthUser {
   id: number;
-  name: string;
+  name: string | null;
   mobile: string;
   username: string | null;
   type: "customer" | "staff" | "partner";
@@ -104,12 +105,17 @@ export function useLogin() {
 
 export function useLogout() {
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   return useMutation({
     mutationFn: () => api.post("/shop/auth/logout"),
     onSuccess: () => {
       // کل کش پاک می‌شود، نه فقط کاربر: داده پنل متعلق به همان حساب بود.
       queryClient.clear();
+      // کش خالی شده؛ کاربر را صریحاً «وارد نشده» می‌گذاریم تا هدر و
+      // صفحه‌های فروشگاه تا رسیدن پاسخ تازه، حساب قبلی را نشان ندهند.
+      queryClient.setQueryData(["auth", "me"], null);
+      router.push("/");
     },
   });
 }

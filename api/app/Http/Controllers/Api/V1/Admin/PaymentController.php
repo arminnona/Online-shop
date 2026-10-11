@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\PaymentDocument;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Payments\RecordPayment;
@@ -18,6 +19,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * پرداخت‌ها و چک‌ها در پنل ادمین.
@@ -34,11 +36,18 @@ class PaymentController extends Controller
         private readonly RecordPayment $recordPayment,
         private readonly ReviewPayment $reviewPayment,
         private readonly UpdateChequeStatus $updateChequeStatus,
+        private readonly PaymentDocument $documents,
     ) {}
+
+    /** فیش یا تصویر چک — فقط با دسترسی `payments.view` (مسیر در routes). */
+    public function document(Request $request, Payment $payment): BinaryFileResponse
+    {
+        return $this->documents->response($payment, $request->boolean('thumb'));
+    }
 
     public function index(Request $request): JsonResponse
     {
-        $query = Payment::query()->with(['order.customer.user']);
+        $query = Payment::query()->with(['order.customer.user', 'document']);
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status')->toString());
@@ -74,7 +83,7 @@ class PaymentController extends Controller
                     'id' => $payment->id,
                     'order_id' => $payment->order_id,
                     'order_number' => $payment->order->number,
-                    'customer_name' => $payment->order->customer->user->name,
+                    'customer_name' => $payment->order->customer->user->displayName(),
 
                     'method' => $payment->method->value,
                     'method_label' => $payment->method->label(),
@@ -84,6 +93,9 @@ class PaymentController extends Controller
                     'amount_rial' => $payment->amount_rial,
                     'paid_at' => $payment->paid_at?->toIso8601String(),
                     'reference' => $payment->reference,
+
+                    'document_url' => $this->documents->url($payment, false),
+                    'document_thumb_url' => $this->documents->url($payment, false, true),
 
                     'cheque_status' => $payment->cheque_status?->value,
                     'cheque_status_label' => $payment->cheque_status?->label(),

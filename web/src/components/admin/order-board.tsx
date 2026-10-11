@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { IconArrowLeft, IconClock } from "@/components/shop/icons";
+import { IconArrowLeft, IconChevronDown, IconClock } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { errorMessage } from "@/lib/api/errors";
 import {
+  orderKeys,
   useAdvanceStage,
   useOrderBoard,
   type OrderBoardColumn,
@@ -25,36 +28,86 @@ import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
  * نمای کانبان سفارش‌ها.
  *
  * **داده از یک endpoint واحد می‌آید** (`/admin/orders/board`) که خودش
- * ستون‌ها را می‌چیند و سقف هر ستون را اعمال می‌کند — همان چیزی که در
- * فهرست معمولی صفحه‌بندی انجام می‌دهد. اینجا هیچ قاعده‌ای (چه کسی چه
- * مرحله‌ای را می‌بیند، کدام گذار مجاز است) دوباره نوشته نمی‌شود.
+ * ستون هر مرحله را می‌چیند و سقف هر کدام را اعمال می‌کند — همان چیزی
+ * که در فهرست معمولی صفحه‌بندی انجام می‌دهد. اینجا هیچ قاعده‌ای (چه
+ * کسی چه مرحله‌ای را می‌بیند، کدام گذار مجاز است) دوباره نوشته نمی‌شود.
  *
- * **جابجایی هم با کشیدن ممکن است هم با دکمه.** کارت را می‌شود روی ستون
- * مقصد کشید؛ ولی فقط وقتی آن مرحله واقعاً در `next_stages` سفارش و در
- * دسترسی کاربر باشد — رهاسازی روی ستونی که مجاز نیست، بی‌اثر می‌ماند
- * (و کارت برمی‌گردد). دکمه‌ها هم می‌مانند، چون کشیدن روی لمس و با
- * صفحه‌کلید دردسر دارد.
+ * **این تخته فقط برای بعد از پرداخت است.** سه مرحلهٔ مالی (ثبت‌شده، در
+ * انتظار پرداخت، بررسی پرداخت) روی تخته نیستند — بررسی و تأیید فیش و
+ * چک در صفحه «پرداخت‌ها و چک‌ها» انجام می‌شود، و سفارش فقط وقتی که
+ * پرداختش تأیید و بدهی‌اش صفر شد (خودکار، نه با دکمه) وارد تخته
+ * می‌شود؛ ورودش به «تأییدشده» است، نه قبلش. این یعنی تخته هیچ‌وقت
+ * سفارش بدهکار نشان نمی‌دهد (خواسته کاربر، ۱۴۰۵/۰۷/۱۲).
+ * `OrderStage::awaitingPaymentValues` این سه مرحله را جای دیگری (برچسب
+ * «معوق») هنوز می‌شناسد؛ همان فهرستِ فیلترِ جدولِ سفارش‌ها هم آن‌ها را
+ * دارد، فقط تخته ندارد.
+ *
+ * **دو مرحلهٔ پایانی روی تخته نیستند.** بسته‌شده و لغوشده جایی نمی‌روند
+ * و ستونشان فقط هر روز بلندتر می‌شود؛ تخته صف کار است و نه بایگانی. در
+ * یک کشوی باریک پایین جمع شده‌اند و باز که شود، فهرست ردیفی فشرده‌اند
+ * نه کارت: کارت برای چیزی است که می‌خواهی برداری و جابه‌جا کنی.
+ * جستجوی بالای صفحه همچنان همه‌شان را پیدا می‌کند.
+ *
+ * **جابجایی هم با کشیدن ممکن است هم با دکمه.** کارت را می‌شود روی خط
+ * مقصد کشید؛ مقصد دقیق، **اولین مرحلهٔ آن خط** است که هم در
+ * `next_stages` سفارش باشد و هم در دسترسی کاربر — پس رها کردن روی خطی
+ * که هیچ مرحله‌اش مجاز نیست بی‌اثر می‌ماند. برای رفتن به مرحله‌ای
+ * غیر از ورودیِ خط، دکمه‌های روی کارت سر جایشان هستند.
  *
  * **لغو از کارت ممکن است ولی با یک پنجره،** چون سرور دلیل لغو را
- * اجباری می‌داند؛ جابجایی‌های دیگر (چه با کشیدن، چه با دکمه) مستقیم
- * انجام می‌شوند چون یادداشتشان اختیاری است.
+ * اجباری می‌داند؛ جابجایی‌های دیگر مستقیم انجام می‌شوند چون یادداشتشان
+ * اختیاری است. به همین دلیل کشو هم **مقصد کشیدن نیست**: لغو با کشیدن،
+ * یعنی یک پنجرهٔ اجباری وسط حرکتی که کاربر فکر می‌کرد تمام شده.
  *
  * @see docs/ROADMAP.md — api/app/Http/Controllers/Api/V1/Admin/OrderController.php
  */
-export function OrderBoard({ search }: { search: string }) {
+
+interface Lane {
+  key: string;
+  label: string;
+  /** مرحله‌های این خط، به ترتیب جریان کار. اولینِ مجاز، مقصد رها کردن است. */
+  stages: OrderStage[];
+}
+
+const LANES: Lane[] = [
+  { key: "confirmed", label: "تأییدشده", stages: ["confirmed"] },
+  { key: "picking", label: "جمع‌آوری", stages: ["picking"] },
+  { key: "packing", label: "بسته‌بندی", stages: ["packing"] },
+  { key: "shipped", label: "ارسال‌شده", stages: ["shipped"] },
+  { key: "delivered", label: "تحویل‌شده", stages: ["delivered"] },
+];
+
+/** مرحله‌های پایانی: روی تخته نیستند، در کشوی بایگانی‌اند. */
+const ARCHIVED: OrderStage[] = ["closed", "cancelled"];
+
+export function OrderBoard({
+  search,
+  onOpen,
+}: {
+  search: string;
+  /** باز کردن پنجرهٔ جزئیات — پنجره مال صفحه است، نه تخته. */
+  onOpen: (orderId: number) => void;
+}) {
   const board = useOrderBoard(search);
   const { can } = useAuth();
   const advance = useAdvanceStage();
+  const queryClient = useQueryClient();
 
   const [cancelling, setCancelling] = useState<OrderRow | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<number | null>(null);
+  const [shipConfirm, setShipConfirm] = useState<OrderRow | null>(null);
   const [dragging, setDragging] = useState<OrderRow | null>(null);
-  const [overStage, setOverStage] = useState<string | null>(null);
+  const [overLane, setOverLane] = useState<string | null>(null);
 
   if (board.isLoading) {
     return (
-      <div className="flex gap-3 overflow-x-auto pb-2" aria-hidden>
+      <div
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
+        aria-hidden
+      >
         {Array.from({ length: 5 }, (_, index) => (
-          <div key={index} className="skeleton h-96 w-72 shrink-0 rounded-2xl" />
+          <div key={index} className="skeleton h-64 rounded-3xl" />
         ))}
       </div>
     );
@@ -66,67 +119,186 @@ export function OrderBoard({ search }: { search: string }) {
 
   const columns = board.data ?? [];
 
-  function handleDrop(targetStage: string) {
-    setOverStage(null);
+  /**
+   * مقصد دقیق رها کردن روی یک خط.
+   *
+   * `undefined` یعنی این سفارش اصلاً نمی‌تواند به این خط برود — نه چون
+   * مرحله‌اش نیست، بلکه چون یا گذارش مجاز نیست یا کاربر دسترسی‌اش را
+   * ندارد. هر دو حالت یک پاسخ دارند: رها کردن بی‌اثر.
+   */
+  function dropTarget(order: OrderRow, lane: Lane) {
+    /*
+     | رها کردن روی خطی که سفارش **همین حالا** در آن است، بی‌اثر است.
+     |
+     | بدون این شرط، کشیدن یک کارتِ «بررسی پرداخت» و رها کردنش چند
+     | سانت آن‌طرف‌تر در همان خط، آن را به «در انتظار پرداخت» برمی‌گرداند
+     | — یعنی رد کردن فیش، با یک حرکتِ اتفاقی. برگشت عقب کار درستی است
+     | ولی باید **خواسته** باشد، و دکمه‌اش روی کارت هست.
+     */
+    if (lane.stages.includes(order.stage)) return undefined;
+
+    for (const stage of lane.stages) {
+      const match = order.next_stages.find(
+        (next) => next.value === stage && can(next.permission),
+      );
+
+      if (match !== undefined) return match;
+    }
+
+    return undefined;
+  }
+
+  /**
+   * جابجایی با به‌روزرسانی خوش‌بینانه: کارت بی‌درنگ به ستون مقصد می‌رود و اگر
+   * سرور نپذیرفت، وضعیت قبلی برمی‌گردد و خطا نشان داده می‌شود.
+   */
+  function move(order: OrderRow, stage: OrderStage, confirmCheque = false) {
+    if (stage === "shipped" && order.has_uncleared_cheque && !confirmCheque) {
+      setShipConfirm(order);
+      return;
+    }
+
+    const key = orderKeys.board(search);
+    const previous = queryClient.getQueryData<OrderBoardColumn[]>(key);
+    const label = order.next_stages.find((next) => next.value === stage)?.label;
+
+    setMoveError(null);
+    setPendingId(order.id);
+
+    if (previous !== undefined) {
+      queryClient.setQueryData<OrderBoardColumn[]>(
+        key,
+        previous.map((column) => {
+          if (column.stage === order.stage) {
+            return {
+              ...column,
+              total: Math.max(0, column.total - 1),
+              orders: column.orders.filter((one) => one.id !== order.id),
+            };
+          }
+
+          if (column.stage === stage) {
+            return {
+              ...column,
+              total: column.total + 1,
+              orders: [
+                ...column.orders,
+                { ...order, stage, stage_label: label ?? order.stage_label },
+              ],
+            };
+          }
+
+          return column;
+        }),
+      );
+    }
+
+    advance.mutate(
+      {
+        orderId: order.id,
+        stage,
+        confirmUnclearedCheque: confirmCheque ? true : undefined,
+      },
+      {
+        onError: (error) => {
+          if (previous !== undefined) queryClient.setQueryData(key, previous);
+          setMoveError(errorMessage(error));
+          void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+        },
+        onSettled: () => setPendingId(null),
+      },
+    );
+  }
+
+  function handleDrop(lane: Lane) {
+    setOverLane(null);
 
     if (dragging === null) return;
 
-    const target = dragging.next_stages.find(
-      (stage) => stage.value === targetStage && can(stage.permission),
-    );
+    const target = dropTarget(dragging, lane);
+    const order = dragging;
     setDragging(null);
 
     if (target === undefined) return;
 
-    if (target.value === "cancelled") {
-      setCancelling(dragging);
-      return;
-    }
-
-    advance.mutate({ orderId: dragging.id, stage: target.value as OrderStage });
+    move(order, target.value as OrderStage);
   }
 
   return (
     <>
-      <div className="flex items-start gap-3 overflow-x-auto pb-2">
-        {columns.map((column) => (
-          <Column
-            key={column.stage}
-            column={column}
+      {moveError !== null && (
+        <Alert tone="error" className="mb-3">
+          {moveError}
+        </Alert>
+      )}
+
+      <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        {LANES.map((lane) => (
+          <LaneColumn
+            key={lane.key}
+            lane={lane}
+            columns={columns}
             can={can}
+            onOpen={onOpen}
             onCancel={setCancelling}
-            draggable={dragging !== null}
-            canAccept={
-              dragging !== null &&
-              dragging.next_stages.some(
-                (stage) => stage.value === column.stage && can(stage.permission),
-              )
+            onMove={move}
+            pendingId={pendingId}
+            dragging={dragging !== null}
+            canAccept={dragging !== null && dropTarget(dragging, lane) !== undefined}
+            isOver={overLane === lane.key}
+            onDragEnter={() => setOverLane(lane.key)}
+            onDragLeave={() =>
+              setOverLane((current) => (current === lane.key ? null : current))
             }
-            isOver={overStage === column.stage}
-            onDragEnter={() => setOverStage(column.stage)}
-            onDragLeave={() => setOverStage((current) => (current === column.stage ? null : current))}
-            onDrop={() => handleDrop(column.stage)}
+            onDrop={() => handleDrop(lane)}
             onCardDragStart={setDragging}
             onCardDragEnd={() => {
               setDragging(null);
-              setOverStage(null);
+              setOverLane(null);
             }}
           />
         ))}
       </div>
 
+      <ArchiveDrawer columns={columns} onOpen={onOpen} />
+
       {cancelling !== null && (
         <CancelModal order={cancelling} onClose={() => setCancelling(null)} />
       )}
+
+      <ConfirmDialog
+        open={shipConfirm !== null}
+        danger
+        title="چک این سفارش نقد نشده است"
+        description="با ارسال این سفارش، مسئولیت نقد نشدن چک با شماست. ارسال انجام شود؟"
+        confirmLabel="می‌دانم، ارسال شود"
+        onClose={() => setShipConfirm(null)}
+        onConfirm={() => {
+          const order = shipConfirm;
+          setShipConfirm(null);
+          if (order !== null) move(order, "shipped", true);
+        }}
+      />
     </>
   );
 }
 
-function Column({
-  column,
+/**
+ * یک خط از تخته.
+ *
+ * ارتفاعش **سقف دارد** و داخلش اسکرول می‌خورد. بدون این سقف، یک خط
+ * شلوغ کل صفحه را بلند می‌کرد و خط‌های کناری‌اش را به یک نوار خالی
+ * دراز تبدیل. با سقف، تخته همیشه در یک نگاه جا می‌شود.
+ */
+function LaneColumn({
+  lane,
+  columns,
   can,
+  onOpen,
   onCancel,
-  draggable,
+  onMove,
+  pendingId,
+  dragging,
   canAccept,
   isOver,
   onDragEnter,
@@ -135,10 +307,14 @@ function Column({
   onCardDragStart,
   onCardDragEnd,
 }: {
-  column: OrderBoardColumn;
+  lane: Lane;
+  columns: OrderBoardColumn[];
   can: (permission: string) => boolean;
+  onOpen: (orderId: number) => void;
   onCancel: (order: OrderRow) => void;
-  draggable: boolean;
+  onMove: (order: OrderRow, stage: OrderStage) => void;
+  pendingId: number | null;
+  dragging: boolean;
   canAccept: boolean;
   isOver: boolean;
   onDragEnter: () => void;
@@ -147,43 +323,67 @@ function Column({
   onCardDragStart: (order: OrderRow) => void;
   onCardDragEnd: () => void;
 }) {
-  const hidden = column.total - column.orders.length;
+  const mine = columns.filter((column) => lane.stages.includes(column.stage));
+
+  const total = mine.reduce((sum, column) => sum + column.total, 0);
+
+  /*
+   | ترتیب داخل خط **قدیمی‌ترین اول** است، همان قاعده‌ای که سرور برای هر
+   | ستون دارد. چون دو ستون را به هم می‌چسبانیم، باید دوباره مرتب شوند
+   | وگرنه کل «جمع‌آوری» بالای کل «بسته‌بندی» می‌نشیند و صف به هم
+   | می‌ریزد.
+   */
+  const orders = mine
+    .flatMap((column) => column.orders)
+    .sort((a, b) => a.placed_at.localeCompare(b.placed_at));
+
+  const hidden = total - orders.length;
 
   return (
-    <div className="flex w-72 shrink-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center gap-2 px-1">
-        <h3 className="text-sm font-medium">{column.label}</h3>
-        <Badge tone="neutral">{toPersianDigits(column.total)}</Badge>
+        <h3 className="text-sm font-medium">{lane.label}</h3>
+        <Badge tone="neutral">{toPersianDigits(total)}</Badge>
       </div>
 
       <div
         onDragOver={(event) => {
-          if (!draggable) return;
+          if (!dragging) return;
           event.preventDefault();
         }}
-        onDragEnter={() => draggable && onDragEnter()}
-        onDragLeave={() => draggable && onDragLeave()}
+        onDragEnter={() => dragging && onDragEnter()}
+        onDragLeave={(event) => {
+          if (!dragging) return;
+          // ورود به فرزند همین ستون خروج حساب نمی‌شود (جلوگیری از چشمک).
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          onDragLeave();
+        }}
         onDrop={(event) => {
-          if (!draggable) return;
+          if (!dragging) return;
           event.preventDefault();
           onDrop();
         }}
         className={cn(
-          "admin-glass-1 flex min-h-24 flex-col gap-2 p-2 transition duration-300",
-          draggable && canAccept && "ring-brand-ring ring-2",
-          draggable && !canAccept && "opacity-40",
+          "admin-card thin-scroll flex max-h-[min(34rem,65vh)] min-h-20 flex-col gap-1.5 overflow-y-auto p-1.5 transition duration-300",
+          dragging && canAccept && "ring-brand-ring ring-2",
+          dragging && !canAccept && "opacity-40",
           isOver && canAccept && "bg-brand-tint-2",
         )}
       >
-        {column.orders.length === 0 ? (
-          <p className="text-ink-muted px-2 py-6 text-center text-xs">سفارشی نیست</p>
+        {orders.length === 0 ? (
+          <p className="text-ink-muted px-2 py-5 text-center text-xs">سفارشی نیست</p>
         ) : (
-          column.orders.map((order) => (
+          orders.map((order) => (
             <Card
               key={order.id}
               order={order}
               can={can}
+              /* بَج مرحله فقط وقتی لازم است که خط چند مرحله داشته باشد. */
+              showStage={lane.stages.length > 1}
+              onOpen={onOpen}
               onCancel={onCancel}
+              onMove={onMove}
+              pending={pendingId === order.id}
               onDragStart={() => onCardDragStart(order)}
               onDragEnd={onCardDragEnd}
             />
@@ -192,7 +392,7 @@ function Column({
 
         {hidden > 0 && (
           <Link
-            href={`/admin/orders?stage=${column.stage}`}
+            href={`/admin/orders?stage=${lane.stages[0]}`}
             className="text-brand hover:bg-page-tint flex items-center justify-center gap-1 rounded-xl py-2 text-xs"
           >
             {toPersianDigits(hidden)} سفارش دیگر
@@ -204,20 +404,137 @@ function Column({
   );
 }
 
+/**
+ * کشوی بایگانی: بسته‌شده و لغوشده.
+ *
+ * بسته است مگر اینکه کاربر بخواهد، و باز هم که شود **کارت نمی‌سازد**:
+ * ردیف‌های یک‌خطی. اینها فقط خوانده می‌شوند و هیچ‌وقت جابه‌جا نمی‌شوند،
+ * پس نه دکمهٔ گذار دارند و نه قابل کشیدن‌اند.
+ */
+function ArchiveDrawer({
+  columns,
+  onOpen,
+}: {
+  columns: OrderBoardColumn[];
+  onOpen: (orderId: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const mine = columns.filter((column) => ARCHIVED.includes(column.stage));
+  const total = mine.reduce((sum, column) => sum + column.total, 0);
+
+  if (total === 0) {
+    return null;
+  }
+
+  return (
+    <section className="admin-card mt-3 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="hover:bg-page-tint flex w-full items-center gap-3 px-4 py-3 text-start transition"
+      >
+        <IconChevronDown
+          className={cn("size-4 transition-transform", open && "rotate-180")}
+        />
+
+        <span className="text-sm font-medium">بایگانی</span>
+
+        <span className="text-ink-muted flex flex-wrap gap-3 text-xs">
+          {mine.map((column) => (
+            <span key={column.stage}>
+              {column.label} {toPersianDigits(column.total)}
+            </span>
+          ))}
+        </span>
+
+        <span className="flex-1" />
+
+        <span className="text-ink-muted text-xs">{open ? "بستن" : "دیدن"}</span>
+      </button>
+
+      {open && (
+        <div className="border-line thin-scroll max-h-80 overflow-y-auto border-t">
+          {mine.map((column) => (
+            <div key={column.stage}>
+              {column.orders.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  onClick={() => onOpen(order.id)}
+                  className="border-line hover:bg-page-tint flex w-full items-center gap-3 border-b px-4 py-2 text-start text-sm transition last:border-b-0"
+                >
+                  <span className="w-28 shrink-0 font-medium" dir="ltr" data-numeric>
+                    {order.number}
+                  </span>
+
+                  <span className="min-w-0 flex-1 truncate">{order.customer_name}</span>
+
+                  <Badge tone={order.stage === "cancelled" ? "danger" : "success"}>
+                    {order.stage_label}
+                  </Badge>
+
+                  <span className="text-ink-muted hidden w-24 shrink-0 text-end text-xs sm:block">
+                    {formatJalaliShort(order.placed_at)}
+                  </span>
+
+                  <span className="w-28 shrink-0 text-end font-medium" data-numeric>
+                    {formatToman(order.total_rial)}
+                  </span>
+                </button>
+              ))}
+
+              {column.total > column.orders.length && (
+                <Link
+                  href={`/admin/orders?stage=${column.stage}`}
+                  className="text-brand hover:bg-page-tint flex items-center justify-center gap-1 py-2.5 text-xs"
+                >
+                  {toPersianDigits(column.total - column.orders.length)} سفارش دیگر در{" "}
+                  {column.label}
+                  <IconArrowLeft className="size-3" />
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * کارت سفارش — فشرده.
+ *
+ * دو خط است و نه پنج: شماره و مبلغ بالا، مشتری و تاریخ پایین. بَج فقط
+ * وقتی می‌آید که چیزی **غیرعادی** باشد (معوق، چک نقد نشده) — وضعیت
+ * عادی خبر نیست و جا گرفتنش یعنی کمتر کارت در یک نگاه.
+ *
+ * دکمه‌های گذار **همیشه دیده می‌شوند.** یک بار پنهانشان کردیم تا با
+ * hover باز شوند؛ ولی کاری که روی کارت می‌شود کرد، نباید پیدا کردن
+ * داشته باشد — و روی لمس اصلاً hover وجود ندارد.
+ */
 function Card({
   order,
   can,
+  showStage,
+  onOpen,
   onCancel,
+  onMove,
+  pending,
   onDragStart,
   onDragEnd,
 }: {
   order: OrderRow;
   can: (permission: string) => boolean;
+  showStage: boolean;
+  onOpen: (orderId: number) => void;
   onCancel: (order: OrderRow) => void;
+  onMove: (order: OrderRow, stage: OrderStage) => void;
+  pending: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
-  const advance = useAdvanceStage();
   const allowed = order.next_stages.filter((stage) => can(stage.permission));
   const canDrag = allowed.length > 0;
 
@@ -231,61 +548,71 @@ function Card({
       }}
       onDragEnd={onDragEnd}
       className={cn(
-        // کارت معوق کار دیگری دارد (باید چشم را بگیرد) و شیشه‌اش هم
-        // غلیظ‌تر است؛ کارت معمولی کم‌رنگ‌تر می‌ماند تا رقابت نکند.
-        order.is_overdue ? "admin-glass-3" : "admin-glass-2",
-        "hover-lift enter-fade space-y-2 p-3 text-sm transition-transform duration-300",
+        "rounded-2xl border bg-[color:var(--admin-canvas)] px-2.5 py-2 text-sm shadow-sm transition",
+        // کارت معوق کار دیگری دارد و باید چشم را بگیرد.
+        order.is_overdue
+          ? "border-[color:var(--admin-amber)]"
+          : "border-[color:var(--admin-line)]",
         canDrag && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <Link
-          href={`/admin/orders?q=${encodeURIComponent(order.number)}`}
-          className="hover:text-brand min-w-0 truncate font-medium"
+      <div className="flex items-center gap-2">
+        {/*
+          شماره، پنجرهٔ جزئیات را باز می‌کند و نه یک لینک جستجو: کاربر
+          همین حالا در صفحهٔ سفارش‌هاست و فرستادنش به فهرستِ فیلترشدهٔ
+          همین صفحه، یک کلیک اضافه است.
+        */}
+        <button
+          type="button"
+          onClick={() => onOpen(order.id)}
+          className="hover:text-brand min-w-0 truncate text-start font-medium"
           dir="ltr"
           data-numeric
         >
           {order.number}
-        </Link>
+        </button>
 
-        {order.is_overdue && <Badge tone="danger">معوق</Badge>}
-      </div>
+        <span className="flex-1" />
 
-      <p className="text-ink-muted truncate text-xs">{order.customer_name}</p>
-
-      <div className="flex items-center justify-between">
-        <span className="font-bold" data-numeric>
+        <span className="shrink-0 text-xs font-bold" data-numeric>
           {formatToman(order.total_rial)}
         </span>
-        <span className="text-ink-muted flex items-center gap-1 text-[11px]">
+      </div>
+
+      <div className="text-ink-muted mt-1 flex items-center gap-2 text-[11px]">
+        <span className="min-w-0 flex-1 truncate">{order.customer_name}</span>
+
+        <span className="flex shrink-0 items-center gap-1">
           <IconClock className="size-3" />
           {formatJalaliShort(order.placed_at)}
         </span>
       </div>
 
-      {advance.isError && (
-        <p className="text-xs text-rose-600 dark:text-rose-400">
-          {errorMessage(advance.error)}
-        </p>
+      {(showStage || order.is_overdue || order.has_uncleared_cheque) && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {showStage && <Badge tone="neutral">{order.stage_label}</Badge>}
+          {order.is_overdue && <Badge tone="danger">معوق</Badge>}
+          {order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+        </div>
       )}
 
       {allowed.length > 0 && (
-        <div className="flex flex-wrap gap-1 pt-1">
+        <div className="mt-1.5 flex flex-wrap gap-1">
           {allowed.map((stage) => (
             <button
               key={stage.value}
               type="button"
-              disabled={advance.isPending}
+              disabled={pending}
               onClick={() => {
                 if (stage.value === "cancelled") {
                   onCancel(order);
                   return;
                 }
 
-                advance.mutate({ orderId: order.id, stage: stage.value as OrderStage });
+                onMove(order, stage.value as OrderStage);
               }}
               className={cn(
-                "rounded-full border px-2 py-1 text-[11px] transition",
+                "rounded-full border px-2 py-0.5 text-[11px] transition",
                 stage.value === "cancelled"
                   ? "border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
                   : "border-line hover:bg-page-tint",

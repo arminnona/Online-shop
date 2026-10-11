@@ -116,9 +116,10 @@ export const inventoryKeys = {
 
 /* ─── خواندن ─────────────────────────────────────────────────────────── */
 
-export function useOwners() {
+export function useOwners(enabled = true) {
   return useQuery({
     queryKey: inventoryKeys.owners,
+    enabled,
     queryFn: async () => {
       const result = await api.get<Owner[]>("/admin/owners");
 
@@ -132,12 +133,16 @@ export function useOwners() {
   });
 }
 
-export function useStock(filters: {
-  search?: string;
-  lowStock?: boolean;
-  page?: number;
-}) {
+export function useStock(
+  filters: {
+    search?: string;
+    lowStock?: boolean;
+    page?: number;
+  },
+  enabled = true,
+) {
   return useQuery({
+    enabled,
     queryKey: inventoryKeys.stock(filters),
     queryFn: async () => {
       const result = await api.get<StockRow[]>("/admin/stock", {
@@ -153,10 +158,10 @@ export function useStock(filters: {
   });
 }
 
-export function useStockLots(productId: number | null) {
+export function useStockLots(productId: number | null, enabled = true) {
   return useQuery({
     queryKey: inventoryKeys.lots(productId ?? 0),
-    enabled: productId !== null,
+    enabled: enabled && productId !== null,
     queryFn: async () =>
       (
         await api.get<{

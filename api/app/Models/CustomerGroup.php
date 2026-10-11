@@ -23,6 +23,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property bool $allow_cheque
  * @property bool $ship_before_cheque_clears
  * @property int $payment_deadline_hours
+ * @property int $default_credit_rate_bp
+ * @property int|null $default_credit_expiry_days
  */
 class CustomerGroup extends Model
 {
@@ -36,6 +38,8 @@ class CustomerGroup extends Model
         'allow_cheque',
         'ship_before_cheque_clears',
         'payment_deadline_hours',
+        'default_credit_rate_bp',
+        'default_credit_expiry_days',
         'sort',
     ];
 
@@ -49,6 +53,8 @@ class CustomerGroup extends Model
             'allow_cheque' => 'boolean',
             'ship_before_cheque_clears' => 'boolean',
             'payment_deadline_hours' => 'integer',
+            'default_credit_rate_bp' => 'integer',
+            'default_credit_expiry_days' => 'integer',
             'sort' => 'integer',
         ];
     }
@@ -96,6 +102,8 @@ class CustomerGroup extends Model
                 'allow_cheque',
                 'ship_before_cheque_clears',
                 'payment_deadline_hours',
+                'default_credit_rate_bp',
+                'default_credit_expiry_days',
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()

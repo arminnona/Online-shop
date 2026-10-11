@@ -10,6 +10,7 @@ use App\Domain\Pricing\MonthlyPurchaseTally;
 use App\Models\Category;
 use App\Models\GoodsReceipt;
 use App\Models\Package;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Settings;
@@ -98,6 +99,7 @@ class AppServiceProvider extends ServiceProvider
             'package' => Package::class,
             'category' => Category::class,
             'receipt' => GoodsReceipt::class,
+            'payment' => Payment::class,
         ]);
     }
 

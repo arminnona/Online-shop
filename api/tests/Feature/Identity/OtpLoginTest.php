@@ -39,7 +39,7 @@ it('sends a code and says when it expires', function (): void {
     $response->assertOk()
         ->assertJsonPath('data.expires_in_seconds', 120)
         ->assertJsonPath('data.resend_after_seconds', 120)
-        ->assertJsonPath('data.code_length', 5);
+        ->assertJsonPath('data.code_length', 6);
 
     // شماره کامل در پاسخ نیست، فقط شکل ماسک‌شده.
     expect($response->json('data.mobile'))->toBe('0912***2233');
@@ -92,6 +92,7 @@ it('logs a guest in and creates the account in the default group', function (): 
         ->assertJsonPath('data.user.mobile', '09121112233')
         ->assertJsonPath('data.user.type', 'customer')
         ->assertJsonPath('data.user.customer.group_name', 'عمومی')
+        ->assertJsonPath('data.user.name', null)
         ->assertJsonPath('data.user.has_password', false);
 
     $user = User::query()->where('mobile', '09121112233')->firstOrFail();

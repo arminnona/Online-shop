@@ -21,7 +21,9 @@ use Illuminate\Validation\Validator;
 class PricingRequest extends FormRequest
 {
     /**
-     * دسترسی در مسیر بررسی می‌شود (`permission:prices.edit`).
+     * مسیر فقط «یکی از سه دسترسی» را می‌خواهد؛ دسترسی هر بخش
+     * (قیمت، جشنواره، سقف) در `PricingController::update` جدا بررسی
+     * می‌شود.
      */
     public function authorize(): bool
     {
@@ -49,6 +51,10 @@ class PricingRequest extends FormRequest
 
         if ($this->has('base_price_rial')) {
             $data['base_price_rial'] = $replace($this->input('base_price_rial'));
+        }
+
+        if ($this->has('credit_cap_per_unit_rial')) {
+            $data['credit_cap_per_unit_rial'] = $replace($this->input('credit_cap_per_unit_rial'));
         }
 
         /** @var array<int, array<string, mixed>> $groups */
@@ -101,8 +107,19 @@ class PricingRequest extends FormRequest
      */
     public function rules(): array
     {
+        // کاربری که فقط جشنواره یا سقف را ویرایش می‌کند، قیمت را نمی‌فرستد.
+        $canPrices = $this->user()?->can('prices.edit') ?? false;
+
         return [
-            'base_price_rial' => ['required', 'integer', 'min:0', 'max:999999999999'],
+            'base_price_rial' => [$canPrices ? 'required' : 'sometimes', 'integer', 'min:0', 'max:999999999999'],
+
+            /*
+             | خالی یعنی این کالا اعتبار نمی‌دهد (`LineAccounting::earnedCredit`).
+             | یک عدد مشترک برای همه گروه‌هاست، نه پله‌ای: فرمول اعتبار
+             | خودش با `net_rial` هر گروه کم‌وزیاد می‌شود، پس سقف جدا به
+             | ازای هر گروه لازم نیست.
+             */
+            'credit_cap_per_unit_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
 
             // پله‌های هر گروه. گروهی که نیامده، پله‌هایش دست نمی‌خورد.
             'groups' => ['nullable', 'array', 'max:50'],

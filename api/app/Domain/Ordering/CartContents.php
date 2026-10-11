@@ -68,6 +68,7 @@ final class CartContents
         $vatRateBp = $this->settings->int('tax.vat_rate_bp');
 
         $lines = [];
+        $totals = $this->quantityTotals($cart);
 
         foreach ($cart->items as $row) {
             $item = $row->item;
@@ -77,10 +78,50 @@ final class CartContents
                 continue;
             }
 
-            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp);
+            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals);
         }
 
         return $lines;
+    }
+
+    /**
+     * جمع تعداد (واحد پایه) هر کالا در **همه ردیف‌های** سبد.
+     *
+     * یک کالا می‌تواند با چند واحد فروش در چند ردیف باشد؛ سقف‌های
+     * «حداکثر در سفارش/ماه» باید روی جمع سنجیده شوند، نه هر ردیف جدا.
+     * اگر تنظیم `limits.count_package_components` روشن باشد، اجزای
+     * پکیج‌ها هم به جمع محصول خودشان اضافه می‌شوند.
+     *
+     * @return array{direct: array<string, int>, products: array<int, int>}
+     */
+    private function quantityTotals(Cart $cart): array
+    {
+        $direct = [];
+        $products = [];
+        $countComponents = $this->limits->countsPackageComponents();
+
+        foreach ($cart->items as $row) {
+            $item = $row->item;
+
+            if (! $item instanceof Model) {
+                continue;
+            }
+
+            $baseQty = $row->qty * $this->factor($item, $row->unit_id);
+            $key = $item->getMorphClass().':'.$item->getKey();
+            $direct[$key] = ($direct[$key] ?? 0) + $baseQty;
+
+            if ($item instanceof Product) {
+                $products[$item->id] = ($products[$item->id] ?? 0) + $baseQty;
+            } elseif ($item instanceof Package && $countComponents) {
+                foreach ($item->items as $component) {
+                    $products[$component->product_id] = ($products[$component->product_id] ?? 0)
+                        + $baseQty * $component->qty;
+                }
+            }
+        }
+
+        return ['direct' => $direct, 'products' => $products];
     }
 
     /**
@@ -137,6 +178,7 @@ final class CartContents
         ?int $groupId,
         ?Customer $customer,
         int $vatRateBp,
+        array $totals,
     ): CartLine {
         $factor = $this->factor($item, $row->unit_id);
         $baseQty = $row->qty * $factor;
@@ -161,7 +203,7 @@ final class CartContents
             netRial: $vat['net'],
             vatRial: $vat['vat'],
             available: $available,
-            problem: $this->problem($item, $baseQty, $available, $groupId, $customer),
+            problem: $this->problem($item, $baseQty, $available, $groupId, $customer, $totals),
         );
     }
 
@@ -265,6 +307,7 @@ final class CartContents
         ?int $available,
         ?int $groupId,
         ?Customer $customer,
+        array $totals,
     ): ?string {
         if ($item instanceof Product && $item->status !== ProductStatus::Active) {
             return 'این کالا دیگر برای فروش نیست.';
@@ -281,7 +324,27 @@ final class CartContents
         }
 
         try {
-            $this->limits->check($item, $baseQty, $groupId, $customer?->id);
+            $key = $item->getMorphClass().':'.$item->getKey();
+
+            if ($item instanceof Product) {
+                // جمع همه ردیف‌های همین محصول (و اجزای پکیج، اگر تنظیم روشن است).
+                $total = $totals['products'][$item->id] ?? $baseQty;
+            } else {
+                $total = $totals['direct'][$key] ?? $baseQty;
+            }
+
+            $this->limits->check($item, max($total, $baseQty), $groupId, $customer?->id);
+
+            if ($item instanceof Package && $this->limits->countsPackageComponents()) {
+                foreach ($item->items as $component) {
+                    $this->limits->check(
+                        $component->product,
+                        $totals['products'][$component->product_id] ?? ($baseQty * $component->qty),
+                        $groupId,
+                        $customer?->id,
+                    );
+                }
+            }
         } catch (ApiException $exception) {
             return $exception->getMessage();
         }

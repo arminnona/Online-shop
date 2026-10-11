@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { inputClass } from "@/components/ui/field";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
@@ -180,6 +181,7 @@ function SavedMedia({
   const update = useUpdateMedia(type, itemId);
   const remove = useDeleteMedia(type, itemId);
   const reorder = useReorderMedia(type, itemId);
+  const [removeId, setRemoveId] = useState<number | null>(null);
 
   const rows = media.data ?? [];
   const full = rows.length >= MAX_MEDIA_PER_ITEM;
@@ -196,7 +198,7 @@ function SavedMedia({
     reorder.mutate(next.map((row) => row.id));
   };
 
-  const error = upload.error ?? update.error ?? remove.error ?? reorder.error;
+  const error = upload.error ?? update.error ?? reorder.error;
 
   return (
     <section className="space-y-3">
@@ -210,6 +212,20 @@ function SavedMedia({
         full={full}
         busy={upload.isPending}
         onFiles={(files) => upload.mutate({ files })}
+      />
+
+      <ConfirmDialog
+        open={removeId !== null}
+        title="حذف تصویر"
+        description="این تصویر برای همیشه حذف می‌شود."
+        confirmLabel="حذف"
+        loading={remove.isPending}
+        error={remove.error ?? undefined}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => {
+          if (removeId === null) return;
+          remove.mutate(removeId, { onSuccess: () => setRemoveId(null) });
+        }}
       />
 
       {media.isLoading ? (
@@ -228,7 +244,7 @@ function SavedMedia({
               onPrimary={() => update.mutate({ mediaId: row.id, isPrimary: true })}
               onAlt={(alt) => update.mutate({ mediaId: row.id, alt })}
               onMove={(step) => move(index, step)}
-              onRemove={() => remove.mutate(row.id)}
+              onRemove={() => setRemoveId(row.id)}
             />
           ))}
         </ul>

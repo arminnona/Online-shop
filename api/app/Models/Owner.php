@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 use App\Domain\Inventory\OwnerType;
 use Database\Factories\OwnerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Owner extends Model
 {
+    use LogsActivity;
+
     /** @use HasFactory<OwnerFactory> */
     use HasFactory;
 
@@ -76,5 +80,22 @@ class Owner extends Model
     public function stockLots(): HasMany
     {
         return $this->hasMany(StockLot::class);
+    }
+
+    /**
+     * @return HasMany<Settlement, $this>
+     */
+    public function settlements(): HasMany
+    {
+        return $this->hasMany(Settlement::class);
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['name', 'type', 'commission_rate_bp', 'core_share_bp', 'is_active', 'sort'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('owner');
     }
 }

@@ -27,6 +27,7 @@ import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatToman, toPersianDigits } from "@/lib/format";
+import { todayJalali } from "@/lib/jalali";
 
 /**
  * پوسته فروشگاه: نوار اعلان، هدر، منوی دسته‌ها، پابرگ و ناوبری پایین.
@@ -54,33 +55,16 @@ export function ShopShell({ children }: { children: ReactNode }) {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const color = brand.data?.primary_color ?? null;
-
-  /*
-   | رنگ برند روی `<html>` نوشته می‌شود و نه روی یک div: توکن‌ها در
-   | `:root` تعریف شده‌اند و پنجره‌های بازشو (منو، پنجره) بیرون از درخت
-   | این کامپوننت رندر می‌شوند.
-   */
-  useEffect(() => {
-    if (color === null || color === "") return;
-
-    const root = document.documentElement;
-    root.style.setProperty("--brand", color);
-
-    return () => {
-      root.style.removeProperty("--brand");
-    };
-  }, [color]);
-
   const name = brand.data?.name ?? "فروشگاه";
   const lines = cart.data?.lines ?? [];
   const cartTotal = cart.data?.totals.total_rial ?? 0;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="shop-root shop-bg flex min-h-full flex-col">
       <AnnouncementBar phone={brand.data?.phone ?? null} />
 
       <header className="glass-bar sticky top-0 z-40">
+        <div aria-hidden className="brand-line-bar" />
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
           <button
             type="button"
@@ -109,7 +93,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
           <SearchBox className="mx-2 hidden flex-1 lg:block" />
 
           <div className="ms-auto flex items-center gap-1.5">
-            <AccountButton userName={user?.name ?? null} />
+            <AccountButton userName={user === null ? null : (user.name ?? user.mobile)} />
             <CartButton lineCount={lines.length} totalRial={cartTotal} />
           </div>
         </div>
@@ -210,7 +194,7 @@ function CartButton({ lineCount, totalRial }: { lineCount: number; totalRial: nu
       href="/cart"
       aria-label={`سبد خرید، ${lineCount} قلم`}
       className={cn(
-        "border-line hover:bg-page-tint flex items-center gap-2 rounded-2xl border px-2.5 py-2 transition",
+        "border-line hover:bg-brand-tint flex items-center gap-2 rounded-2xl border px-2.5 py-2 transition",
         lineCount > 0 && "border-brand/40 bg-brand-tint",
       )}
     >
@@ -237,7 +221,7 @@ function AccountButton({ userName }: { userName: string | null }) {
     return (
       <Link
         href="/login"
-        className="border-line hover:bg-page-tint flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
+        className="border-line hover:bg-brand-tint hover:border-brand-line flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
       >
         <IconUser className="size-4.5" />
         <span className="hidden sm:block">ورود</span>
@@ -248,7 +232,7 @@ function AccountButton({ userName }: { userName: string | null }) {
   return (
     <Link
       href="/account"
-      className="border-line hover:bg-page-tint flex max-w-40 items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
+      className="border-line hover:bg-brand-tint hover:border-brand-line flex max-w-40 items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
     >
       <IconUser className="size-4.5 shrink-0" />
       <span className="hidden truncate sm:block">{userName}</span>
@@ -303,7 +287,7 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
         <li>
           <Link
             href="/categories"
-            className="hover:bg-page-tint flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap"
+            className="hover:bg-brand-tint hover:text-brand-fg flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap"
           >
             <IconGrid className="size-4" />
             همه دسته‌ها
@@ -323,7 +307,9 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
                 aria-expanded={children.length > 0 ? open : undefined}
                 className={cn(
                   "flex items-center gap-1 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition",
-                  open ? "bg-page-tint font-medium" : "hover:bg-page-tint",
+                  open
+                    ? "bg-brand-tint text-brand-fg font-medium"
+                    : "hover:bg-brand-tint hover:text-brand-fg",
                 )}
               >
                 {root.name}
@@ -341,7 +327,7 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
                       <h3 className="text-sm font-bold">{root.name}</h3>
                       <Link
                         href={`/categories/${encodeURIComponent(root.slug)}`}
-                        className="text-brand text-xs hover:underline"
+                        className="text-brand-fg text-xs hover:underline"
                       >
                         دیدن همه
                       </Link>
@@ -353,7 +339,7 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
                           <Link
                             href={`/categories/${encodeURIComponent(child.slug)}`}
                             onClick={() => setOpenId(null)}
-                            className="text-ink-muted hover:text-brand block truncate rounded-lg py-1.5 text-sm transition"
+                            className="text-ink-muted hover:text-brand-fg block truncate rounded-lg py-1.5 text-sm transition"
                           >
                             {child.name}
                           </Link>
@@ -454,7 +440,10 @@ function Drawer({
           </button>
         </header>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="دسته‌ها">
+        <nav
+          className="thin-scroll flex-1 overflow-y-auto px-2 py-3"
+          aria-label="دسته‌ها"
+        >
           <ul className="space-y-1">
             {roots.map((root) => {
               const children = categories.filter((one) => one.parent_id === root.id);
@@ -463,7 +452,7 @@ function Drawer({
                 <li key={root.id}>
                   <Link
                     href={`/categories/${encodeURIComponent(root.slug)}`}
-                    className="hover:bg-page-tint block rounded-xl px-3 py-2.5 text-sm font-medium"
+                    className="hover:bg-brand-tint hover:text-brand-fg block rounded-xl px-3 py-2.5 text-sm font-medium"
                   >
                     {root.name}
                   </Link>
@@ -474,7 +463,7 @@ function Drawer({
                         <li key={child.id}>
                           <Link
                             href={`/categories/${encodeURIComponent(child.slug)}`}
-                            className="text-ink-muted hover:text-brand block rounded-lg px-3 py-2 text-sm"
+                            className="text-ink-muted hover:text-brand-fg block rounded-lg px-3 py-2 text-sm"
                           >
                             {child.name}
                           </Link>
@@ -554,7 +543,7 @@ function BottomNav({ cartCount, signedIn }: { cartCount: number; signedIn: boole
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "flex flex-col items-center gap-0.5 py-2 text-[11px] transition",
-                  on ? "text-brand font-medium" : "text-ink-muted",
+                  on ? "text-brand-fg font-medium" : "text-ink-muted",
                 )}
               >
                 <span className="relative">
@@ -640,7 +629,7 @@ function ShopFooter({
   const roots = categories.filter((one) => one.parent_id === null).slice(0, 6);
 
   return (
-    <footer className="border-line mt-16 border-t pb-20 lg:pb-0">
+    <footer className="border-brand-line mt-16 border-t pb-20 lg:pb-0">
       {/* سه قول فروشگاه، درست بالای پابرگ: آخرین چیزی که مشتری مردد
           می‌بیند پیش از بستن صفحه. */}
       <div className="border-line/60 border-b">
@@ -655,7 +644,7 @@ function ShopFooter({
             },
           ].map((one) => (
             <li key={one.title} className="flex items-center gap-3">
-              <span className="bg-brand-tint text-brand grid size-11 shrink-0 place-items-center rounded-2xl">
+              <span className="bg-brand-tint-2 text-brand-fg grid size-11 shrink-0 place-items-center rounded-2xl">
                 <one.icon />
               </span>
               <span className="min-w-0">
@@ -667,104 +656,106 @@ function ShopFooter({
         </ul>
       </div>
 
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white">
-              {name.slice(0, 1)}
-            </span>
-            <span className="font-bold">{name}</span>
+      <div className="brand-footer">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white">
+                {name.slice(0, 1)}
+              </span>
+              <span className="font-bold">{name}</span>
+            </div>
+
+            <p className="text-sm leading-6 text-white/70">
+              عرضه عمده تجهیزات و ملزومات پزشکی، با قیمت‌گذاری بر اساس گروه مشتری.
+            </p>
           </div>
 
-          <p className="text-ink-muted text-sm leading-6">
-            عرضه عمده تجهیزات و ملزومات پزشکی، با قیمت‌گذاری بر اساس گروه مشتری.
-          </p>
-        </div>
+          {roots.length > 0 && (
+            <nav aria-label="دسته‌ها در پابرگ">
+              <h3 className="mb-3 text-sm font-bold">دسته‌ها</h3>
+              <ul className="space-y-2">
+                {roots.map((one) => (
+                  <li key={one.id}>
+                    <Link
+                      href={`/categories/${encodeURIComponent(one.slug)}`}
+                      className="text-sm text-white/70 hover:text-white"
+                    >
+                      {one.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
 
-        {roots.length > 0 && (
-          <nav aria-label="دسته‌ها در پابرگ">
-            <h3 className="mb-3 text-sm font-bold">دسته‌ها</h3>
+          <div>
+            <h3 className="mb-3 text-sm font-bold">حساب من</h3>
             <ul className="space-y-2">
-              {roots.map((one) => (
-                <li key={one.id}>
-                  <Link
-                    href={`/categories/${encodeURIComponent(one.slug)}`}
-                    className="text-ink-muted hover:text-brand text-sm"
-                  >
-                    {one.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
-
-        <div>
-          <h3 className="mb-3 text-sm font-bold">حساب من</h3>
-          <ul className="space-y-2">
-            <li>
-              <Link
-                href="/account/orders"
-                className="text-ink-muted hover:text-brand text-sm"
-              >
-                پیگیری سفارش
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/account/credit"
-                className="text-ink-muted hover:text-brand text-sm"
-              >
-                کیف اعتبار
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/account/addresses"
-                className="text-ink-muted hover:text-brand text-sm"
-              >
-                آدرس‌ها
-              </Link>
-            </li>
-            {/* این‌ها هنوز صفحه ندارند؛ تا ساخته شوند لینک نمی‌شوند. */}
-            <li className="text-ink-muted/60 text-sm">قوانین و شرایط (به‌زودی)</li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="mb-3 text-sm font-bold">تماس</h3>
-          <ul className="space-y-2.5">
-            {phone !== null && phone !== "" && (
-              <li className="flex items-center gap-2 text-sm">
-                <IconPhone className="text-ink-muted size-4 shrink-0" />
-                <a
-                  href={`tel:${phone}`}
-                  dir="ltr"
-                  data-numeric
-                  className="hover:text-brand"
+              <li>
+                <Link
+                  href="/account/orders"
+                  className="text-sm text-white/70 hover:text-white"
                 >
-                  {toPersianDigits(phone)}
-                </a>
+                  پیگیری سفارش
+                </Link>
               </li>
-            )}
+              <li>
+                <Link
+                  href="/account/credit"
+                  className="text-sm text-white/70 hover:text-white"
+                >
+                  کیف اعتبار
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/account/addresses"
+                  className="text-sm text-white/70 hover:text-white"
+                >
+                  آدرس‌ها
+                </Link>
+              </li>
+              {/* این‌ها هنوز صفحه ندارند؛ تا ساخته شوند لینک نمی‌شوند. */}
+              <li className="text-sm text-white/40">قوانین و شرایط (به‌زودی)</li>
+            </ul>
+          </div>
 
-            {address !== null && address !== "" && (
-              <li className="text-ink-muted flex items-start gap-2 text-sm leading-6">
-                <IconPin className="mt-0.5 size-4 shrink-0" />
-                <span>{address}</span>
-              </li>
-            )}
-          </ul>
+          <div>
+            <h3 className="mb-3 text-sm font-bold">تماس</h3>
+            <ul className="space-y-2.5">
+              {phone !== null && phone !== "" && (
+                <li className="flex items-center gap-2 text-sm">
+                  <IconPhone className="size-4 shrink-0 text-white/60" />
+                  <a
+                    href={`tel:${phone}`}
+                    dir="ltr"
+                    data-numeric
+                    className="hover:text-white"
+                  >
+                    {toPersianDigits(phone)}
+                  </a>
+                </li>
+              )}
+
+              {address !== null && address !== "" && (
+                <li className="flex items-start gap-2 text-sm leading-6 text-white/70">
+                  <IconPin className="mt-0.5 size-4 shrink-0" />
+                  <span>{address}</span>
+                </li>
+              )}
+            </ul>
+          </div>
         </div>
-      </div>
 
-      <div className="border-line/60 border-t">
-        <div className="text-ink-muted mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs">
-          <span className="flex-1">
-            © {toPersianDigits(new Date().getFullYear())} {name}
-          </span>
+        <div className="border-t border-white/12">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-white/70">
+            <span className="flex-1">
+              © {toPersianDigits(todayJalali().jy)} {name}
+            </span>
 
-          <ThemeToggle />
+            <ThemeToggle />
+          </div>
         </div>
       </div>
     </footer>

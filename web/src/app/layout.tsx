@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 
 import { QueryProvider } from "@/lib/query-provider";
 import { vazirmatn } from "@/lib/fonts";
+import { ThemeApplier } from "@/components/theme-applier";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -12,6 +14,7 @@ import "./globals.css";
  * @see docs/DECISIONS.md تصمیم ۳۴
  */
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost"),
   title: {
     default: "فروشگاه عمده تجهیزات پزشکی",
     template: "%s | فروشگاه عمده تجهیزات پزشکی",
@@ -38,7 +41,12 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fa" dir="rtl" className={`${vazirmatn.variable} h-full antialiased`}>
+    <html
+      lang="fa"
+      dir="rtl"
+      className={`${vazirmatn.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <head>
         {/*
           اسکریپت ضدپرش.
@@ -56,10 +64,15 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem("shop.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();`,
           }}
         />
+        {/* رنگ تم ذخیره‌شده پیش از اولین رنگ‌آمیزی؛ متن ثابت و بدون ورودی کاربر. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
 
       <body className="flex min-h-full flex-col font-sans">
-        <QueryProvider>{children}</QueryProvider>
+        <QueryProvider>
+          <ThemeApplier />
+          {children}
+        </QueryProvider>
       </body>
     </html>
   );

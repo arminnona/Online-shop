@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ExcelToolbar } from "@/components/admin/excel-toolbar";
 import { ReceiptForm } from "@/components/admin/receipt-form";
 import { StockLots } from "@/components/admin/stock-lots";
 import { Alert } from "@/components/ui/alert";
@@ -21,6 +22,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { formatJalaliDateTime, formatNumber, formatToman } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 /**
  * انبار: موجودی، رسیدها و حرکت‌ها.
@@ -55,6 +57,8 @@ export default function InventoryPage() {
             موجودی هر کالا، دسته‌های هر مالک، و ردپای تغییرناپذیر هر حرکت.
           </p>
         </div>
+
+        <ExcelToolbar kind="inventory" canImport={can("inventory.adjust")} needsReason />
 
         {can("inventory.receive") && (
           <Button onClick={() => setReceiptOpen(true)}>رسید ورود تازه</Button>
@@ -105,7 +109,8 @@ function StockView() {
   const [page, setPage] = useState(1);
   const [openProduct, setOpenProduct] = useState<StockRow | null>(null);
 
-  const stock = useStock({ search: search || undefined, lowStock, page });
+  const debouncedSearch = useDebouncedValue(search);
+  const stock = useStock({ search: debouncedSearch || undefined, lowStock, page });
 
   return (
     <div className="space-y-4">

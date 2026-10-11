@@ -32,7 +32,7 @@ export function Price({
 
   return (
     <span className={cn("flex flex-wrap items-baseline gap-x-2", className)}>
-      <span className={cn("font-bold", sizes[size])} data-numeric>
+      <span className={cn("text-brand-fg font-bold", sizes[size])} data-numeric>
         {formatToman(rial)}
       </span>
 

@@ -77,6 +77,24 @@ it('saves an incomplete draft, which is what a stepped form needs', function ():
         ->assertJsonPath('data.product.status', 'draft');
 });
 
+it('saves the credit cap per unit, and clears it when sent empty', function (): void {
+    $response = $this->postJson('/api/v1/admin/products', productPayload([
+        'credit_cap_per_unit_rial' => 20_000,
+    ]))->assertCreated();
+
+    expect($response->json('data.product.credit_cap_per_unit_rial'))->toBe(20_000);
+
+    $product = Product::find($response->json('data.product.id'));
+
+    $this->putJson('/api/v1/admin/products/'.$product->id, [
+        ...productPayload(),
+        'credit_cap_per_unit_rial' => null,
+    ])->assertOk()
+        ->assertJsonPath('data.product.credit_cap_per_unit_rial', null);
+
+    expect($product->fresh()->credit_cap_per_unit_rial)->toBeNull();
+});
+
 it('does not wipe fields the form step left out', function (): void {
     $product = Product::factory()->inCategory($this->category)->create([
         'brand' => 'برند اول',

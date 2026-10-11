@@ -2,11 +2,21 @@
 
 declare(strict_types=1);
 
+use App\Domain\Catalog\ProductStatus;
+use App\Domain\Ordering\PlaceOrder;
 use App\Models\Address;
+use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Customer;
+use App\Models\Owner;
+use App\Models\Product;
+use App\Models\StockLot;
+use App\Models\Unit;
 use App\Models\User;
 use App\Support\ErrorCode;
 use Database\Seeders\CustomerGroupSeeder;
+use Database\Seeders\UnitSeeder;
+use Database\Seeders\WarehouseSeeder;
 use Laravel\Sanctum\Sanctum;
 
 /**
@@ -137,17 +147,36 @@ it('never lets a customer change their own group', function (): void {
 /* ─── کیف اعتبار ─────────────────────────────────────────────────── */
 
 it('counts only spendable credit in the balance', function (): void {
-    /*
-     | منبع «دستی» انتخاب شده چون «خرید» باید ردیف سفارش داشته باشد و
-     | دیتابیس خودش جلویش را می‌گیرد. اعتبار دستی هم دلیل اجباری دارد.
-     */
+    // اعتبار دستی حذف شده؛ منبع «خرید» باید به یک ردیف سفارش واقعی وصل
+    // باشد (CHECK: credit_entries_purchase_has_line)، پس یک سفارش
+    // واقعی فقط برای همین شناسه ساخته می‌شود.
+    $this->seed(UnitSeeder::class);
+    $this->seed(WarehouseSeeder::class);
+
+    $product = Product::factory()->create([
+        'unit_id' => Unit::query()->value('id'),
+        'base_price_rial' => 1_000_000,
+        'status' => ProductStatus::Active,
+    ]);
+    StockLot::factory()->of($product)->ownedBy(Owner::factory()->core(100)->create())
+        ->holding(10)->create();
+
+    $cart = Cart::query()->create(['customer_id' => $this->customer->id, 'last_activity_at' => now()]);
+    CartItem::query()->create([
+        'cart_id' => $cart->id,
+        'item_type' => 'product',
+        'item_id' => $product->id,
+        'qty' => 1,
+    ]);
+    $lineId = app(PlaceOrder::class)($cart, $this->customer)->lines->first()->id;
+
     $this->customer->creditEntries()->createMany([
-        ['status' => 'available', 'source' => 'manual', 'amount_rial' => 300_000, 'reason' => 'هدیه'],
-        ['status' => 'available', 'source' => 'manual', 'amount_rial' => 200_000, 'reason' => 'هدیه'],
+        ['status' => 'available', 'source' => 'purchase', 'order_line_id' => $lineId, 'amount_rial' => 300_000],
+        ['status' => 'available', 'source' => 'purchase', 'order_line_id' => $lineId, 'amount_rial' => 200_000],
         // در انتظار هنوز باز نشده، و برگشتی و منقضی ارزشی ندارند.
-        ['status' => 'pending', 'source' => 'manual', 'amount_rial' => 150_000, 'reason' => 'هدیه'],
-        ['status' => 'reversed', 'source' => 'manual', 'amount_rial' => 900_000, 'reason' => 'هدیه'],
-        ['status' => 'expired', 'source' => 'manual', 'amount_rial' => 800_000, 'reason' => 'هدیه'],
+        ['status' => 'pending', 'source' => 'purchase', 'order_line_id' => $lineId, 'amount_rial' => 150_000],
+        ['status' => 'reversed', 'source' => 'purchase', 'order_line_id' => $lineId, 'amount_rial' => 900_000],
+        ['status' => 'expired', 'source' => 'purchase', 'order_line_id' => $lineId, 'amount_rial' => 800_000],
     ]);
 
     $payload = $this->getJson('/api/v1/account/credit')->assertOk()->json('data');

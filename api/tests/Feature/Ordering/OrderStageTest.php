@@ -15,6 +15,7 @@ use App\Domain\Payments\UpdateChequeStatus;
 use App\Exceptions\ApiException;
 use App\Models\CreditEntry;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\StockLot;
 use App\Models\StockMovement;
 use App\Support\ErrorCode;
@@ -22,6 +23,7 @@ use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\payTestOrderInFull;
 use function Tests\Feature\Ordering\placeTestOrder;
 
 /**
@@ -58,8 +60,9 @@ beforeEach(function (): void {
 });
 
 it('walks an order through the happy path', function (): void {
+    payTestOrderInFull($this->order);
+
     $order = ($this->moveTo)(
-        OrderStage::Confirmed,
         OrderStage::Picking,
         OrderStage::Packing,
         OrderStage::Shipped,
@@ -68,8 +71,8 @@ it('walks an order through the happy path', function (): void {
     );
 
     expect($order->stage)->toBe(OrderStage::Closed)
-        // خط زمانی: ثبت + شش گذار
-        ->and($order->stageChanges()->count())->toBe(7);
+        // خط زمانی: ثبت + بررسی پرداخت + تأیید خودکار + پنج گذار دستی
+        ->and($order->stageChanges()->count())->toBe(8);
 });
 
 it('refuses a stage that is not next', function (): void {
@@ -92,8 +95,9 @@ it('turns the reservation into a real outflow on shipping', function (): void {
     expect($this->lot->fresh()->qty_on_hand)->toBe(20)
         ->and($this->lot->fresh()->qty_reserved)->toBe(5);
 
+    payTestOrderInFull($this->order);
+
     ($this->moveTo)(
-        OrderStage::Confirmed,
         OrderStage::Picking,
         OrderStage::Packing,
         OrderStage::Shipped,
@@ -112,6 +116,12 @@ it('turns the reservation into a real outflow on shipping', function (): void {
 });
 
 it('releases the reservation and reverses the credit on cancel', function (): void {
+    // اعتبار فقط با پرداخت کامل ساخته می‌شود؛ سفارش پرداخت‌نشده چیزی برای
+    // برگرداندن ندارد.
+    expect(CreditEntry::query()->count())->toBe(0);
+
+    payTestOrderInFull($this->order);
+
     expect(CreditEntry::query()->where('status', CreditStatus::Pending)->count())->toBe(1);
 
     ($this->advance)($this->order, OrderStage::Cancelled, note: 'مشتری منصرف شد');
@@ -141,8 +151,9 @@ it('refuses to cancel without a reason', function (): void {
 });
 
 it('will not cancel an order that already shipped', function (): void {
+    payTestOrderInFull($this->order);
+
     $order = ($this->moveTo)(
-        OrderStage::Confirmed,
         OrderStage::Picking,
         OrderStage::Packing,
         OrderStage::Shipped,
@@ -154,8 +165,9 @@ it('will not cancel an order that already shipped', function (): void {
 });
 
 it('makes the earned credit spendable when the order closes', function (): void {
+    payTestOrderInFull($this->order);
+
     ($this->moveTo)(
-        OrderStage::Confirmed,
         OrderStage::Picking,
         OrderStage::Packing,
         OrderStage::Shipped,
@@ -170,12 +182,14 @@ it('makes the earned credit spendable when the order closes', function (): void 
 });
 
 it('records the timeline with who did what', function (): void {
-    ($this->advance)($this->order, OrderStage::Confirmed, note: 'تماس گرفتم', userId: null);
+    payTestOrderInFull($this->order);
+
+    ($this->advance)($this->order->fresh(), OrderStage::Picking, note: 'تماس گرفتم', userId: null);
 
     $last = $this->order->stageChanges()->get()->last();
 
-    expect($last->from_stage)->toBe(OrderStage::AwaitingPayment)
-        ->and($last->to_stage)->toBe(OrderStage::Confirmed)
+    expect($last->from_stage)->toBe(OrderStage::Confirmed)
+        ->and($last->to_stage)->toBe(OrderStage::Picking)
         ->and($last->note)->toBe('تماس گرفتم')
         // کاربر خالی یعنی خود سامانه.
         ->and($last->user_id)->toBeNull();
@@ -334,13 +348,13 @@ it('blocks shipping when a cheque has not cleared', function (): void {
     $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => false]);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
-        'amount_rial' => 5_000_000,
+        'amount_rial' => $this->order->fresh()->total_rial,
         'cheque_number' => '1',
         'cheque_due_date' => now()->addMonth()->toDateString(),
     ]);
     $this->reviewPayment->approve($payment);
 
-    $order = ($this->moveTo)(OrderStage::Confirmed, OrderStage::Picking, OrderStage::Packing);
+    $order = ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
 
     try {
         ($this->advance)($order, OrderStage::Shipped, note: 'ارسال');
@@ -354,13 +368,13 @@ it('lets an allowed group ship on an uncleared cheque, but only on purpose', fun
     $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
-        'amount_rial' => 5_000_000,
+        'amount_rial' => $this->order->fresh()->total_rial,
         'cheque_number' => '1',
         'cheque_due_date' => now()->addMonth()->toDateString(),
     ]);
     $this->reviewPayment->approve($payment);
 
-    $order = ($this->moveTo)(OrderStage::Confirmed, OrderStage::Picking, OrderStage::Packing);
+    $order = ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
 
     // بدون تأیید صریح رد می‌شود — یک کلیک ناخواسته کالا را بی پول
     // بیرون نمی‌فرستد.
@@ -411,8 +425,9 @@ it('stops calling an order overdue once it is paid', function (): void {
 
 it('never calls a shipped order overdue', function (): void {
     // پولش را گرفته‌ایم یا ریسکش را پذیرفته‌ایم؛ معوق بی‌معنی است.
+    payTestOrderInFull($this->order);
+
     ($this->moveTo)(
-        OrderStage::Confirmed,
         OrderStage::Picking,
         OrderStage::Packing,
         OrderStage::Shipped,
@@ -489,12 +504,212 @@ it('flags approved payments for refund when the order is cancelled', function ()
         ->and($payment->fresh()->note)->toContain('استرداد');
 });
 
-it('does not pull a confirmed order back into payment review', function (): void {
-    $order = ($this->moveTo)(OrderStage::Confirmed);
+it('refuses a payment on a fully paid confirmed order instead of pulling it back to review', function (): void {
+    $order = payTestOrderInFull($this->order);
+
+    // بدهی صفر است؛ پرداخت اضافه ثبت نمی‌شود و سفارش هم عقب نمی‌رود.
+    expect(fn () => ($this->recordPayment)($order, PaymentMethod::Receipt, ['amount_rial' => 1_000_000]))
+        ->toThrow(ApiException::class);
+
+    expect($order->fresh()->stage)->toBe(OrderStage::Confirmed);
+});
+
+it('does not pull a confirmed order back into payment review after a cheque bounced', function (): void {
+    $this->order->group->update(['allow_cheque' => true]);
+
+    $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
+        'amount_rial' => $this->order->fresh()->total_rial,
+        'cheque_number' => '1',
+        'cheque_due_date' => now()->addMonth()->toDateString(),
+    ]);
+    $this->reviewPayment->approve($cheque);
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Bounced);
+
+    // بدهی برگشته و پرداخت تازه پذیرفته می‌شود، ولی سفارش تأییدشده
+    // به بررسی پرداخت برنمی‌گردد.
+    $order = $this->order->fresh();
+    expect($order->outstandingRial())->toBe($order->total_rial);
 
     ($this->recordPayment)($order, PaymentMethod::Receipt, ['amount_rial' => 1_000_000]);
 
-    // کارمندی که روی سفارش تأییدشده پرداخت دوم ثبت می‌کند نباید سفارش
-    // را عقب بکشد.
     expect($order->fresh()->stage)->toBe(OrderStage::Confirmed);
+});
+
+/*
+|--------------------------------------------------------------------------
+| سخت‌سازی پرداخت و لغو
+|--------------------------------------------------------------------------
+*/
+
+it('gives back the credit that was spent on a cancelled order', function (): void {
+    CreditEntry::query()->create([
+        'customer_id' => $this->order->customer_id,
+        'order_line_id' => $this->order->lines->first()->id,
+        'source' => 'purchase',
+        'status' => 'available',
+        'amount_rial' => 3_000_000,
+    ]);
+
+    $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Credit, ['amount_rial' => 2_000_000]);
+
+    $available = fn (): int => (int) CreditEntry::query()
+        ->where('customer_id', $this->order->customer_id)
+        ->where('status', CreditStatus::Available)
+        ->sum('amount_rial');
+
+    expect($available())->toBe(1_000_000);
+
+    ($this->advance)($this->order->fresh(), OrderStage::Cancelled, note: 'مشتری منصرف شد');
+
+    $refund = CreditEntry::query()->where('source', 'refund')->sole();
+
+    expect($refund->amount_rial)->toBe(2_000_000)
+        ->and($refund->status)->toBe(CreditStatus::Available)
+        ->and($refund->order_id)->toBe($this->order->id)
+        ->and($available())->toBe(3_000_000)
+        // پرداخت اعتباری، «در انتظار استرداد بیرونی» نیست.
+        ->and($payment->fresh()->note ?? '')->not->toContain('استرداد');
+});
+
+it('rejects pending payments when the order is cancelled', function (): void {
+    $payment = ($this->recordPayment)($this->order, PaymentMethod::Receipt, ['amount_rial' => 1_000_000]);
+
+    ($this->advance)($this->order->fresh(), OrderStage::Cancelled, note: 'لغو شد');
+
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Rejected)
+        ->and($payment->fresh()->reject_reason)->not->toBeEmpty()
+        ->and($this->order->fresh()->paid_rial)->toBe(0);
+});
+
+it('refuses to approve a pending payment of a cancelled order', function (): void {
+    $payment = ($this->recordPayment)($this->order, PaymentMethod::Receipt, ['amount_rial' => 1_000_000]);
+
+    // سفارش بیرون از مسیر عادی لغو می‌شود تا فیش در انتظار بماند.
+    $this->order->fresh()->update(['stage' => OrderStage::Cancelled]);
+
+    expect(fn () => $this->reviewPayment->approve($payment->fresh()))->toThrow(ApiException::class);
+
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Pending)
+        ->and($this->order->fresh()->paid_rial)->toBe(0);
+});
+
+it('refuses an approval that would push the paid total over the order total', function (): void {
+    $total = $this->order->total_rial;
+
+    $make = fn (int $amount) => Payment::query()->create([
+        'order_id' => $this->order->id,
+        'method' => PaymentMethod::Receipt,
+        'status' => PaymentStatus::Pending,
+        'amount_rial' => $amount,
+    ]);
+
+    $first = $make($total - 1_000_000);
+    $second = $make(2_000_000);
+
+    $this->reviewPayment->approve($first);
+
+    try {
+        $this->reviewPayment->approve($second);
+        $this->fail('تأیید نباید از مبلغ سفارش بگذرد.');
+    } catch (ApiException $exception) {
+        expect($exception->errorCode)->toBe(ErrorCode::PAYMENT_AMOUNT_MISMATCH);
+    }
+
+    expect($this->order->fresh()->paid_rial)->toBe($total - 1_000_000)
+        ->and($second->fresh()->status)->toBe(PaymentStatus::Pending);
+});
+
+it('counts pending payments in what is still payable', function (): void {
+    $total = $this->order->total_rial;
+
+    ($this->recordPayment)($this->order, PaymentMethod::Receipt, ['amount_rial' => $total]);
+
+    // کل بدهی را یک فیش در انتظار پوشانده؛ فیش دوم از بدهی بیشتر می‌شود.
+    expect(fn () => ($this->recordPayment)($this->order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 1]))
+        ->toThrow(ApiException::class);
+
+    expect($this->order->fresh()->payableRial())->toBe(0);
+});
+
+it('blocks shipping when a cheque bounced after the order was confirmed', function (): void {
+    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+
+    $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
+        'amount_rial' => $this->order->fresh()->total_rial,
+        'cheque_number' => '1',
+        'cheque_due_date' => now()->addMonth()->toDateString(),
+    ]);
+    $this->reviewPayment->approve($cheque);
+
+    ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
+
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Bounced);
+
+    try {
+        ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+        $this->fail('ارسال با بدهی بازگشتی نباید ممکن باشد.');
+    } catch (ApiException $exception) {
+        expect($exception->errorCode)->toBe(ErrorCode::CONFLICT);
+    }
+
+    expect($this->order->fresh()->stage)->toBe(OrderStage::Packing);
+});
+
+it('blocks closing while a cheque is uncleared and keeps the credit pending', function (): void {
+    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+
+    $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
+        'amount_rial' => $this->order->fresh()->total_rial,
+        'cheque_number' => '1',
+        'cheque_due_date' => now()->addMonth()->toDateString(),
+    ]);
+    $this->reviewPayment->approve($cheque);
+
+    ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
+    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+    ($this->moveTo)(OrderStage::Delivered);
+
+    try {
+        ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن');
+        $this->fail('بستن با چک نقدنشده نباید ممکن باشد.');
+    } catch (ApiException $exception) {
+        expect($exception->errorCode)->toBe(ErrorCode::CHEQUE_NOT_ALLOWED);
+    }
+
+    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Pending);
+
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Cleared);
+
+    ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن');
+
+    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Available);
+});
+
+it('blocks closing when a cheque bounced after delivery', function (): void {
+    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+
+    $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
+        'amount_rial' => $this->order->fresh()->total_rial,
+        'cheque_number' => '1',
+        'cheque_due_date' => now()->addMonth()->toDateString(),
+    ]);
+    $this->reviewPayment->approve($cheque);
+
+    ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
+    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+    ($this->moveTo)(OrderStage::Delivered);
+
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
+    ($this->updateCheque)($cheque->fresh(), ChequeStatus::Bounced);
+
+    expect(fn () => ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن'))
+        ->toThrow(ApiException::class);
+
+    // چک برگشت خورد: پرداخت کامل نیست، سود پس گرفته شد و اعتبار «در
+    // انتظار» هم برگشت (پیش‌تر در انتظار می‌ماند).
+    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Reversed)
+        ->and($this->order->fresh()->profit_recognized_at)->toBeNull();
 });

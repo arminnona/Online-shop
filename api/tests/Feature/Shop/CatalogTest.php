@@ -362,6 +362,43 @@ it('sends the package components and how many are left', function (): void {
         ->and($payload['is_available'])->toBeTrue();
 });
 
+it('puts the images of the components in the package gallery too', function (): void {
+    $inside = ($this->sellable)(['name' => 'جزء الف'], stock: 9);
+    $inside->media()->create([
+        'path' => 'products/alef.jpg',
+        'alt' => null,
+        'is_primary' => true,
+        'sort' => 0,
+    ]);
+
+    $package = Package::factory()->create([
+        'name' => 'پکیج آزمون',
+        'slug' => 'bundle-gallery',
+        'status' => ProductStatus::Active,
+        'base_price_rial' => 30_000_000,
+    ]);
+    $package->items()->create(['product_id' => $inside->id, 'qty' => 1]);
+    $package->media()->create([
+        'path' => 'packages/box.jpg',
+        'alt' => 'جعبه پکیج',
+        'is_primary' => true,
+        'sort' => 0,
+    ]);
+
+    $gallery = $this->getJson('/api/v1/shop/packages/bundle-gallery')
+        ->assertOk()
+        ->json('data.package.gallery');
+
+    expect($gallery)->toHaveCount(2)
+        // عکس خودِ پکیج اول می‌ماند و اصلی هم همان است.
+        ->and($gallery[0]['alt'])->toBe('جعبه پکیج')
+        ->and($gallery[0]['is_primary'])->toBeTrue()
+        // عکس جزء می‌آید ولی هیچ‌وقت عکس اصلی پکیج نمی‌شود، و بدون
+        // توضیح، نام محصول را به عنوان `alt` می‌گیرد.
+        ->and($gallery[1]['is_primary'])->toBeFalse()
+        ->and($gallery[1]['alt'])->toBe('جزء الف');
+});
+
 /* ─── جستجو ──────────────────────────────────────────────────────── */
 
 it('finds a product however the search term is typed', function (): void {

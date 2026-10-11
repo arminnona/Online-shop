@@ -2,21 +2,17 @@
 
 import { useState } from "react";
 
+import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
-import {
-  useApprovePayment,
-  usePayments,
-  useRejectPayment,
-  type PaymentRow,
-} from "@/lib/api/orders";
-import { useAuth } from "@/lib/auth";
-import { formatToman } from "@/lib/format";
+import { usePayments, type PaymentRow } from "@/lib/api/orders";
+import { formatJalaliShort, formatToman } from "@/lib/format";
 
 /**
  * پرداخت‌ها و چک‌ها.
@@ -24,14 +20,15 @@ import { formatToman } from "@/lib/format";
  * فهرست روی **پرداخت** است و نه سفارش: کار حسابدار «این فیش‌ها را
  * بررسی کن» است. فیلتر پیش‌فرض هم همان صف است — «در انتظار بررسی».
  *
- * تأیید از همین فهرست ممکن است، ولی **رد** نه: رد دلیل اجباری دارد و
- * دلیل نوشتن وسط یک جدول، دلیل‌های یک‌کلمه‌ای می‌سازد. رد در صفحه خود
- * سفارش انجام می‌شود، کنار تصویر فیش.
+ * **تأیید و رد از همین صفحه، ولی توی پنجره سفارش.** عکس فیش و ردیف‌های
+ * خریدشده (برای چک کردن مبلغ) آنجا کنار هم‌اند — تأیید کورکورانه از یک
+ * ردیف جدول، بدون دیدن عکس و فاکتور، دقیقاً همان چیزی است که این صفحه
+ * دیگر نباید اجازه بدهد (خواسته کاربر، ۱۴۰۵/۰۷/۱۲).
  *
  * @see docs/SPEC.md بخش ۱۴
  */
 export default function PaymentsPage() {
-  const { can } = useAuth();
+  const [openOrderId, setOpenOrderId] = useState<number | null>(null);
 
   const [status, setStatus] = useState("pending");
   const [method, setMethod] = useState("");
@@ -151,7 +148,7 @@ export default function PaymentsPage() {
                 <PaymentRowView
                   key={row.id}
                   row={row}
-                  canReview={can("payments.review")}
+                  onOpen={() => setOpenOrderId(row.order_id)}
                 />
               ))}
 
@@ -173,18 +170,29 @@ export default function PaymentsPage() {
         total={Number(payments.data?.meta.total ?? 0)}
         onChange={setPage}
       />
+
+      {openOrderId !== null && (
+        <Modal
+          open
+          size="xl"
+          title="سفارش"
+          onClose={() => setOpenOrderId(null)}
+          description="عکس فیش یا چک و ردیف‌های خریدشده همین‌جاست — تأیید و رد پرداخت هم همین‌جا."
+        >
+          <OrderDetailPanel orderId={openOrderId} />
+        </Modal>
+      )}
     </div>
   );
 }
 
-function PaymentRowView({ row, canReview }: { row: PaymentRow; canReview: boolean }) {
-  const approve = useApprovePayment();
-  const reject = useRejectPayment();
-
+function PaymentRowView({ row, onOpen }: { row: PaymentRow; onOpen: () => void }) {
   return (
     <tr>
       <td className="px-4 py-3 font-medium" data-numeric>
-        {row.order_number}
+        <button type="button" onClick={onOpen} className="hover:text-brand">
+          {row.order_number}
+        </button>
       </td>
 
       <td className="px-4 py-3">{row.customer_name}</td>
@@ -230,26 +238,13 @@ function PaymentRowView({ row, canReview }: { row: PaymentRow; canReview: boolea
       </td>
 
       <td className="text-ink-muted px-4 py-3 text-xs" data-numeric>
-        {row.cheque_due_date ?? "—"}
+        {row.cheque_due_date === null ? "—" : formatJalaliShort(row.cheque_due_date)}
       </td>
 
       <td className="px-4 py-3 text-end">
-        {(approve.isError || reject.isError) && (
-          <span className="block text-xs text-red-700 dark:text-red-300">
-            {errorMessage(approve.error ?? reject.error)}
-          </span>
-        )}
-
-        {canReview && row.status === "pending" && (
-          <Button
-            size="sm"
-            variant="secondary"
-            loading={approve.isPending}
-            onClick={() => approve.mutate(row.id)}
-          >
-            تأیید
-          </Button>
-        )}
+        <Button size="sm" variant="secondary" onClick={onOpen}>
+          بررسی
+        </Button>
       </td>
     </tr>
   );

@@ -12,7 +12,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type ApiMeta } from "@/lib/api/client";
+import { api, apiUrl, type ApiMeta } from "@/lib/api/client";
 import type { OrderDetail, OrderRow } from "@/lib/api/orders";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
@@ -45,7 +45,7 @@ export interface AddressInput {
 }
 
 export interface AccountProfile {
-  name: string;
+  name: string | null;
   mobile: string;
   group_name: string;
   invoice_name: string | null;
@@ -109,6 +109,12 @@ export function useAccountOrder(id: number | null) {
   return useQuery({
     queryKey: accountKeys.order(id ?? 0),
     enabled: id !== null,
+    refetchOnWindowFocus: true,
+    // تا وقتی پرداختی در انتظار بررسی است، هر ۳۰ ثانیه وضعیت تازه می‌شود.
+    refetchInterval: (query) =>
+      query.state.data?.payments.some((payment) => payment.status === "pending")
+        ? 30_000
+        : false,
     queryFn: async () =>
       (await api.get<{ order: OrderDetail }>(`/account/orders/${id}`)).data.order,
   });
@@ -194,23 +200,55 @@ export function useSaveProfile() {
   });
 }
 
+export interface PaymentOutcome {
+  id: number;
+  status: string;
+  status_label: string;
+}
+
+export interface PayOrderResult {
+  credit_payment: PaymentOutcome | null;
+  remainder_payment: PaymentOutcome | null;
+}
+
+export interface PayOrderInput {
+  /** تیک «استفاده از اعتبار»؛ پیش‌فرض خاموش است. */
+  use_credit?: boolean;
+  /** خالی یعنی اعتبار به‌تنهایی کل بدهی را پوشانده یا اصلاً استفاده نشده. */
+  method?: "receipt" | "card_transfer" | "cheque";
+  reference?: string;
+  card_last4?: string;
+  cheque_number?: string;
+  cheque_sayad_id?: string;
+  cheque_bank?: string;
+  cheque_due_date?: string;
+  note?: string;
+  /** عکس فیش یا چک — برای فیش و چک اجباری است. */
+  document?: File;
+}
+
 /**
- * ثبت فیش یا چک توسط خود مشتری.
+ * پرداخت بدهی سفارش — **مبلغ همیشه سمت سرور حساب می‌شود**، نه اینجا:
+ * اعتبار قابل‌خرج مشتری خودکار و اول اعمال می‌شود، و اگر باقیمانده‌ای
+ * بماند با روش انتخابی (و عکس مدرکش) پرداخت می‌شود.
  *
- * قالب بدنه همان است که پنل ادمین می‌فرستد؛ سرور یک قاعده دارد و
- * پرداخت در هر دو مسیر «در انتظار تأیید» ثبت می‌شود.
+ * @see api/app/Domain/Payments/PayOutstanding.php
  */
 export function usePayOrder(orderId: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: Record<string, unknown>) =>
-      (
-        await api.post<{ payment: { id: number; status: string; status_label: string } }>(
-          `/account/orders/${orderId}/payments`,
-          input,
-        )
-      ).data.payment,
+    mutationFn: async (input: PayOrderInput) => {
+      const body = new FormData();
+
+      for (const [key, value] of Object.entries(input)) {
+        if (value === undefined || value === "") continue;
+        body.append(key, typeof value === "boolean" ? (value ? "1" : "0") : value);
+      }
+
+      return (await api.post<PayOrderResult>(`/account/orders/${orderId}/payments`, body))
+        .data;
+    },
     onSuccess: () => {
       // پرداخت از اعتبار بی‌درنگ مانده کیف اعتبار را هم عوض می‌کند.
       void queryClient.invalidateQueries({ queryKey: accountKeys.all });
@@ -220,5 +258,5 @@ export function usePayOrder(orderId: number) {
 
 /** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
 export function accountInvoiceUrl(orderId: number): string {
-  return `/api/v1/account/orders/${orderId}/invoice`;
+  return apiUrl(`/account/orders/${orderId}/invoice`);
 }

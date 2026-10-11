@@ -7,7 +7,10 @@ namespace App\Models;
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\PackageShareMode;
 use App\Domain\Catalog\ProductStatus;
+use App\Domain\Catalog\ReviewStatus;
 use App\Models\Concerns\HasPricing;
+use App\Models\Concerns\VisibleToGroups;
+use App\Support\Like;
 use App\Support\SearchText;
 use App\Support\Slug;
 use Database\Factories\PackageFactory;
@@ -45,7 +48,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class Package extends Model
 {
     /** @use HasFactory<PackageFactory> */
-    use HasFactory, HasPricing, LogsActivity;
+    use HasFactory, HasPricing, LogsActivity, VisibleToGroups;
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -146,6 +149,22 @@ class Package extends Model
         return $this->morphOne(Media::class, 'mediable')->where('is_primary', true);
     }
 
+    /**
+     * @return MorphMany<Review, $this>
+     */
+    public function reviews(): MorphMany
+    {
+        return $this->morphMany(Review::class, 'reviewable');
+    }
+
+    /**
+     * @return MorphMany<Review, $this>
+     */
+    public function approvedReviews(): MorphMany
+    {
+        return $this->reviews()->where('status', ReviewStatus::Approved);
+    }
+
     /** @param  Builder<Package>  $query */
     public function scopeVisibleInShop(Builder $query): void
     {
@@ -175,7 +194,7 @@ class Package extends Model
             return;
         }
 
-        $like = '%'.$term.'%';
+        $like = Like::contains($term);
         $map = SearchText::translateBindings();
 
         $query->where(function (Builder $query) use ($like, $map): void {

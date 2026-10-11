@@ -74,6 +74,8 @@ final class SavePackage
             return;
         }
 
+        $before = $package->items()->orderBy('sort')->get(['product_id', 'qty', 'manual_share_bp'])->toArray();
+
         $package->items()->delete();
 
         foreach ($items as $sort => $item) {
@@ -87,6 +89,22 @@ final class SavePackage
                     : null,
                 'sort' => $sort,
             ]);
+        }
+
+        // اجزا خودشان لاگ ندارند؛ تغییرشان زیر لاگ خود پکیج می‌آید.
+        $after = array_map(fn (array $item): array => [
+            'product_id' => $item['product_id'],
+            'qty' => $item['qty'],
+            'manual_share_bp' => $package->share_mode === PackageShareMode::Manual ? $item['manual_share_bp'] : null,
+        ], $items);
+
+        if ($before !== $after) {
+            activity('package')
+                ->performedOn($package)
+                ->causedBy(auth()->user())
+                ->event('items_changed')
+                ->withProperties(['old' => $before, 'new' => $after])
+                ->log('items_changed');
         }
     }
 

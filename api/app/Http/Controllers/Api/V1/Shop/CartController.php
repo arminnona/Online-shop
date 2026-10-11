@@ -81,15 +81,13 @@ class CartController extends Controller
          | «افزودن به سبد» دو بار یعنی مشتری دو بار خواسته است. برای
          | تعیین مستقیم تعداد، `update` هست.
          */
-        $row = CartItem::query()->firstOrNew([
-            'cart_id' => $cart->id,
-            'item_type' => $item->getMorphClass(),
-            'item_id' => $item->getKey(),
-            'unit_id' => $unitId,
-        ]);
-
-        $row->qty = ($row->qty ?? 0) + (int) $validated['qty'];
-        $row->save();
+        $this->session->addItem(
+            $cart,
+            $item->getMorphClass(),
+            (int) $item->getKey(),
+            $unitId,
+            (int) $validated['qty'],
+        );
 
         $cart->touchActivity();
 

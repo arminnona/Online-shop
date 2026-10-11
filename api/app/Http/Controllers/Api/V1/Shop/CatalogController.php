@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Shop;
 
+use App\Domain\Catalog\AttributeType;
 use App\Domain\Catalog\PackageCapacity;
+use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ShopCards;
 use App\Domain\Inventory\FreeStock;
 use App\Domain\Pricing\CheckPurchaseLimits;
@@ -12,18 +14,24 @@ use App\Domain\Pricing\ResolvePrice;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeDefinition;
 use App\Models\Category;
+use App\Models\CustomerGroup;
 use App\Models\Media;
 use App\Models\Package;
 use App\Models\PackageItem;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\Review;
 use App\Support\ApiResponse;
+use App\Support\Digits;
 use App\Support\Money;
+use App\Support\PaymentInfo;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -64,11 +72,27 @@ class CatalogController extends Controller
      */
     private const PRICE_SORT_CEILING = 1000;
 
+    /**
+     * سقف عکس‌های گالری پکیج (عکس خودش + عکس اجزا).
+     *
+     * پکیجِ ده‌جزئی با پنج عکس برای هر جزء، صفحه‌ای می‌سازد که فقط
+     * بارگذاری بندانگشتی‌هایش طول می‌کشد.
+     */
+    private const PACKAGE_GALLERY_CAP = 24;
+
+    private const MAX_FILTER_KEYS = 10;
+
+    private const MAX_FILTER_VALUES = 10;
+
     /** @var list<string> */
     private const SORTS = ['newest', 'name', 'price_asc', 'price_desc'];
 
     /** @var list<string> */
     private const SORTS_WITHOUT_PRICE = ['newest', 'name'];
+
+    private bool $defaultGroupResolved = false;
+
+    private ?int $defaultGroup = null;
 
     public function __construct(
         private readonly ShopCards $cards,
@@ -77,6 +101,7 @@ class CatalogController extends Controller
         private readonly PackageCapacity $capacity,
         private readonly CheckPurchaseLimits $limits,
         private readonly Settings $settings,
+        private readonly PackageShares $shares,
     ) {}
 
     /**
@@ -94,7 +119,22 @@ class CatalogController extends Controller
                 'phone' => $this->settings->get('brand.phone'),
                 'address' => $this->settings->get('brand.address'),
                 'primary_color' => $this->settings->get('brand.primary_color'),
+                'shop_color' => $this->settings->get('theme.shop_color') ?: ($this->settings->get('brand.primary_color') ?: ''),
+                'admin_color' => $this->settings->get('theme.admin_color') ?: '',
             ],
+        ]);
+    }
+
+    /** اطلاعات پرداخت (شماره کارت، گیرنده چک، توضیح هر روش) برای مشتری. */
+    public function paymentInfo(Request $request): JsonResponse
+    {
+        // مشتری واردشده: گروه خودش؛ مهمان: گروه پیش‌فرض.
+        $groupId = $this->groupId($request);
+        $group = $groupId === null ? null : CustomerGroup::query()->find($groupId);
+
+        return ApiResponse::ok([
+            'methods' => PaymentInfo::all($this->settings, $group),
+            'allowed_methods' => PaymentInfo::allowedMethods($group),
         ]);
     }
 
@@ -162,10 +202,10 @@ class CatalogController extends Controller
         $query = $this->shopProducts($groupId)
             ->whereIn('category_id', $category->descendantIds());
 
-        $this->applyAttributeFilters($query, $request);
+        $this->applyAttributeFilters($query, $request, $category);
 
         $perPage = min(48, max(6, $request->integer('per_page', 24)));
-        $page = max(1, $request->integer('page', 1));
+        $page = min(1000, max(1, $request->integer('page', 1)));
 
         /*
          | مرتب‌سازی بر اساس قیمت فقط تا یک سقف پیشنهاد می‌شود، و خودِ
@@ -235,25 +275,52 @@ class CatalogController extends Controller
         int $perPage,
         array $payload,
     ): JsonResponse {
-        /** @var EloquentCollection<int, Product> $all */
-        $all = $query->orderByDesc('id')->get();
+        /*
+         | قیمت‌گذاری کل مجموعه (تا سقف) گران است، پس فقط **فهرست شناسه‌های
+         | مرتب‌شده** برای ۶۰ ثانیه نگه داشته می‌شود؛ کلید شامل خود پرس‌وجو
+         | (دسته، فیلترها، دید گروه)، گروه مشتری و جهت مرتب‌سازی است. کارت
+         | فقط برای همان صفحه ساخته می‌شود و قیمتش همیشه تازه است.
+         */
+        $key = 'shop:price-sort:'.md5(
+            $query->toSql().'|'.json_encode($query->getBindings()).'|'.($groupId ?? 'none').'|'.$sort,
+        );
 
-        $cards = $this->cards->forMany($all, $groupId);
+        /** @var list<int> $ids */
+        $ids = Cache::remember($key, 60, function () use ($query, $groupId, $sort): array {
+            /** @var EloquentCollection<int, Product> $all */
+            $all = (clone $query)->orderByDesc('id')->get();
 
-        usort($cards, function (array $a, array $b) use ($sort): int {
-            /** @var int $left */
-            $left = $a['unit_price_rial'];
-            /** @var int $right */
-            $right = $b['unit_price_rial'];
+            $cards = $this->cards->forMany($all, $groupId);
 
-            return $sort === 'price_asc' ? $left <=> $right : $right <=> $left;
+            usort($cards, function (array $a, array $b) use ($sort): int {
+                /** @var int $left */
+                $left = $a['unit_price_rial'];
+                /** @var int $right */
+                $right = $b['unit_price_rial'];
+
+                return $sort === 'price_asc' ? $left <=> $right : $right <=> $left;
+            });
+
+            return array_map(static fn (array $card): int => (int) $card['id'], $cards);
         });
 
-        $total = count($cards);
+        $total = count($ids);
         $lastPage = max(1, (int) ceil($total / $perPage));
+        $slice = array_slice($ids, ($page - 1) * $perPage, $perPage);
+
+        $byId = $slice === []
+            ? collect()
+            : $this->shopProducts($groupId)->whereIn('id', $slice)->get()->keyBy('id');
+
+        /** @var EloquentCollection<int, Product> $pageItems */
+        $pageItems = new EloquentCollection(
+            collect($slice)->map(fn (int $id) => $byId->get($id))->filter()->values()->all(),
+        );
+
+        $cards = $this->cards->forMany($pageItems, $groupId);
 
         return ApiResponse::ok(
-            [...$payload, 'items' => array_slice($cards, ($page - 1) * $perPage, $perPage)],
+            [...$payload, 'items' => $cards],
             [
                 'page' => $page,
                 'per_page' => $perPage,
@@ -261,6 +328,22 @@ class CatalogController extends Controller
                 'last_page' => $lastPage,
             ],
         );
+    }
+
+    /**
+     * میانگین و تعداد امتیاز با **یک** پرس‌وجو، نه دو.
+     *
+     * @param  MorphMany<Review, *>  $reviews
+     * @return array{average: float, count: int}
+     */
+    private function ratingPayload($reviews): array
+    {
+        $row = $reviews->reorder()->selectRaw('AVG(rating) AS average, COUNT(*) AS review_count')->first();
+
+        return [
+            'average' => round((float) ($row?->getAttribute('average') ?? 0), 1),
+            'count' => (int) ($row?->getAttribute('review_count') ?? 0),
+        ];
     }
 
     /** مرتب‌سازی خواسته‌شده، یا «تازه‌ترین» اگر ناشناخته یا در دسترس نباشد. */
@@ -284,6 +367,7 @@ class CatalogController extends Controller
 
         $price = $this->resolver->for($product, $groupId, 1);
         $available = $this->freeStock->forSingleSale([$product->id])[$product->id] ?? 0;
+        $customerId = $request->user()?->customer?->id;
 
         return ApiResponse::ok([
             'product' => [
@@ -321,6 +405,12 @@ class CatalogController extends Controller
                 'notes' => $product->notes,
 
                 'festival_ends_at' => $product->festival?->ends_at?->toIso8601String(),
+
+                'rating' => $this->ratingPayload($product->approvedReviews()),
+
+                // مهمان همیشه false می‌بیند؛ لایک به ورود نیاز دارد.
+                'is_wishlisted' => $customerId !== null
+                    && $product->wishlistedBy()->where('customer_id', $customerId)->exists(),
             ],
         ]);
     }
@@ -332,7 +422,7 @@ class CatalogController extends Controller
 
         $package = $this->shopPackages($groupId)
             ->where('slug', $slug)
-            ->with(['media', 'items.product.unit', 'festival'])
+            ->with(['media', 'items.product.unit', 'items.product.media', 'festival'])
             ->firstOr(fn () => throw new NotFoundHttpException('این پکیج پیدا نشد.'));
 
         $price = $this->resolver->for($package, $groupId, 1);
@@ -361,26 +451,19 @@ class CatalogController extends Controller
                 'credit_per_unit_rial' => $this->creditPerUnit($package, $price->unitPriceRial, $request),
                 'limits' => $this->limitPayload($package, $groupId, $request),
 
-                'gallery' => $this->gallery($package->media),
+                'gallery' => $this->packageGallery($package),
 
-                // اجزا با نام و تعداد؛ قیمت جزء نمی‌آید چون قیمت پکیج
-                // مستقل از اجزاست و نشان دادنش گمراه‌کننده است.
-                'items' => $package->items
-                    ->map(function (PackageItem $row): array {
-                        // جزء همیشه محصولی دارد (کلید خارجی اجباری است)،
-                        // ولی واحدش می‌تواند خالی باشد.
-                        $product = $row->product;
+                // اجزا با نام، تعداد، و قیمتی که در **این** پکیج برای هر
+                // واحدش می‌افتد — همان تقسیم واقعی حسابداری
+                // (`PackageShares`)، نه یک تخمین جدا، تا عددی که مشتری
+                // می‌بیند با چیزی که در فاکتور می‌آید یکی باشد.
+                'items' => $this->packageItemsPayload($package, $price->unitPriceRial, $groupId),
 
-                        return [
-                            'product_name' => $product->name,
-                            'product_slug' => $product->slug,
-                            'unit_name' => $product->unit?->name,
-                            'qty' => $row->qty,
-                        ];
-                    })
-                    ->all(),
+                'notes' => $package->notes,
 
                 'festival_ends_at' => $package->festival?->ends_at?->toIso8601String(),
+
+                'rating' => $this->ratingPayload($package->approvedReviews()),
             ],
         ]);
     }
@@ -394,7 +477,8 @@ class CatalogController extends Controller
     public function search(Request $request): JsonResponse
     {
         $groupId = $this->groupId($request);
-        $term = $request->string('q')->toString();
+        // سقف طول عبارت جستجو: LIKE روی عبارت بلند هزینه بی‌دلیل است.
+        $term = mb_substr($request->string('q')->toString(), 0, 100);
 
         if (trim($term) === '') {
             return ApiResponse::ok(['items' => [], 'term' => $term]);
@@ -428,7 +512,7 @@ class CatalogController extends Controller
         return Product::query()
             ->visibleInShop()
             ->with(['primaryImage', 'unit', 'priceRows', 'festival'])
-            ->where(fn (Builder $query) => $this->visibleTo($query, $groupId));
+            ->visibleToGroup($groupId);
     }
 
     /**
@@ -439,27 +523,7 @@ class CatalogController extends Controller
         return Package::query()
             ->visibleInShop()
             ->with(['primaryImage', 'priceRows', 'festival', 'items.product'])
-            ->where(fn (Builder $query) => $this->visibleTo($query, $groupId));
-    }
-
-    /**
-     * «هیچ قاعده‌ای ندارد» یا «قاعده‌اش این گروه را دارد».
-     *
-     * نبودن قاعده یعنی همه گروه‌ها، نه هیچ گروه — وگرنه هر کالای تازه
-     * تا تنظیم دستی قاعده، از فروشگاه ناپدید می‌شد.
-     *
-     * @param  Builder<Product>|Builder<Package>  $query
-     */
-    private function visibleTo(Builder $query, ?int $groupId): void
-    {
-        $query->whereDoesntHave('visibilityRules');
-
-        if ($groupId !== null) {
-            $query->orWhereHas(
-                'visibilityRules',
-                fn (Builder $rules) => $rules->where('group_id', $groupId),
-            );
-        }
+            ->visibleToGroup($groupId);
     }
 
     /* ─── تکه‌های پاسخ ─────────────────────────────────────────────── */
@@ -537,7 +601,7 @@ class CatalogController extends Controller
      *
      * @param  Builder<Product>  $query
      */
-    private function applyAttributeFilters(Builder $query, Request $request): void
+    private function applyAttributeFilters(Builder $query, Request $request, Category $category): void
     {
         $wanted = $request->input('attr');
 
@@ -547,23 +611,44 @@ class CatalogController extends Controller
 
         // فقط کلیدهایی که دسته‌ای آن‌ها را «قابل فیلتر» تعریف کرده؛
         // وگرنه هر پارامتر دلخواهی به پرسش راه پیدا می‌کرد.
-        $filterable = AttributeDefinition::query()
-            ->where('is_filterable', true)
-            ->pluck('key')
-            ->all();
+        /** @var array<string, AttributeType> $filterable */
+        $filterable = [];
+        foreach ($category->inheritedAttributeDefinitions() as $definition) {
+            if ($definition->is_filterable) {
+                $filterable[$definition->key] = $definition->type;
+            }
+        }
+
+        // سقف تعداد کلید و مقدار: پرس‌وجوی دلخواه بزرگ نباید ممکن باشد.
+        $wanted = array_slice($wanted, 0, self::MAX_FILTER_KEYS, true);
 
         foreach ($wanted as $key => $value) {
-            if (! is_string($key) || ! in_array($key, $filterable, true)) {
+            if (! is_string($key) || ! isset($filterable[$key])) {
                 continue;
             }
 
-            $values = array_values(array_filter(
-                array_map(
-                    static fn (mixed $one): string => trim((string) $one),
-                    is_array($value) ? $value : [$value],
-                ),
-                static fn (string $one): bool => $one !== '',
-            ));
+            $type = $filterable[$key];
+
+            // مقدار غیرِ اسکالر (آرایه تو در تو، شیء) نادیده گرفته می‌شود.
+            $values = [];
+            foreach (array_slice(is_array($value) ? $value : [$value], 0, self::MAX_FILTER_VALUES) as $one) {
+                if (! is_scalar($one) || is_bool($one)) {
+                    continue;
+                }
+                // مقدار متن/انتخابی همان‌طور که ذخیره شده (با رقم فارسی) می‌ماند؛
+                // فقط عدد و بله/خیر به رقم لاتین برمی‌گردند.
+                $one = trim((string) $one);
+                if ($type === AttributeType::Number || $type === AttributeType::Boolean) {
+                    $one = Digits::toLatin($one);
+                }
+                if ($one === '' || mb_strlen($one) > 100) {
+                    continue;
+                }
+                $typed = $this->typedFilterValue($type, $one);
+                if ($typed !== null) {
+                    $values[] = $typed;
+                }
+            }
 
             if ($values === []) {
                 continue;
@@ -597,6 +682,19 @@ class CatalogController extends Controller
     }
 
     /**
+     * مقدار فیلتر را با نوع مشخصه می‌خواند: عدد و بولی در jsonb عدد و
+     * بولی ذخیره شده‌اند، پس مقایسه با رشته هیچ‌وقت جور درنمی‌آمد.
+     */
+    private function typedFilterValue(AttributeType $type, string $raw): int|float|bool|string|null
+    {
+        return match ($type) {
+            AttributeType::Number => is_numeric($raw) ? $raw + 0 : null,
+            AttributeType::Boolean => filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE),
+            AttributeType::Text, AttributeType::Select, AttributeType::Multiselect => $raw,
+        };
+    }
+
+    /**
      * @param  EloquentCollection<int, Media>  $media
      * @return list<array<string, mixed>>
      */
@@ -612,6 +710,98 @@ class CatalogController extends Controller
                 'height' => $image->height,
                 'is_primary' => $image->is_primary,
             ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * گالری پکیج: عکس‌های خودش، و بعد عکس‌های **اجزایش**.
+     *
+     * پکیج معمولاً یک عکس بسته‌بندی دارد و همین؛ مشتری که می‌خواهد
+     * بداند داخلش چیست، چاره‌ای جز رفتن به صفحهٔ تک‌تک اجزا نداشت.
+     * عکس اجزا همان‌جا در گالری می‌آیند و خریدن یک قدم کوتاه‌تر می‌شود.
+     *
+     * دو قاعده دارد:
+     *
+     * ۱. **هیچ عکس جزء، عکس اصلی نیست.** `is_primary` همه‌شان false
+     *    می‌شود، وگرنه گالری که بر اساس همین مرتب می‌کند، ممکن بود عکس
+     *    یک جزء را به جای عکس خود پکیج بالا بیندازد.
+     * ۲. `alt` نام محصول را می‌گیرد (اگر خودش توضیحی نداشته باشد): در
+     *    یک گالری بیست‌تایی، «عکس ۷» به کسی نمی‌گوید این کدام جزء است.
+     *
+     * سقف کل هم هست: پکیجِ ده‌جزئی با پنج عکس برای هر جزء، صفحه‌ای
+     * می‌سازد که فقط بارگذاری بندانگشتی‌هایش طول می‌کشد.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function packageGallery(Package $package): array
+    {
+        $own = $this->gallery($package->media);
+
+        $fromItems = [];
+
+        foreach ($package->items as $item) {
+            $product = $item->product;
+
+            if ($product === null) {
+                continue;
+            }
+
+            foreach ($this->gallery($product->media) as $image) {
+                $image['is_primary'] = false;
+                $image['alt'] = $image['alt'] ?? $product->name;
+
+                $fromItems[] = $image;
+            }
+        }
+
+        return array_slice([...$own, ...$fromItems], 0, self::PACKAGE_GALLERY_CAP);
+    }
+
+    /**
+     * قیمتی که هر جزء پکیج، در همین پکیج، برای هر واحدش می‌افتد — از
+     * همان `PackageShares` که حسابداری واقعی سفارش با آن تقسیم می‌شود
+     * (برای یک پکیج، `packageQty = 1`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function packageItemsPayload(Package $package, int $packageUnitPriceRial, ?int $groupId): array
+    {
+        $vatRateBp = $this->settings->int('tax.vat_rate_bp');
+        $shareRows = $this->shares->split($package, $packageUnitPriceRial, 1, $vatRateBp);
+
+        // فقط جزء فعال و قابل‌دیدن برای این گروه نمایش داده می‌شود؛ شاخص
+        // ردیف از فهرست کامل می‌آید تا سهم‌ها جابجا نشوند.
+        $visibleIds = Product::query()
+            ->whereIn('id', $package->items->pluck('product_id')->all())
+            ->visibleInShop()
+            ->visibleToGroup($groupId)
+            ->pluck('id')
+            ->all();
+
+        return $package->items->values()
+            ->map(function (PackageItem $row, int $index) use ($shareRows, $visibleIds): ?array {
+                if (! in_array($row->product_id, $visibleIds, true)) {
+                    return null;
+                }
+
+                // جزء همیشه محصولی دارد (کلید خارجی اجباری است)، ولی
+                // واحدش می‌تواند خالی باشد.
+                $product = $row->product;
+                $share = $shareRows[$index] ?? null;
+
+                return [
+                    'product_name' => $product->name,
+                    'product_slug' => $product->slug,
+                    'unit_name' => $product->unit?->name,
+                    'qty' => $row->qty,
+                    'catalog_price_rial' => $product->base_price_rial,
+                    'price_in_package_rial' => $share === null || $row->qty <= 0
+                        ? null
+                        : intdiv($share['gross_rial'], $row->qty),
+                ];
+            })
+            ->filter()
             ->values()
             ->all();
     }
@@ -726,6 +916,18 @@ class CatalogController extends Controller
      */
     private function groupId(Request $request): ?int
     {
-        return $request->user()?->customer?->group_id;
+        return $request->user()?->customer?->group_id ?? $this->defaultGroupId();
+    }
+
+    /** مهمان در گروه پیش‌فرض است؛ شناسه‌اش یک بار در هر درخواست خوانده می‌شود. */
+    private function defaultGroupId(): ?int
+    {
+        if (! $this->defaultGroupResolved) {
+            $this->defaultGroupResolved = true;
+            $id = CustomerGroup::query()->where('is_default', true)->value('id');
+            $this->defaultGroup = $id === null ? null : (int) $id;
+        }
+
+        return $this->defaultGroup;
     }
 }

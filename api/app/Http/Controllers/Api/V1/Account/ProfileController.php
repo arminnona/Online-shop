@@ -12,6 +12,7 @@ use App\Models\CreditEntry;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Support\ApiResponse;
+use App\Support\Digits;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -288,14 +289,28 @@ class ProfileController extends Controller
      */
     private function validateAddress(Request $request): array
     {
+        // ارقام فارسی پیش از اعتبارسنجی لاتین می‌شوند تا regex رقم کار کند.
+        $request->merge(array_filter([
+            'postal_code' => is_string($request->input('postal_code')) ? Digits::toLatin($request->input('postal_code')) : null,
+        ], fn ($v) => $v !== null));
+
         $data = $request->validate([
             'province' => ['required', 'string', 'max:60'],
             'city' => ['required', 'string', 'max:60'],
             'address' => ['required', 'string', 'max:500'],
-            'postal_code' => ['nullable', 'string', 'max:20'],
-            'phone' => ['nullable', 'string', 'max:20'],
+            'postal_code' => ['nullable', 'string', 'regex:/^\d{1,10}$/'],
+            'phone' => ['nullable', 'string', 'max:15'],
             'is_default' => ['nullable', 'boolean'],
+        ], [
+            'postal_code.regex' => 'کد پستی فقط شامل رقم است و حداکثر ۱۰ رقم.',
         ]);
+
+        if (isset($data['postal_code'])) {
+            $data['postal_code'] = Digits::toLatin($data['postal_code']);
+        }
+        if (isset($data['phone'])) {
+            $data['phone'] = Digits::toLatin($data['phone']);
+        }
 
         $data['is_default'] = (bool) ($data['is_default'] ?? false);
 

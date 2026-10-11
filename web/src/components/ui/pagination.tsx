@@ -20,21 +20,24 @@ export function Pagination({
   lastPage,
   total,
   onChange,
+  noun = "ردیف",
 }: {
   page: number;
   lastPage: number;
   total: number;
   onChange: (page: number) => void;
+  /** اسم شمارش‌شده؛ در فروشگاه «کالا». */
+  noun?: string;
 }) {
   if (lastPage <= 1) {
-    return <p className="text-ink-muted text-xs">مجموع {formatNumber(total)} ردیف</p>;
+    return <p className="text-ink-muted text-xs">مجموع {formatNumber(total)} {noun}</p>;
   }
 
   return (
     <div className="flex items-center justify-between gap-3">
       <p className="text-ink-muted text-xs">
         صفحه {formatNumber(page)} از {formatNumber(lastPage)} — مجموع{" "}
-        {formatNumber(total)} ردیف
+        {formatNumber(total)} {noun}
       </p>
 
       <div className="flex gap-2">

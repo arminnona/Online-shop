@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ExcelToolbar } from "@/components/admin/excel-toolbar";
 import { PricingForm } from "@/components/admin/pricing-form";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -39,11 +40,15 @@ export default function PricesPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-brand text-2xl font-bold">قیمت‌ها و سقف‌ها</h1>
-        <p className="text-ink-muted mt-1 text-sm">
-          قیمت پایه، پله‌های گروهی، جشنواره و سقف خرید — همه در یک فرم برای هر کالا.
-        </p>
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-brand text-2xl font-bold">قیمت‌ها و سقف‌ها</h1>
+          <p className="text-ink-muted mt-1 text-sm">
+            قیمت پایه، پله‌های گروهی، جشنواره و سقف خرید — همه در یک فرم برای هر کالا.
+          </p>
+        </div>
+
+        <ExcelToolbar kind="prices" canImport={can("prices.edit")} />
       </header>
 
       {/* ─── نوع کالا ─── */}
@@ -119,6 +124,7 @@ export default function PricesPage() {
                   <th className="px-4 py-3 text-start font-medium">کد</th>
                   <th className="px-4 py-3 text-start font-medium">قیمت پایه</th>
                   <th className="px-4 py-3 text-start font-medium">قیمت فروشگاه</th>
+                  <th className="px-4 py-3 text-start font-medium">سقف اعتبار</th>
                   <th className="px-4 py-3 text-start font-medium">پله</th>
                   <th className="px-4 py-3 text-start font-medium">سقف</th>
                   <th className="px-4 py-3 text-start font-medium">جشنواره</th>
@@ -149,6 +155,14 @@ export default function PricesPage() {
                         <span className="text-ink-muted ms-2 text-xs line-through">
                           {formatToman(row.compare_at_rial)}
                         </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3" data-numeric>
+                      {row.credit_cap_per_unit_rial === null ? (
+                        <span className="text-ink-muted">—</span>
+                      ) : (
+                        formatToman(row.credit_cap_per_unit_rial)
                       )}
                     </td>
 

@@ -3,12 +3,14 @@
 import { useState } from "react";
 
 import { BulkEditForm } from "@/components/admin/bulk-edit-form";
+import { ExcelToolbar } from "@/components/admin/excel-toolbar";
 import { Thumb } from "@/components/admin/thumb";
 import { ProductForm } from "@/components/admin/product-form";
 import { Pagination } from "@/components/ui/pagination";
 import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { inputClass } from "@/components/ui/field";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
@@ -57,6 +59,7 @@ export default function ProductsPage() {
   const categories = useCategories();
   const products = useProducts(filters);
   const archive = useArchiveProduct();
+  const [archiveTarget, setArchiveTarget] = useState<Product | null>(null);
   const changeStatus = useChangeProductStatus();
 
   return (
@@ -68,6 +71,8 @@ export default function ProductsPage() {
             بایگانی‌شده‌ها به‌صورت پیش‌فرض نشان داده نمی‌شوند.
           </p>
         </div>
+
+        <ExcelToolbar kind="products" canImport={canEdit} />
 
         {canEdit && <Button onClick={() => setEditingId(null)}>محصول تازه</Button>}
       </header>
@@ -140,7 +145,6 @@ export default function ProductsPage() {
       </form>
 
       {products.isError && <Alert tone="error">{errorMessage(products.error)}</Alert>}
-      {archive.isError && <Alert tone="error">{errorMessage(archive.error)}</Alert>}
       {changeStatus.isError && (
         <Alert tone="error">{errorMessage(changeStatus.error)}</Alert>
       )}
@@ -173,10 +177,10 @@ export default function ProductsPage() {
             selected={selected}
             onSelectedChange={setSelected}
             canDelete={can("catalog.delete")}
-            archiving={archive.isPending}
-            changingStatus={changeStatus.isPending}
+            archivingId={archive.isPending ? archive.variables : null}
+            changingStatusId={changeStatus.isPending ? changeStatus.variables.id : null}
             onEdit={setEditingId}
-            onArchive={(id) => archive.mutate(id)}
+            onArchive={(id) => setArchiveTarget((products.data?.rows ?? []).find((one) => one.id === id) ?? null)}
             onChangeStatus={(id, status) => changeStatus.mutate({ id, status })}
           />
 
@@ -192,6 +196,20 @@ export default function ProductsPage() {
       {editingId !== undefined && (
         <ProductForm productId={editingId} onClose={() => setEditingId(undefined)} />
       )}
+
+      <ConfirmDialog
+        open={archiveTarget !== null}
+        title="بایگانی محصول"
+        description={`«${archiveTarget?.name ?? ""}» بایگانی شود؟ از فروشگاه برداشته می‌شود.`}
+        confirmLabel="بایگانی"
+        loading={archive.isPending}
+        error={archive.error ?? undefined}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={() => {
+          if (archiveTarget === null) return;
+          archive.mutate(archiveTarget.id, { onSuccess: () => setArchiveTarget(null) });
+        }}
+      />
 
       {bulkOpen && (
         <BulkEditForm
@@ -213,8 +231,8 @@ function ProductTable({
   selected,
   onSelectedChange,
   canDelete,
-  archiving,
-  changingStatus,
+  archivingId,
+  changingStatusId,
   onEdit,
   onArchive,
   onChangeStatus,
@@ -224,8 +242,8 @@ function ProductTable({
   selected: number[];
   onSelectedChange: (ids: number[]) => void;
   canDelete: boolean;
-  archiving: boolean;
-  changingStatus: boolean;
+  archivingId: number | null;
+  changingStatusId: number | null;
   onEdit: (id: number) => void;
   onArchive: (id: number) => void;
   onChangeStatus: (id: number, status: ItemStatus) => void;
@@ -316,7 +334,7 @@ function ProductTable({
                     className="bg-surface border-line rounded-lg border px-2 py-1 text-xs"
                     aria-label={`وضعیت ${row.name}`}
                     value={row.status}
-                    disabled={changingStatus}
+                    disabled={changingStatusId === row.id}
                     onChange={(event) =>
                       onChangeStatus(row.id, event.target.value as ItemStatus)
                     }
@@ -341,7 +359,7 @@ function ProductTable({
                     <Button
                       variant="ghost"
                       size="sm"
-                      loading={archiving}
+                      loading={archivingId === row.id}
                       // حذف نداریم: فاکتورهای قبلی به محصول ارجاع دارند.
                       onClick={() => onArchive(row.id)}
                     >

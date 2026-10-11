@@ -48,6 +48,9 @@ class PricingResource extends JsonResource
             'name' => $item->getAttribute('name'),
             'sku' => $item->getAttribute('sku'),
             'base_price_rial' => (int) $item->getAttribute('base_price_rial'),
+
+            // خالی یعنی این کالا اعتبار نمی‌دهد؛ یک عدد مشترک برای همه گروه‌هاست.
+            'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
             /*
              | پکیج ستون معافیت ندارد و `null` می‌گیرد، نه false.
              |
@@ -207,7 +210,7 @@ class PricingResource extends JsonResource
                 'min_qty' => $change->min_qty,
                 'old_price_rial' => $change->old_price_rial,
                 'new_price_rial' => $change->new_price_rial,
-                'user_name' => $change->user?->name,
+                'user_name' => $change->user?->displayName(),
                 'created_at' => $change->created_at->toIso8601String(),
             ];
         }

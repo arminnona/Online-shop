@@ -27,6 +27,17 @@ class IdentityServiceProvider extends ServiceProvider
         $this->app->singleton(SmsDriver::class, function (Application $app): SmsDriver {
             $driver = (string) config('shop.sms.driver');
 
+            // در production پیامک «log» یا «fake» یعنی کد ورود هیچ‌وقت به
+            // مشتری نمی‌رسد (و در لاگ می‌ماند). فقط هنگام ساخت درایور
+            // (یعنی ارسال واقعی) خطا می‌دهد، نه در دستورهای artisan.
+            if ($app->environment('production') && in_array($driver, ['log', 'fake'], true)) {
+                logger()->critical('SMS_DRIVER در production نباید log یا fake باشد.', ['driver' => $driver]);
+
+                throw new InvalidArgumentException(
+                    "درایور پیامک «{$driver}» در production مجاز نیست؛ SMS_DRIVER را روی سرویس واقعی بگذارید."
+                );
+            }
+
             return match ($driver) {
                 'log' => new LogSmsDriver($app->make('log')),
                 'fake' => new FakeSmsDriver,

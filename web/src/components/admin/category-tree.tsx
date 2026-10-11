@@ -129,7 +129,7 @@ function TreeBranch({
         {category.is_active ? null : <Badge tone="neutral">غیرفعال</Badge>}
 
         {category.products_count !== undefined && category.products_count > 0 && (
-          <Badge tone="brand">{formatNumber(category.products_count)}</Badge>
+          <Badge tone="brand">{formatNumber(category.products_count)} کالا</Badge>
         )}
 
         {canEdit && (

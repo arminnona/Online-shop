@@ -10,7 +10,6 @@ use App\Domain\Inventory\ReserveStock;
 use App\Exceptions\ApiException;
 use App\Models\Address;
 use App\Models\Cart;
-use App\Models\CreditEntry;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderAllocation;
@@ -21,6 +20,7 @@ use App\Models\OrderStageChange;
 use App\Models\Owner;
 use App\Models\Package;
 use App\Models\Product;
+use App\Models\StockLot;
 use App\Support\ErrorCode;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +57,6 @@ final class PlaceOrder
         private readonly ReserveStock $reserveStock,
         private readonly PackageShares $shares,
         private readonly LineAccounting $accounting,
-        private readonly AbsorbCredit $absorbCredit,
         private readonly OrderNumber $numbers,
     ) {}
 
@@ -66,15 +65,41 @@ final class PlaceOrder
         Customer $customer,
         ?Address $address = null,
         ?string $note = null,
+        ?string $idempotencyKey = null,
     ): Order {
-        return DB::transaction(function () use ($cart, $customer, $address, $note): Order {
+        // تلاش دوباره فقط برای بن‌بست (deadlock) دیتابیس.
+        return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey): Order {
+            /*
+             | قفل‌ها به ترتیب ثابت: مشتری، سبد، سپس دسته‌های موجودی.
+             |
+             | قفل مشتری ثبت‌های هم‌زمان یک مشتری را پشت سر هم می‌چیند، تا
+             | دو سفارش هم‌زمان از سقف ماهانه رد نشوند. قفل سبد هم دو
+             | درخواست هم‌زمان روی یک سبد را سریالی می‌کند و ردیف‌ها بعد
+             | از قفل دوباره خوانده می‌شوند.
+             */
+            Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            $cart = Cart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
+
+            if ($idempotencyKey !== null) {
+                $existing = Order::query()
+                    ->where('customer_id', $customer->id)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+
+                if ($existing !== null) {
+                    return $existing->load(['lines.shares', 'lines.allocations', 'lines.ownerShares']);
+                }
+            }
+
             // سبد **داخل** تراکنش دوباره قیمت می‌خورد؛ دلیلش بالا.
             $lines = $this->contents->lines($cart, $customer);
             $totals = $this->contents->totals($lines);
 
             $this->assertPlaceable($lines, $totals);
 
-            $order = $this->createOrder($customer, $address, $note, $totals);
+            $this->lockStockLots($lines);
+
+            $order = $this->createOrder($customer, $address, $note, $totals, $idempotencyKey);
 
             // شرکای اصلی فعال، یک بار خوانده می‌شوند: گیرندگان کارمزد
             // همه ردیف‌ها یکی هستند.
@@ -87,6 +112,11 @@ final class PlaceOrder
             }
 
             $order->update(['earned_credit_rial' => $earnedTotal]);
+
+            // سفارش با مبلغ صفر پرداخت‌نشده‌ای ندارد؛ همین حالا کامل پرداخت است.
+            if ($order->total_rial <= 0) {
+                app(RecognizeOrderEarnings::class)($order);
+            }
 
             OrderStageChange::query()->create([
                 'order_id' => $order->id,
@@ -101,7 +131,42 @@ final class PlaceOrder
             $cart->touchActivity();
 
             return $order->load(['lines.shares', 'lines.allocations', 'lines.ownerShares']);
-        });
+        }, 3);
+    }
+
+    /**
+     * دسته‌های موجودیِ همه محصولات سبد، یک‌جا و به ترتیب شناسه قفل می‌شوند.
+     *
+     * قفل محصول به محصول (در `ReserveStock`) ترتیبش از ترتیب ردیف‌های سبد
+     * می‌آید؛ دو سبد با ترتیب‌های مخالف به بن‌بست می‌خوردند.
+     *
+     * @param  list<CartLine>  $lines
+     */
+    private function lockStockLots(array $lines): void
+    {
+        $productIds = [];
+
+        foreach ($lines as $line) {
+            if ($line->item instanceof Package) {
+                $line->item->loadMissing('items');
+
+                foreach ($line->item->items as $component) {
+                    $productIds[] = $component->product_id;
+                }
+            } else {
+                $productIds[] = $line->item->getKey();
+            }
+        }
+
+        if ($productIds === []) {
+            return;
+        }
+
+        StockLot::query()
+            ->whereIn('product_id', array_values(array_unique($productIds)))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id');
     }
 
     /**
@@ -150,6 +215,7 @@ final class PlaceOrder
         ?Address $address,
         ?string $note,
         array $totals,
+        ?string $idempotencyKey = null,
     ): Order {
         $customer->loadMissing(['group', 'user']);
         $group = $customer->group;
@@ -175,7 +241,7 @@ final class PlaceOrder
             'stage' => $total > 0 ? OrderStage::AwaitingPayment : OrderStage::Placed,
 
             'address_id' => $address?->id,
-            'ship_to_name' => $customer->invoice_name ?? $customer->user->name,
+            'ship_to_name' => $customer->invoice_name ?? $customer->user->displayName(),
             'ship_to_province' => $address?->province,
             'ship_to_city' => $address?->city,
             'ship_to_address' => $address?->address,
@@ -195,6 +261,7 @@ final class PlaceOrder
             'payment_due_at' => $placedAt->copy()->addHours($group->payment_deadline_hours),
 
             'customer_note' => $note,
+            'idempotency_key' => $idempotencyKey,
         ]);
     }
 
@@ -227,6 +294,9 @@ final class PlaceOrder
             'net_rial' => $line->netRial,
             'vat_rial' => $line->vatRial,
             'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
+            // درصد اعتبار مشتری همین لحظه: محاسبه مجدد ردیف (مرجوعی،
+            // جابجایی) باید با همین درصد انجام شود، نه درصد امروز.
+            'credit_rate_bp' => $customer->credit_rate_bp,
         ]);
 
         $shares = $this->shareRows($line, $order->vat_rate_bp);
@@ -292,7 +362,7 @@ final class PlaceOrder
             perUnitNet: $perUnitNet,
             owners: $ownersById,
             coreOwners: $coreOwners,
-            creditRateBp: $customer->credit_rate_bp,
+            creditRateBp: $orderLine->credit_rate_bp,
             creditCapPerUnitRial: $orderLine->credit_cap_per_unit_rial,
             // سقف اعتبار «هر واحد» است، پس در تعداد واحد پایه ضرب می‌شود.
             cappedQty: $line->baseQty,
@@ -317,29 +387,16 @@ final class PlaceOrder
         }
 
         foreach ($result->ownerShares as $row) {
-            $share = OrderLineOwnerShare::query()->create([
+            OrderLineOwnerShare::query()->create([
                 'order_line_id' => $orderLine->id,
                 ...$row,
             ]);
-
-            // جذب: بدهی «اعتبار جذب‌نشده» همین شریک، از سود همین ردیف
-            // (پس از کسر اعتبار همان ردیف) حداکثر تا صفر پس داده می‌شود.
-            ($this->absorbCredit)($share);
         }
 
         $orderLine->update(['earned_credit_rial' => $result->earnedCreditRial]);
 
-        if ($result->earnedCreditRial > 0) {
-            CreditEntry::query()->create([
-                'customer_id' => $customer->id,
-                'order_id' => $order->id,
-                'order_line_id' => $orderLine->id,
-                'source' => CreditSource::Purchase,
-                // تا سفارش بسته نشود، قابل خرج نیست.
-                'status' => CreditStatus::Pending,
-                'amount_rial' => $result->earnedCreditRial,
-            ]);
-        }
+        // ردیف اعتبار اینجا ساخته نمی‌شود: با پرداخت کامل سفارش
+        // (`RecognizeOrderEarnings`). عدد کسب‌شده روی ردیف می‌ماند.
 
         return $result->earnedCreditRial;
     }

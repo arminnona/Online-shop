@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { IconCheck, IconPin } from "@/components/shop/icons";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { inputClass } from "@/components/ui/field";
+import { Field, inputClass } from "@/components/ui/field";
+import { fieldError } from "@/lib/api/errors";
 import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
@@ -38,6 +40,12 @@ export default function CheckoutPage() {
 
   const [addressId, setAddressId] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [nameInput, setNameInput] = useState<string | null>(null);
+
+  // کلید یکتای ثبت سفارش: تا وقتی سبد و آدرس و یادداشت همان است ثابت
+  // می‌ماند (تا ارسال دوباره سفارش تکراری نسازد) و فقط بعد از موفقیت یا
+  // تغییر سبد تازه می‌شود.
+  const keyRef = useRef<{ key: string; signature: string } | null>(null);
 
   if (authLoading || (user !== null && info.isLoading)) {
     return (
@@ -72,7 +80,37 @@ export default function CheckoutPage() {
   }
 
   const chosen = addressId ?? data.addresses.find((one) => one.is_default)?.id ?? null;
-  const blocked = data.blocked_lines.length > 0 || data.totals.below_minimum;
+  const customerName = (nameInput ?? data.customer_name ?? "").trim();
+  const nameInvalid = customerName.length < 3;
+  const blocked =
+    data.blocked_lines.length > 0 ||
+    data.totals.below_minimum ||
+    chosen === null ||
+    nameInvalid;
+
+  const signature = `${chosen}|${note}|${customerName}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}`;
+
+  const submit = () => {
+    if (keyRef.current === null || keyRef.current.signature !== signature) {
+      keyRef.current = { key: crypto.randomUUID(), signature };
+    }
+
+    place.mutate(
+      { addressId: chosen, note, customerName, idempotencyKey: keyRef.current.key },
+      {
+        // پرداخت در صفحه سفارش انجام می‌شود، پس مستقیم همان‌جا
+        // می‌رویم و مشتری دنبال سفارشش نمی‌گردد.
+        onSuccess: (order) => {
+          keyRef.current = null;
+          router.push(`/account/orders/${order.id}`);
+        },
+        // قیمت یا موجودی عوض شده؛ صفحه باید عدد تازه را نشان دهد.
+        onError: () => {
+          void info.refetch();
+        },
+      },
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -104,9 +142,31 @@ export default function CheckoutPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
         <div className="space-y-6">
+          <section className="space-y-2">
+            <Field
+              label="نام و نام خانوادگی گیرنده/خریدار"
+              required
+              error={
+                fieldError(place.error, "customer_name") ??
+                (nameInput !== null && nameInvalid ? "نام باید حداقل ۳ نویسه باشد." : undefined)
+              }
+            >
+              {(props) => (
+                <input
+                  {...props}
+                  className={inputClass}
+                  maxLength={100}
+                  autoComplete="name"
+                  value={nameInput ?? data.customer_name ?? ""}
+                  onChange={(event) => setNameInput(event.target.value)}
+                />
+              )}
+            </Field>
+          </section>
+
           <section className="space-y-3">
             <h2 className="flex items-center gap-2 font-bold">
-              <IconPin className="text-brand size-4.5" />
+              <IconPin className="text-brand-fg size-4.5" />
               آدرس تحویل
             </h2>
 
@@ -193,7 +253,7 @@ export default function CheckoutPage() {
           </section>
         </div>
 
-        <aside className="glass-card space-y-3 rounded-3xl p-4 lg:sticky lg:top-40">
+        <aside className="glass-card bg-brand-tint border-brand-line space-y-3 rounded-3xl p-4 lg:sticky lg:top-40">
           <h2 className="font-bold">جمع سفارش</h2>
 
           <dl className="space-y-2 text-sm">
@@ -206,7 +266,7 @@ export default function CheckoutPage() {
 
             <div className="border-line flex items-baseline justify-between border-t pt-2">
               <dt className="font-medium">قابل پرداخت</dt>
-              <dd className="text-lg font-bold" data-numeric>
+              <dd className="text-brand-fg text-lg font-bold" data-numeric>
                 {formatToman(data.totals.total_rial)}
               </dd>
             </div>
@@ -227,22 +287,24 @@ export default function CheckoutPage() {
             </p>
           </div>
 
+          {chosen === null && data.addresses.length > 0 && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              یک آدرس تحویل انتخاب کنید.
+            </p>
+          )}
+
+          <PaymentInfoCard
+            title="نحوه پرداخت پس از ثبت"
+            allowedMethods={data.group.allowed_methods}
+          />
+
           {place.isError && <Alert tone="error">{errorMessage(place.error)}</Alert>}
 
           <Button
             className="h-12 w-full justify-center rounded-2xl"
             loading={place.isPending}
             disabled={blocked}
-            onClick={() =>
-              place.mutate(
-                { addressId: chosen, note },
-                {
-                  // پرداخت در صفحه سفارش انجام می‌شود، پس مستقیم همان‌جا
-                  // می‌رویم و مشتری دنبال سفارشش نمی‌گردد.
-                  onSuccess: (order) => router.push(`/account/orders/${order.id}`),
-                },
-              )
-            }
+            onClick={submit}
           >
             ثبت سفارش
           </Button>
