@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Domain\Ordering\OrderStage;
 use App\Domain\Payments\PaymentStatus;
+use App\Domain\Pricing\PaymentType;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $customer_id
  * @property int $group_id
  * @property OrderStage $stage
+ * @property PaymentType $payment_mode
+ * @property int $cheque_portion_rial
+ * @property int|null $cheque_max_days
  * @property int|null $address_id
  * @property string|null $ship_to_name
  * @property string|null $ship_to_province
@@ -55,6 +59,9 @@ class Order extends Model
         'customer_id',
         'group_id',
         'stage',
+        'payment_mode',
+        'cheque_portion_rial',
+        'cheque_max_days',
         'address_id',
         'ship_to_name',
         'ship_to_province',
@@ -87,6 +94,9 @@ class Order extends Model
     {
         return [
             'stage' => OrderStage::class,
+            'payment_mode' => PaymentType::class,
+            'cheque_portion_rial' => 'integer',
+            'cheque_max_days' => 'integer',
             'items_gross_rial' => 'integer',
             'items_net_rial' => 'integer',
             'vat_rial' => 'integer',
@@ -150,6 +160,12 @@ class Order extends Model
     public function group(): BelongsTo
     {
         return $this->belongsTo(CustomerGroup::class, 'group_id');
+    }
+
+    /** سفارش چکی است: کلش با قیمت چکی حساب شده و سهم چکی از سقف رزرو است. */
+    public function isChequeOrder(): bool
+    {
+        return $this->payment_mode === PaymentType::Cheque;
     }
 
     /** سود و اعتبار این سفارش به‌حساب آمده (کامل پرداخت شده). */
