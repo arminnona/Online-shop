@@ -315,3 +315,45 @@ it('keeps an explicitly locked manual level', function (): void {
     expect($this->customer->fresh()->level_id)->toBe($silver->id)
         ->and($this->customer->fresh()->level_locked)->toBeTrue();
 });
+
+// ─── محاسبه‌ی دوباره بعد از تعریف یا ویرایش سطح ───────────────────────
+
+it('moves customers into a newly defined level that their points already reach', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $rich = Customer::factory()->create();
+    $locked = Customer::factory()->create(['level_locked' => true]);
+    $poor = Customer::factory()->create();
+
+    $record = app(RecordPoints::class);
+    $record($rich, 150, PointsType::Purchase, 'rich');
+    $record($locked, 150, PointsType::Purchase, 'locked');
+    $record($poor, 20, PointsType::Purchase, 'poor');
+
+    $id = $this->postJson('/api/v1/admin/loyalty/levels', [
+        'name' => 'نقره',
+        'min_points' => 100,
+        'cheque_limit_rial' => 50_000_000,
+    ])->assertCreated()->json('data.id');
+
+    expect($rich->fresh()->level_id)->toBe($id)
+        ->and($locked->fresh()->level_id)->toBe($this->base->id)
+        ->and($poor->fresh()->level_id)->toBe($this->base->id);
+});
+
+it('re-places customers when a level threshold is edited', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $silver = LoyaltyLevel::factory()->create(['name' => 'نقره', 'min_points' => 100]);
+    $customer = Customer::factory()->create();
+    app(RecordPoints::class)($customer, 150, PointsType::Purchase, 'k');
+    expect($customer->fresh()->level_id)->toBe($silver->id);
+
+    $this->putJson("/api/v1/admin/loyalty/levels/{$silver->id}", [
+        'name' => 'نقره',
+        'min_points' => 300,
+        'cheque_limit_rial' => 50_000_000,
+    ])->assertOk();
+
+    expect($customer->fresh()->level_id)->toBe($this->base->id);
+});

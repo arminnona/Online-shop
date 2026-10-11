@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Loyalty\RecomputeAllLevels;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LoyaltyLevelRequest;
@@ -38,12 +39,18 @@ class LoyaltyLevelController extends Controller
     {
         $level = LoyaltyLevel::query()->create($this->attributes($request));
 
-        return ApiResponse::resource(new LoyaltyLevelResource($level), 201);
+        // مشتری‌ای که امتیازش همین حالا در این سطح می‌نشیند، همان لحظه می‌رود.
+        app(RecomputeAllLevels::class)();
+
+        return ApiResponse::resource(new LoyaltyLevelResource($level->loadCount('customers')), 201);
     }
 
     public function update(LoyaltyLevelRequest $request, LoyaltyLevel $level): JsonResponse
     {
         $level->update($this->attributes($request));
+
+        // آستانه عوض شده باشد، مشتری‌ها جابه‌جا می‌شوند؛ نام یا سقف چک هم بی‌ضرر است.
+        app(RecomputeAllLevels::class)();
 
         return ApiResponse::resource(new LoyaltyLevelResource($level->loadCount('customers')));
     }

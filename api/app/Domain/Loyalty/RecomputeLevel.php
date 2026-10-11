@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\Log;
  *
  * پیامک فقط برای **ارتقا** می‌رود (نه تنزل) و **بعد از commit**: تراکنشی
  * که برگردد پیامکِ دروغ نمی‌گذارد. شکست پیامک دفتر را خراب نمی‌کند.
+ * `$notify = false` برای محاسبه‌ی گروهی است (بعد از تعریف یا ویرایش سطح)،
+ * تا تغییر یک آستانه همه را پیامک‌باران نکند.
  *
  * @see docs/LOYALTY_PLAN.md
  */
@@ -36,9 +38,9 @@ final readonly class RecomputeLevel
     /**
      * @return LoyaltyLevel سطح مشتری بعد از محاسبه
      */
-    public function __invoke(Customer $customer): LoyaltyLevel
+    public function __invoke(Customer $customer, bool $notify = true): LoyaltyLevel
     {
-        return DB::transaction(function () use ($customer): LoyaltyLevel {
+        return DB::transaction(function () use ($customer, $notify): LoyaltyLevel {
             /** @var Customer $locked */
             $locked = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
 
@@ -71,7 +73,7 @@ final readonly class RecomputeLevel
                     ])
                     ->log('level_changed');
 
-                if ($current === null || $target->min_points > $current->min_points) {
+                if ($notify && ($current === null || $target->min_points > $current->min_points)) {
                     DB::afterCommit(fn () => $this->notifyUpgrade($locked, $target));
                 }
             }
