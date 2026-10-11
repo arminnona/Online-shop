@@ -57,11 +57,12 @@ final class PayOutstanding
         array $data,
         ?UploadedFile $document,
         ?int $userId,
+        array &$written = [],
     ): array {
         // فایل‌های نوشته‌شده روی دیسک؛ اگر تراکنش برگردد یا کامیت شکست
-        // بخورد، پاک می‌شوند تا فایل بی‌صاحب نماند.
-        $written = [];
-
+        // بخورد، پاک می‌شوند تا فایل بی‌صاحب نماند. فراخوانِ بیرونی
+        // (`PayBatch`) می‌تواند آرایه را خودش بدهد تا برگشت تراکنشِ
+        // بیرونی هم فایل‌ها را پاک کند.
         try {
             return $this->run($order, $customer, $useCredit, $method, $data, $document, $userId, $written);
         } catch (\Throwable $exception) {

@@ -195,6 +195,11 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('throttle:30,1')
                     ->name('pay');
 
+                // چک + پرداخت نقدی با یک کلیک، اتمیک.
+                Route::post('{order}/payments/batch', [AccountOrderController::class, 'payBatch'])
+                    ->middleware('throttle:30,1')
+                    ->name('pay-batch');
+
                 Route::get('{order}/payments/{payment}/document', [AccountOrderController::class, 'paymentDocument'])
                     ->name('payment-document');
 

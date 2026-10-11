@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Account;
 
 use App\Domain\Ordering\InvoicePdf;
+use App\Domain\Payments\PayBatch;
 use App\Domain\Payments\PaymentDocument;
 use App\Domain\Payments\PayOutstanding;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AccountBatchPaymentRequest;
 use App\Http\Requests\AccountPaymentRequest;
 use App\Http\Resources\OrderResource;
 use App\Models\Customer;
@@ -41,6 +43,7 @@ class OrderController extends Controller
         private readonly PayOutstanding $payOutstanding,
         private readonly InvoicePdf $invoicePdf,
         private readonly PaymentDocument $documents,
+        private readonly PayBatch $payBatch,
     ) {}
 
     /** فیش پرداختِ یکی از سفارش‌های خودِ مشتری. */
@@ -120,6 +123,31 @@ class OrderController extends Controller
         return ApiResponse::created([
             'credit_payment' => $this->paymentPayload($result['credit_payment']),
             'remainder_payment' => $this->paymentPayload($result['remainder_payment']),
+        ]);
+    }
+
+    /**
+     * ثبت هم‌زمان چک و پرداخت نقدی (یک کلیک، اتمیک) — `PayBatch`.
+     * هر دو طرف پیش از نوشتن سنجیده می‌شوند و یا هر دو ذخیره می‌شوند
+     * یا هیچ‌کدام.
+     */
+    public function payBatch(AccountBatchPaymentRequest $request, Order $order): JsonResponse
+    {
+        $order = $this->ownOrder($request, $order);
+        $customer = $this->customer($request);
+
+        $result = ($this->payBatch)(
+            order: $order,
+            customer: $customer,
+            cheque: $request->chequeSide(),
+            cash: $request->cashSide(),
+            userId: $request->user()?->id,
+        );
+
+        return ApiResponse::created([
+            'cheque_payment' => $this->paymentPayload($result['cheque_payment']),
+            'credit_payment' => $this->paymentPayload($result['credit_payment']),
+            'cash_payment' => $this->paymentPayload($result['cash_payment']),
         ]);
     }
 
