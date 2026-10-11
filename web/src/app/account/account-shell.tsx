@@ -140,12 +140,9 @@ function Guard({ children }: { children: ReactNode }) {
           </span>
 
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold">{user.name ?? user.mobile}</span>
-            {user.customer != null && (
-              <span className="text-ink-muted block truncate text-xs">
-                گروه {user.customer.group_name}
-              </span>
-            )}
+            <span className="block truncate text-sm font-bold">
+              {user.name ?? user.mobile}
+            </span>
           </span>
         </div>
 

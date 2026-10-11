@@ -45,7 +45,6 @@ function Form({
   initial: {
     name: string | null;
     mobile: string;
-    group_name: string;
     invoice_name: string | null;
     national_id: string | null;
     economic_code: string | null;
@@ -69,15 +68,10 @@ function Form({
               {toPersianDigits(initial.mobile)}
             </dd>
           </div>
-          <div>
-            <dt className="text-ink-muted text-xs">گروه مشتری</dt>
-            <dd>{initial.group_name}</dd>
-          </div>
         </dl>
 
         <p className="text-ink-muted text-xs leading-6">
-          موبایل شناسه ورود شماست و گروه مشتری را فروشنده تعیین می‌کند؛ برای تغییرشان با
-          ما تماس بگیرید.
+          موبایل شناسه ورود شماست؛ برای تغییرش با ما تماس بگیرید.
         </p>
       </section>
 

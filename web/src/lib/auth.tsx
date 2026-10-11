@@ -29,7 +29,6 @@ export interface AuthUser {
   permissions: string[];
   customer?: {
     group_id: number;
-    group_name: string;
     credit_rate_bp: number;
     invoice_name: string | null;
   } | null;

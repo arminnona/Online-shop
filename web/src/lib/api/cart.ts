@@ -115,7 +115,6 @@ export interface CheckoutInfo {
   blocked_lines: { name: string; problem: string | null }[];
   addresses: CheckoutAddress[];
   group: {
-    name: string;
     allow_cheque: boolean;
     allowed_methods: string[];
     payment_deadline_hours: number | null;

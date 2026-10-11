@@ -9,7 +9,6 @@ import {
   PaymentModeSwitch,
   useEffectivePaymentMode,
 } from "@/components/shop/payment-mode-switch";
-import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { IconCheck, IconPin } from "@/components/shop/icons";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
@@ -107,22 +106,6 @@ export default function CheckoutPage() {
     chosen === null ||
     nameInvalid ||
     (isCheque && chequePortion < 1);
-
-  // اطلاعات پرداخت بعد از ثبت، به‌اندازه‌ی حالت سفارش: نقدی فقط روش‌های
-  // نقدی، فقط‌چکی فقط چک، ترکیبی هر دو (هرکدام با مبلغ خودش).
-  const infoMethods = !isCheque
-    ? data.group.allowed_methods.filter((method) => method !== "cheque")
-    : chequeOnly
-      ? data.group.allowed_methods.filter((method) => method === "cheque")
-      : data.group.allowed_methods;
-  const infoAmounts =
-    isCheque && !chequeOnly
-      ? {
-          receipt: { title: "مبلغ نقدی", rial: cashPortion },
-          card_transfer: { title: "مبلغ نقدی", rial: cashPortion },
-          cheque: { title: "مبلغ چک", rial: chequePortion },
-        }
-      : undefined;
 
   const signature = `${chosen}|${note}|${customerName}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${mode}|${isCheque ? chequePortion : 0}`;
 
@@ -358,34 +341,11 @@ export default function CheckoutPage() {
             </div>
           </dl>
 
-          <div className="text-ink-muted border-line space-y-1 border-t pt-3 text-xs leading-6">
-            <p>گروه شما: {data.group.name}</p>
-            {data.group.payment_deadline_hours !== null && (
-              <p>
-                مهلت پرداخت: {toPersianDigits(data.group.payment_deadline_hours)} ساعت پس
-                از ثبت
-              </p>
-            )}
-            <p>
-              {!isCheque
-                ? "پرداخت با فیش یا کارت‌به‌کارت."
-                : chequeOnly
-                  ? "پرداخت با چک."
-                  : "بخش نقدی با فیش یا کارت‌به‌کارت و بخش چکی با چک."}
-            </p>
-          </div>
-
           {chosen === null && data.addresses.length > 0 && (
             <p className="text-xs text-amber-700 dark:text-amber-400">
               یک آدرس تحویل انتخاب کنید.
             </p>
           )}
-
-          <PaymentInfoCard
-            title="نحوه پرداخت پس از ثبت"
-            allowedMethods={infoMethods}
-            amounts={infoAmounts}
-          />
 
           {place.isError && <Alert tone="error">{placeErrorMessage(place.error)}</Alert>}
 
@@ -399,11 +359,6 @@ export default function CheckoutPage() {
           </Button>
 
           <p className="text-ink-muted text-xs leading-6">
-            {!isCheque
-              ? "پس از ثبت، فیش یا کارت‌به‌کارت را در صفحه همان سفارش ثبت می‌کنید."
-              : chequeOnly
-                ? "پس از ثبت، چک را در صفحه همان سفارش ثبت می‌کنید."
-                : "پس از ثبت، فیش یا کارت‌به‌کارت و چک را در صفحه همان سفارش ثبت می‌کنید."}{" "}
             موجودی از همان لحظه ثبت برای شما رزرو می‌شود.
           </p>
         </aside>
