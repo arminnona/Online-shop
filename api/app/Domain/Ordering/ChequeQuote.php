@@ -72,6 +72,12 @@ final class ChequeQuote
             }
         }
 
+        // سهم چکی را سیستم تعیین می‌کند: min(جمع چکی، سقف باقی‌مانده)؛ بقیه نقد.
+        // اگر کل سفارش در سقف بجا شود، سفارش «فقط‌چکی» است.
+        $portion = $chequeTotal !== null && $eligibility->eligible
+            ? min($chequeTotal, $eligibility->availableLimitRial)
+            : 0;
+
         return [
             'cash_total_rial' => (int) $cashTotals['total_rial'],
             'cheque_total_rial' => $chequeTotal,
@@ -83,6 +89,9 @@ final class ChequeQuote
             'used_rial' => $eligibility->usedRial,
             'max_cheque_days' => $maxDays,
             'max_portion_rial' => $chequeTotal === null ? 0 : min($chequeTotal, $eligibility->availableLimitRial),
+            'cheque_portion_rial' => $portion,
+            'cash_portion_rial' => $portion > 0 ? (int) $chequeTotal - $portion : 0,
+            'cheque_only' => $portion > 0 && $portion === $chequeTotal,
             'lines' => $perLine,
         ];
     }

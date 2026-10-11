@@ -69,6 +69,8 @@ final class OrderResource
             // سفارش چکی: سهم چکی، مدت چک و مصرف فعلیِ سقف (۰ برای نقدی/لغوشده)
             'payment_mode' => $order->payment_mode->value,
             'cheque_portion_rial' => $order->cheque_portion_rial,
+            'cash_portion_rial' => $order->cashPortionRial(),
+            'cheque_only' => $order->isChequeOnly(),
             'cheque_max_days' => $order->cheque_max_days,
             'cheque_exposure_rial' => app(ChequeExposure::class)->forOrder($order),
 
@@ -142,8 +144,17 @@ final class OrderResource
 
             // شماره کارت، گیرنده چک و توضیح هر روش پرداخت
             // روش‌ها بر پایه گروه سفارش: چک برای گروه بی‌چک نیست.
-            'allowed_methods' => PaymentInfo::allowedMethods($order->group, $order->isChequeOrder()),
-            'payment_info' => ['methods' => PaymentInfo::all(null, $order->group, $order->isChequeOrder())],
+            // سفارش چکیِ فقط‌چک: فقط چک (مگر چکش برگشته باشد).
+            'allowed_methods' => PaymentInfo::allowedMethods($order->group, $order->isChequeOrder(), $order->acceptsNonChequePayments()),
+            'payment_info' => ['methods' => PaymentInfo::all(null, $order->group, $order->isChequeOrder(), $order->acceptsNonChequePayments())],
+
+            // دو سمت پرداخت: مبلغ باقی‌مانده برای ثبت (با احتساب در انتظار
+            // و تأییدشده) و آنچه تا الان تأیید شده. حسابدار از اینجا می‌بیند
+            // کدام سمت کم است. برای سفارش نقدی فقط سمت نقدی معنا دارد.
+            'cheque_due_rial' => $order->chequeDueRial(),
+            'cash_due_rial' => $order->cashDueRial(),
+            'cheque_approved_rial' => $order->approvedRial(true),
+            'cash_approved_rial' => $order->approvedRial(false),
 
             'lines' => $order->lines->map(fn (OrderLine $line): array => self::line($line, $withOwnership, $order->earningsRecognized()))->all(),
             'payments' => $order->payments->map(fn (Payment $p): array => self::payment($p, $forAccount))->all(),

@@ -79,6 +79,12 @@ final class AdvanceStage
                 $this->requireReason($note);
             }
 
+            // سفارش چکی از مرحله‌های پرداخت بیرون نمی‌رود مگر هر دو سمتش
+            // (چک و نقد) تأیید شده باشد؛ پیام، سمت کم را می‌گوید.
+            if ($this->leavesPaymentStages($target)) {
+                $this->assertBothSidesApproved($order);
+            }
+
             if ($target === OrderStage::Confirmed) {
                 $this->assertConfirmable($order);
             }
@@ -140,6 +146,56 @@ final class AdvanceStage
                 ['note' => ['دلیل لغو را بنویسید.']],
             );
         }
+    }
+
+    /** گذار به «تأییدشده» یا هر مرحله‌ی بعد از آن (به‌جز لغو). */
+    private function leavesPaymentStages(OrderStage $target): bool
+    {
+        return in_array($target, [
+            OrderStage::Confirmed,
+            OrderStage::Picking,
+            OrderStage::Packing,
+            OrderStage::Shipped,
+            OrderStage::Delivered,
+            OrderStage::Closed,
+        ], true);
+    }
+
+    /**
+     * سفارش چکی: چک **و** پرداخت نقدی هر دو باید تأییدشده باشند.
+     *
+     * چک تأییدشده کافی است و لازم نیست پاس شده باشد. بدهی صفر (مثلاً
+     * بعد از برگشت چک که با پرداخت دیگری تسویه شده) هم همین را برآورده
+     * می‌کند. چک‌های ردشده و برگشتی هیچ‌کدام در جمع نمی‌آیند.
+     */
+    private function assertBothSidesApproved(Order $order): void
+    {
+        if (! $order->isChequeOrder() || $order->outstandingRial() <= 0) {
+            return;
+        }
+
+        $missing = [];
+
+        if ($order->approvedRial(false) < $order->cashPortionRial()) {
+            $missing[] = 'پرداخت نقدی هنوز تأیید نشده';
+        }
+
+        if ($order->approvedRial(true) < $order->cheque_portion_rial) {
+            $missing[] = 'چک هنوز ثبت یا تأیید نشده';
+        }
+
+        if ($missing === []) {
+            return;
+        }
+
+        throw ApiException::conflict(
+            implode('؛ ', $missing).'. سفارش چکی باید هم چک و هم پرداخت نقدی‌اش تأیید شده باشد.',
+            ErrorCode::CONFLICT,
+            [
+                'cheque_due_rial' => $order->chequeDueRial(),
+                'cash_due_rial' => $order->cashDueRial(),
+            ],
+        );
     }
 
     /**

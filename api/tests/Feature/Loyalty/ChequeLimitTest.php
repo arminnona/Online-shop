@@ -323,6 +323,60 @@ describe('reservation', function (): void {
     });
 });
 
+describe('automatic cheque portion', function (): void {
+    beforeEach(function (): void {
+        $this->placeAuto = fn (?string $key = null, ?array $items = null, ?int $portion = null): Order => app(PlaceOrder::class)(
+            cart: ($this->fillCart)($items),
+            customer: $this->customer->fresh(),
+            idempotencyKey: $key,
+            paymentMode: PaymentType::Cheque,
+            chequePortionRial: $portion,
+        );
+    });
+
+    it('makes the order cheque-only when the whole total fits the limit', function (): void {
+        $order = ($this->placeAuto)();
+
+        expect($order->total_rial)->toBe(2_400_000)
+            ->and($order->cheque_portion_rial)->toBe(2_400_000)
+            ->and($order->cashPortionRial())->toBe(0)
+            ->and($order->isChequeOnly())->toBeTrue();
+    });
+
+    it('takes the available limit as the cheque portion and leaves the rest as cash', function (): void {
+        // ۱۰ عدد × ۱٫۲ میلیون = ۱۲ میلیون، سقف ۱۰ میلیون
+        $order = ($this->placeAuto)(items: [[$this->product, 10]]);
+
+        expect($order->total_rial)->toBe(12_000_000)
+            ->and($order->cheque_portion_rial)->toBe(10_000_000)
+            ->and($order->cashPortionRial())->toBe(2_000_000)
+            ->and($order->isChequeOnly())->toBeFalse();
+    });
+
+    it('uses what is left of the limit, not the full limit', function (): void {
+        ($this->placeCheque)(7_000_000, items: [[$this->product, 10]]);
+
+        $order = ($this->placeAuto)(items: [[$this->product, 5]]);
+
+        expect($order->cheque_portion_rial)->toBe(3_000_000)
+            ->and($order->cashPortionRial())->toBe(3_000_000);
+    });
+
+    it('still rejects an explicit portion out of range', function (): void {
+        expect(fn () => ($this->placeAuto)(portion: 2_400_001))->toThrow(ApiException::class)
+            ->and(fn () => ($this->placeAuto)(portion: 0))->toThrow(ApiException::class);
+    });
+
+    it('returns the same order when an auto-portion request is replayed', function (): void {
+        $first = ($this->placeAuto)('auto-1');
+        $again = ($this->placeAuto)('auto-1');
+
+        expect($again->id)->toBe($first->id)
+            ->and(Order::query()->count())->toBe(1)
+            ->and(($this->exposure)())->toBe(2_400_000);
+    });
+});
+
 describe('exposure lifecycle', function (): void {
     it('is released when the order is cancelled', function (): void {
         $order = ($this->placeCheque)(1_000_000);
@@ -363,12 +417,14 @@ describe('exposure lifecycle', function (): void {
         expect(($this->exposure)())->toBe(0);
     });
 
-    it('releases the portion when the customer paid it in cash instead of by cheque', function (): void {
+    it('does not let cash eat the cheque portion, so the reservation stays', function (): void {
         $order = ($this->placeCheque)(1_000_000);
 
-        ($this->receipt)($order, $order->total_rial);
+        expect(fn () => ($this->receipt)($order, $order->total_rial))->toThrow(ApiException::class);
 
-        expect(($this->exposure)())->toBe(0);
+        ($this->receipt)($order, $order->cashPortionRial());
+
+        expect(($this->exposure)())->toBe(1_000_000);
     });
 
     it('still counts a delivered order whose cheque has not cleared', function (): void {
@@ -384,8 +440,8 @@ describe('exposure lifecycle', function (): void {
     it('counts the unwritten portion only up to the remaining debt', function (): void {
         $order = ($this->placeCheque)(1_000_000);
 
-        // نصف سفارش نقد پرداخت شد؛ سهم چکی هنوز ۱ میلیون است ولی بدهی بیشتر است.
-        ($this->receipt)($order, 1_500_000);
+        // سهم نقدی (۱٫۴ میلیون) پرداخت شد؛ سهم چکی هنوز ۱ میلیون است و برابر بدهی.
+        ($this->receipt)($order, 1_400_000);
         expect(app(ChequeExposure::class)->forOrder($order->fresh()))->toBe(
             min(1_000_000, $order->fresh()->outstandingRial()),
         );

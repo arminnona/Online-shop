@@ -23,9 +23,12 @@ final class PaymentInfo
      * `$chequeOrder = false` (سفارش نقدی) چک را برمی‌دارد: چک فقط روی
      * سفارش چکی پذیرفته می‌شود.
      *
+     * `$cashAllowed = false` (سفارش چکیِ فقط‌چک) فیش و کارت‌به‌کارت را
+     * برمی‌دارد.
+     *
      * @return list<string>
      */
-    public static function allowedMethods(?CustomerGroup $group = null, bool $chequeOrder = true): array
+    public static function allowedMethods(?CustomerGroup $group = null, bool $chequeOrder = true, bool $cashAllowed = true): array
     {
         $allowed = [];
 
@@ -34,6 +37,9 @@ final class PaymentInfo
                 continue;
             }
             if ($method === PaymentMethod::Cheque && ! $chequeOrder) {
+                continue;
+            }
+            if ($method !== PaymentMethod::Cheque && ! $cashAllowed) {
                 continue;
             }
             if ($method === PaymentMethod::Cheque && $group !== null && ! $group->allow_cheque) {
@@ -48,7 +54,7 @@ final class PaymentInfo
     /**
      * @return list<array<string, string>>
      */
-    public static function all(?Settings $settings = null, ?CustomerGroup $group = null, bool $chequeOrder = true): array
+    public static function all(?Settings $settings = null, ?CustomerGroup $group = null, bool $chequeOrder = true, bool $cashAllowed = true): array
     {
         $settings ??= app(Settings::class);
 
@@ -57,7 +63,7 @@ final class PaymentInfo
         $methods = [];
 
         foreach (PaymentMethod::cases() as $method) {
-            if (! in_array($method->value, self::allowedMethods($group, $chequeOrder), true)) {
+            if (! in_array($method->value, self::allowedMethods($group, $chequeOrder, $cashAllowed), true)) {
                 continue;
             }
 

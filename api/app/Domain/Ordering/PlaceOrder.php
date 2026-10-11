@@ -75,7 +75,7 @@ final class PlaceOrder
         ?string $note = null,
         ?string $idempotencyKey = null,
         PaymentType $paymentMode = PaymentType::Cash,
-        int $chequePortionRial = 0,
+        ?int $chequePortionRial = null,
     ): Order {
         // تلاش دوباره فقط برای بن‌بست (deadlock) دیتابیس.
         return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial): Order {
@@ -107,14 +107,15 @@ final class PlaceOrder
 
             $this->assertPlaceable($lines, $totals);
 
-            // سهم چکی و مدت چک؛ برای سفارش نقدی صفر و null.
-            $chequeMaxDays = $this->assertChequeOrder($customer, $lines, $totals, $paymentMode, $chequePortionRial);
+            // سهم چکی و مدت چک؛ برای سفارش نقدی صفر و null. سهم را سیستم
+            // حساب می‌کند (`min(مبلغ سفارش، سقف باقی‌مانده)`) مگر مقدار صریح بیاید.
+            [$chequeMaxDays, $portion] = $this->assertChequeOrder($customer, $lines, $totals, $paymentMode, $chequePortionRial);
 
             $this->lockStockLots($lines);
 
             $order = $this->createOrder(
                 $customer, $address, $note, $totals, $idempotencyKey,
-                $paymentMode, $paymentMode === PaymentType::Cheque ? $chequePortionRial : 0, $chequeMaxDays,
+                $paymentMode, $portion, $chequeMaxDays,
             );
 
             // شرکای اصلی فعال، یک بار خوانده می‌شوند: گیرندگان کارمزد
@@ -230,21 +231,23 @@ final class PlaceOrder
      *   ۲. هر ردیف باید قیمت چکی داشته باشد (همه یا هیچ؛ بی‌صدا به نقدی
      *      برنمی‌گردیم).
      *   ۳. مشتری مجاز باشد (گروه، چک برگشتی، سقف باقی‌مانده).
-     *   ۴. ۱ ≤ سهم چکی ≤ min(مبلغ سفارش، سقف باقی‌مانده).
+     *   ۴. سهم چکی: اگر مقدار نیامده باشد (null) سیستم `min(مبلغ سفارش،
+     *      سقف باقی‌مانده)` می‌گذارد؛ اگر صریح آمده باشد باید
+     *      ۱ ≤ سهم چکی ≤ min(مبلغ سفارش، سقف باقی‌مانده) باشد.
      *
      * @param  list<CartLine>  $lines
      * @param  array<string, mixed>  $totals
-     * @return int|null کمترین مدت چک ردیف‌ها (روز)؛ null برای سفارش نقدی
+     * @return array{0: int|null, 1: int} کمترین مدت چک ردیف‌ها (روز؛ null برای سفارش نقدی) و سهم چکی نهایی
      */
     private function assertChequeOrder(
         Customer $customer,
         array $lines,
         array $totals,
         PaymentType $mode,
-        int $portion,
-    ): ?int {
+        ?int $portion,
+    ): array {
         if ($mode === PaymentType::Cash) {
-            if ($portion !== 0) {
+            if ($portion !== null && $portion !== 0) {
                 throw ApiException::unprocessable(
                     ErrorCode::VALIDATION_FAILED,
                     'سفارش نقدی سهم چکی ندارد.',
@@ -252,7 +255,7 @@ final class PlaceOrder
                 );
             }
 
-            return null;
+            return [null, 0];
         }
 
         $missing = array_values(array_map(
@@ -282,6 +285,10 @@ final class PlaceOrder
 
         $max = min((int) $totals['total_rial'], $result->availableLimitRial);
 
+        // سهم را سیستم تعیین می‌کند؛ مشتری انتخابی ندارد. اگر کل سفارش در
+        // سقف بجا شود، سفارش «فقط‌چکی» است (سهم نقدی صفر).
+        $portion ??= $max;
+
         if ($portion < 1 || $portion > $max) {
             throw ApiException::unprocessable(
                 $portion < 1 ? ErrorCode::VALIDATION_FAILED : ErrorCode::CHEQUE_LIMIT_EXCEEDED,
@@ -298,7 +305,7 @@ final class PlaceOrder
         $days = array_filter($days, fn (?int $d): bool => $d !== null);
 
         // مدت چک ردیف خالی (ادمین نگذاشته) یعنی سقف مطلق ۳۶۵ روز.
-        return min(365, $days === [] ? 365 : min($days));
+        return [min(365, $days === [] ? 365 : min($days)), $portion];
     }
 
     /**

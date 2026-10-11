@@ -150,6 +150,216 @@ describe('recording payments', function (): void {
     });
 });
 
+describe('cash side of a cheque order', function (): void {
+    beforeEach(function (): void {
+        $this->order = placeTestOrder()['order'];
+        $this->order->group->update(['allow_cheque' => true]);
+        $this->cash = fn (Order $order, int $amount, PaymentMethod $method = PaymentMethod::Receipt) => ($this->record)(
+            $order->fresh(),
+            $method,
+            ['amount_rial' => $amount, 'card_last4' => '1234'],
+        );
+    });
+
+    it('cannot pay the whole mixed order in cash', function (): void {
+        $order = makeChequeOrder($this->order, 4_000_000); // سهم نقدی ۶ میلیون
+
+        try {
+            ($this->cash)($order, 6_000_001);
+            $this->fail('should be refused');
+        } catch (ApiException $e) {
+            expect($e->errorCode)->toBe(ErrorCode::PAYMENT_AMOUNT_MISMATCH);
+        }
+
+        ($this->cash)($order, 4_000_000);
+        ($this->cash)($order, 2_000_000, PaymentMethod::CardTransfer);
+
+        // سهم نقدی پر شد؛ هیچ فیش و کارتی دیگر نمی‌رود.
+        expect(fn () => ($this->cash)($order, 1))->toThrow(ApiException::class);
+        expect($order->fresh()->cashDueRial())->toBe(0)
+            ->and($order->fresh()->chequeDueRial())->toBe(4_000_000);
+    });
+
+    it('counts a rejected receipt out of the cash cap', function (): void {
+        $order = makeChequeOrder($this->order, 4_000_000);
+
+        $receipt = ($this->cash)($order, 6_000_000);
+        $this->review->reject($receipt, 'آزمون');
+
+        expect(($this->cash)($order, 6_000_000)->exists)->toBeTrue();
+    });
+
+    it('lets a bounced cheque be repaid in cash, but only up to the bounced amount', function (): void {
+        $order = makeChequeOrder($this->order, 4_000_000);
+
+        $cheque = ($this->cheque)($order, 4_000_000);
+        $this->review->approve($cheque);
+        app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Deposited);
+        app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Bounced);
+
+        expect($order->fresh()->nonChequeCapRial())->toBe(10_000_000);
+
+        ($this->cash)($order, 6_000_000);
+        ($this->cash)($order, 4_000_000);
+
+        expect($order->fresh()->outstandingRial())->toBe(10_000_000);
+        $this->review->approve(Payment::query()->where('method', 'receipt')->where('status', 'pending')->orderBy('id')->first());
+        $this->review->approve(Payment::query()->where('method', 'receipt')->where('status', 'pending')->first());
+
+        expect($order->fresh()->outstandingRial())->toBe(0);
+    });
+
+    it('pays only the cash due from the customer panel, and refuses cash on a cheque-only order', function (): void {
+        $order = makeChequeOrder($this->order, 4_000_000);
+        Sanctum::actingAs($order->customer->user);
+
+        $this->postJson("/api/v1/account/orders/{$order->id}/payments", [
+            'method' => 'card_transfer',
+            'card_last4' => '1234',
+        ])->assertCreated();
+
+        $payment = Payment::query()->where('method', 'card_transfer')->sole();
+        expect($payment->amount_rial)->toBe(6_000_000)
+            ->and($order->fresh()->cashDueRial())->toBe(0);
+
+        $this->postJson("/api/v1/account/orders/{$order->id}/payments", [
+            'method' => 'card_transfer',
+            'card_last4' => '1234',
+        ])->assertStatus(422);
+
+        $only = makeChequeOrder(placeTestOrder()['order']);
+        Sanctum::actingAs($only->customer->user);
+
+        $this->postJson("/api/v1/account/orders/{$only->id}/payments", [
+            'method' => 'card_transfer',
+            'card_last4' => '1234',
+        ])->assertStatus(422);
+    });
+
+    it('rejects receipt and card on a cheque-only order', function (): void {
+        $order = makeChequeOrder($this->order); // سهم چکی = کل مبلغ
+
+        expect($order->isChequeOnly())->toBeTrue();
+
+        foreach ([PaymentMethod::Receipt, PaymentMethod::CardTransfer] as $method) {
+            try {
+                ($this->cash)($order, 1_000_000, $method);
+                $this->fail('should be refused');
+            } catch (ApiException $e) {
+                expect($e->errorCode)->toBe(ErrorCode::PAYMENT_AMOUNT_MISMATCH)
+                    ->and($e->getMessage())->toContain('فقط با چک');
+            }
+        }
+
+        // چک خودش کامل می‌رود.
+        expect(($this->cheque)($order, $order->total_rial)->exists)->toBeTrue();
+    });
+});
+
+describe('both sides before leaving the payment stages', function (): void {
+    beforeEach(function (): void {
+        $this->advance = app(AdvanceStage::class);
+        $order = placeTestOrder()['order'];
+        $order->group->update(['allow_cheque' => true]);
+        $this->order = makeChequeOrder($order, 4_000_000);
+    });
+
+    it('names the cheque as missing when only cash is approved', function (): void {
+        $receipt = ($this->record)($this->order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 6_000_000]);
+        $this->review->approve($receipt);
+
+        try {
+            ($this->advance)($this->order->fresh(), OrderStage::Confirmed);
+            $this->fail('should be refused');
+        } catch (ApiException $e) {
+            expect($e->getMessage())->toContain('چک هنوز ثبت یا تأیید نشده')
+                ->and($e->getMessage())->not->toContain('پرداخت نقدی هنوز تأیید نشده');
+        }
+
+        // چک ثبت‌شده ولی در انتظار بررسی هم کافی نیست.
+        ($this->cheque)($this->order, 4_000_000);
+
+        expect(fn () => ($this->advance)($this->order->fresh(), OrderStage::Confirmed))->toThrow(ApiException::class);
+    });
+
+    it('names the cash as missing when only the cheque is approved', function (): void {
+        $this->review->approve(($this->cheque)($this->order, 4_000_000));
+
+        try {
+            ($this->advance)($this->order->fresh(), OrderStage::Confirmed);
+            $this->fail('should be refused');
+        } catch (ApiException $e) {
+            expect($e->getMessage())->toContain('پرداخت نقدی هنوز تأیید نشده')
+                ->and($e->getMessage())->not->toContain('چک هنوز ثبت یا تأیید نشده');
+        }
+    });
+
+    it('confirms by itself once both sides are approved, with the cheque still uncleared', function (): void {
+        $this->review->approve(($this->cheque)($this->order, 4_000_000));
+        $this->review->approve(($this->record)($this->order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 6_000_000]));
+
+        expect($this->order->fresh()->stage)->toBe(OrderStage::Confirmed);
+    });
+
+    it('does not let a stage jump past the payment stages with a missing side', function (): void {
+        $this->review->approve(($this->record)($this->order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 6_000_000]));
+        Order::query()->whereKey($this->order->id)->update(['stage' => OrderStage::Confirmed]);
+
+        expect(fn () => ($this->advance)($this->order->fresh(), OrderStage::Picking))->toThrow(ApiException::class);
+    });
+});
+
+describe('payment sides on the order resource', function (): void {
+    beforeEach(function (): void {
+        $admin = User::factory()->create();
+        $admin->assignRole(Roles::SUPER_ADMIN);
+        Sanctum::actingAs($admin);
+
+        $this->order = placeTestOrder()['order'];
+        $this->order->group->update(['allow_cheque' => true]);
+        $this->show = fn () => $this->getJson("/api/v1/admin/orders/{$this->order->id}")->assertOk()->json('data.order');
+    });
+
+    it('shows the due and approved amounts of a mixed order', function (): void {
+        makeChequeOrder($this->order, 4_000_000);
+
+        $o = ($this->show)();
+        expect($o['cheque_due_rial'])->toBe(4_000_000)
+            ->and($o['cash_due_rial'])->toBe(6_000_000)
+            ->and($o['cash_portion_rial'])->toBe(6_000_000)
+            ->and($o['cheque_only'])->toBeFalse()
+            ->and($o['allowed_methods'])->toContain('cheque', 'receipt', 'card_transfer');
+
+        $this->review->approve(($this->record)($this->order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 2_500_000]));
+        ($this->cheque)($this->order, 1_000_000);
+
+        $o = ($this->show)();
+        expect($o['cash_due_rial'])->toBe(3_500_000)
+            ->and($o['cheque_due_rial'])->toBe(3_000_000)
+            ->and($o['cash_approved_rial'])->toBe(2_500_000)
+            ->and($o['cheque_approved_rial'])->toBe(0);
+    });
+
+    it('offers only the cheque method on a cheque-only order and no cash due', function (): void {
+        makeChequeOrder($this->order);
+
+        $o = ($this->show)();
+        expect($o['cheque_only'])->toBeTrue()
+            ->and($o['allowed_methods'])->toBe(['cheque'])
+            ->and($o['cash_due_rial'])->toBe(0)
+            ->and($o['cheque_due_rial'])->toBe(10_000_000)
+            ->and(collect($o['payment_info']['methods'])->pluck('method')->all())->not->toContain('receipt', 'card_transfer');
+    });
+
+    it('keeps the cash flow of a cash order unchanged', function (): void {
+        $o = ($this->show)();
+
+        expect($o['cheque_due_rial'])->toBe(0)
+            ->and($o['cash_due_rial'])->toBe(10_000_000)
+            ->and($o['allowed_methods'])->not->toContain('cheque');
+    });
+});
+
 describe('shipping before the cheque clears', function (): void {
     beforeEach(function (): void {
         $this->advance = app(AdvanceStage::class);
@@ -242,6 +452,50 @@ describe('shop read side', function (): void {
 
         $after = $this->getJson('/api/v1/shop/cart')->json('data.cart.cheque');
         expect($after['available_limit_rial'])->toBe(9_000_000);
+    });
+
+    it('quotes a system-chosen cheque-only portion', function (): void {
+        $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
+
+        expect($quote['cheque_portion_rial'])->toBe(2_400_000)
+            ->and($quote['cash_portion_rial'])->toBe(0)
+            ->and($quote['cheque_only'])->toBeTrue();
+    });
+
+    it('quotes a mixed portion when the total exceeds the limit', function (): void {
+        CartItem::query()->where('cart_id', Cart::query()->value('id'))->update(['qty' => 10]);
+
+        $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
+
+        expect($quote['cheque_total_rial'])->toBe(12_000_000)
+            ->and($quote['cheque_portion_rial'])->toBe(10_000_000)
+            ->and($quote['cash_portion_rial'])->toBe(2_000_000)
+            ->and($quote['cheque_only'])->toBeFalse();
+    });
+
+    it('places a cheque order without a portion and replays it idempotently', function (): void {
+        $headers = ['Idempotency-Key' => 'k-auto'];
+
+        $first = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'], $headers)->assertCreated();
+
+        expect($first->json('data.order.cheque_portion_rial'))->toBe(2_400_000)
+            ->and($first->json('data.order.cash_portion_rial'))->toBe(0)
+            ->and($first->json('data.order.cheque_only'))->toBeTrue();
+
+        $replay = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'], $headers)->assertOk();
+
+        expect($replay->json('data.order.id'))->toBe($first->json('data.order.id'))
+            ->and(Order::query()->count())->toBe(1);
+    });
+
+    it('places a mixed order with the cash part as the remainder', function (): void {
+        CartItem::query()->where('cart_id', Cart::query()->value('id'))->update(['qty' => 10]);
+
+        $response = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'])->assertCreated();
+
+        expect($response->json('data.order.cheque_portion_rial'))->toBe(10_000_000)
+            ->and($response->json('data.order.cash_portion_rial'))->toBe(2_000_000)
+            ->and($response->json('data.order.cheque_only'))->toBeFalse();
     });
 
     it('rejects an oversized portion at the endpoint', function (): void {

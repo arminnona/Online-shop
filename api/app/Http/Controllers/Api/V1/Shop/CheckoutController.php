@@ -93,7 +93,7 @@ class CheckoutController extends Controller
     {
         $customer = $this->customer($request);
 
-        if ($request->has('cheque_portion_rial')) {
+        if ($request->filled('cheque_portion_rial')) {
             $request->merge([
                 'cheque_portion_rial' => Digits::toLatin((string) $request->input('cheque_portion_rial')),
             ]);
@@ -140,7 +140,8 @@ class CheckoutController extends Controller
             note: $validated['note'] ?? null,
             idempotencyKey: $key === '' ? null : $key,
             paymentMode: PaymentType::from($validated['payment_mode'] ?? 'cash'),
-            chequePortionRial: (int) ($validated['cheque_portion_rial'] ?? 0),
+            // سهم چکی را سیستم حساب می‌کند؛ فقط اگر صریح فرستاده شود سنجیده می‌شود.
+            chequePortionRial: isset($validated['cheque_portion_rial']) ? (int) $validated['cheque_portion_rial'] : null,
         );
 
         $payload = [
@@ -152,6 +153,8 @@ class CheckoutController extends Controller
                 'total_rial' => $order->total_rial,
                 'payment_mode' => $order->payment_mode->value,
                 'cheque_portion_rial' => $order->cheque_portion_rial,
+                'cash_portion_rial' => $order->cashPortionRial(),
+                'cheque_only' => $order->isChequeOnly(),
                 'cheque_max_days' => $order->cheque_max_days,
                 'payment_due_at' => $order->payment_due_at?->toIso8601String(),
             ],

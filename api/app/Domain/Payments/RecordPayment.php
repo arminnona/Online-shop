@@ -28,6 +28,9 @@ use Illuminate\Support\Facades\DB;
  *     جمع چک‌های غیررد‌شده از سهم چکی سفارش بیشتر نمی‌شود و سررسید هر
  *     چک از «تاریخ ثبت سفارش + مدت چک سفارش» جلوتر نیست (LOYALTY_PLAN فاز ۳).
  *     رزرو سقف چک موقع ثبت سفارش انجام شده، نه اینجا.
+ *   • **سفارش چکی هم چک می‌گیرد هم پول نقد:** فیش، کارت‌به‌کارت و اعتبار
+ *     جمعاً از «سهم نقدی + چک‌های برگشتی» بیشتر نمی‌شوند؛ سفارش چکیِ
+ *     بدون سهم نقدی فقط چک می‌پذیرد (`Order::nonChequeCapRial`).
  *   • **سفارش پایانی پرداخت نمی‌پذیرد:** پرداخت روی سفارش لغوشده پولی
  *     است که باید همان لحظه برگردد.
  *   • **مبلغ از بدهی بیشتر نمی‌شود،** با احتساب فیش‌های هنوز-بررسی‌نشده
@@ -68,6 +71,7 @@ final class RecordPayment
             $isCredit = $method === PaymentMethod::Credit;
 
             $this->assertWithinPayable($order, $amount);
+            $this->assertWithinNonChequeCap($order, $method, $amount);
             $this->assertChequeTerms($order, $method, $amount, $data);
             $this->assertSayadUnique($method, $data);
 
@@ -135,6 +139,38 @@ final class RecordPayment
                 ['amount_rial' => ['مبلغ بیشتر از بدهی است.']],
             );
         }
+    }
+
+    /**
+     * پرداخت غیرچکی (فیش، کارت‌به‌کارت، اعتبار) روی سفارش چکی نباید سهم
+     * چکی را بخورد: جمعشان از «سهم نقدی + چک‌های برگشتی» بیشتر نمی‌شود.
+     * سفارش قفل است، پس دو ثبت هم‌زمان هر دو کل جا را نمی‌بینند.
+     */
+    private function assertWithinNonChequeCap(Order $order, PaymentMethod $method, int $amount): void
+    {
+        if ($method === PaymentMethod::Cheque || ! $order->isChequeOrder()) {
+            return;
+        }
+
+        $cap = $order->nonChequeCapRial();
+        $room = max(0, $cap - $order->nonRejectedRial(false));
+
+        if ($amount <= $room) {
+            return;
+        }
+
+        throw ApiException::unprocessable(
+            ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+            $cap === 0
+                ? 'این سفارش فقط با چک پرداخت می‌شود؛ پرداخت با فیش، کارت‌به‌کارت یا اعتبار روی آن ممکن نیست.'
+                : sprintf(
+                    'سهم نقدی این سفارش %s ریال است و بیش از آن را نمی‌شود با فیش، کارت‌به‌کارت یا اعتبار پرداخت کرد (حداکثر %s ریال)؛ باقی را با چک بپردازید.',
+                    number_format($cap),
+                    number_format($room),
+                ),
+            ['amount_rial' => ['مبلغ از سهم نقدی باقی‌مانده بیشتر است.']],
+            ['cash_room_rial' => $room],
+        );
     }
 
     /**

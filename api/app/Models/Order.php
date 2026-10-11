@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Pricing\PaymentType;
 use Carbon\CarbonImmutable;
@@ -166,6 +168,103 @@ class Order extends Model
     public function isChequeOrder(): bool
     {
         return $this->payment_mode === PaymentType::Cheque;
+    }
+
+    /** سهم نقدیِ سفارش چکی (مبلغ منهای سهم چکی)؛ برای سفارش نقدی کل مبلغ. */
+    public function cashPortionRial(): int
+    {
+        return $this->isChequeOrder()
+            ? max(0, $this->total_rial - $this->cheque_portion_rial)
+            : $this->total_rial;
+    }
+
+    /** سفارش چکیِ بدون سهم نقدی: فقط با چک پرداخت می‌شود. */
+    public function isChequeOnly(): bool
+    {
+        return $this->isChequeOrder() && $this->cashPortionRial() === 0;
+    }
+
+    /**
+     * جمع پرداخت‌های غیررد‌شده (در انتظار + تأییدشده) یک سمت سفارش:
+     * چک یا غیرچک (فیش، کارت‌به‌کارت، اعتبار).
+     */
+    public function nonRejectedRial(bool $cheque): int
+    {
+        return (int) $this->payments()
+            ->reorder()
+            ->where('status', '<>', PaymentStatus::Rejected->value)
+            ->where('method', $cheque ? '=' : '<>', PaymentMethod::Cheque->value)
+            ->sum('amount_rial');
+    }
+
+    /** جمع پرداخت‌های تأییدشده‌ی یک سمت سفارش (چک یا غیرچک). */
+    public function approvedRial(bool $cheque): int
+    {
+        return (int) $this->payments()
+            ->reorder()
+            ->where('status', PaymentStatus::Approved->value)
+            ->where('method', $cheque ? '=' : '<>', PaymentMethod::Cheque->value)
+            ->sum('amount_rial');
+    }
+
+    /** جمع مبلغ چک‌های برگشتیِ این سفارش؛ بدهی‌ای که با روش دیگر هم می‌شود تسویه کرد. */
+    public function bouncedChequeRial(): int
+    {
+        return (int) $this->payments()
+            ->reorder()
+            ->where('method', PaymentMethod::Cheque->value)
+            ->where('cheque_status', ChequeStatus::Bounced->value)
+            ->sum('amount_rial');
+    }
+
+    /**
+     * سقف پرداخت‌های غیرچکی (فیش، کارت‌به‌کارت، اعتبار).
+     *
+     * سفارش نقدی: کل مبلغ. سفارش چکی: سهم نقدی به‌اضافه‌ی چک‌های
+     * برگشتی — تا نشود با فیش و کارت، سهم چکی را بخورند، مگر چکی
+     * برگشته باشد و بدهی‌اش تسویه شود.
+     */
+    public function nonChequeCapRial(): int
+    {
+        return $this->isChequeOrder()
+            ? $this->cashPortionRial() + $this->bouncedChequeRial()
+            : $this->total_rial;
+    }
+
+    /** سفارش پرداخت غیرچکی می‌پذیرد؟ (سفارش چکیِ فقط‌چک نه.) */
+    public function acceptsNonChequePayments(): bool
+    {
+        return ! $this->isChequeOrder() || $this->nonChequeCapRial() > 0;
+    }
+
+    /** مبلغ چکی که هنوز باید ثبت شود: سهم چکی منهای چک‌های غیررد‌شده. */
+    public function chequeDueRial(): int
+    {
+        if (! $this->isChequeOrder() || $this->stage->isFinal()) {
+            return 0;
+        }
+
+        return max(0, min(
+            $this->cheque_portion_rial - $this->nonRejectedRial(true),
+            $this->payableRial(),
+        ));
+    }
+
+    /**
+     * مبلغ نقدی که هنوز باید پرداخت شود (فیش/کارت/اعتبار)، با احتساب
+     * پرداخت‌های در انتظار و تأییدشده. بعد از برگشت چک، مبلغ برگشتی هم
+     * به همین سمت اضافه می‌شود (نگاه کنید `nonChequeCapRial`).
+     */
+    public function cashDueRial(): int
+    {
+        if ($this->stage->isFinal()) {
+            return 0;
+        }
+
+        return max(0, min(
+            $this->nonChequeCapRial() - $this->nonRejectedRial(false),
+            $this->payableRial(),
+        ));
     }
 
     /** سود و اعتبار این سفارش به‌حساب آمده (کامل پرداخت شده). */

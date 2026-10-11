@@ -103,7 +103,10 @@ final class PayOutstanding
                 ? (int) $customer->creditEntries()->where('status', CreditStatus::Available)->sum('amount_rial')
                 : 0;
 
-            $creditToApply = max(0, min($outstanding, $available));
+            // سفارش چکی: اعتبار هم پرداخت غیرچکی است و از سهم نقدی بیشتر نمی‌شود.
+            $creditCeiling = $order->isChequeOrder() ? $order->cashDueRial() : $outstanding;
+
+            $creditToApply = max(0, min($outstanding, $available, $creditCeiling));
 
             $creditPayment = null;
 
@@ -145,6 +148,21 @@ final class PayOutstanding
                             ErrorCode::PAYMENT_AMOUNT_MISMATCH,
                             'سهم چکی این سفارش پر شده؛ باقی بدهی را با روش دیگری بپردازید.',
                             ['method' => ['سهم چکی پر است.']],
+                        );
+                    }
+                }
+
+                // فیش و کارت‌به‌کارت روی سفارش چکی تا سهم نقدیِ باقی‌مانده.
+                if ($method !== PaymentMethod::Cheque && $order->isChequeOrder()) {
+                    $remaining = min($remaining, $order->cashDueRial());
+
+                    if ($remaining <= 0) {
+                        throw ApiException::unprocessable(
+                            ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+                            $order->isChequeOnly()
+                                ? 'این سفارش فقط با چک پرداخت می‌شود.'
+                                : 'سهم نقدی این سفارش پرداخت شده؛ باقی را با چک بپردازید.',
+                            ['method' => ['سهم نقدی پر است.']],
                         );
                     }
                 }
