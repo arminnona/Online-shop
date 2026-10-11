@@ -122,6 +122,9 @@ export default function AccountOrderPage() {
           {data.payment_mode === "cheque" && (
             <>
               <Cell label="سهم چکی" value={formatToman(data.cheque_portion_rial)} />
+              {!data.cheque_only && (
+                <Cell label="سهم نقدی" value={formatToman(data.cash_portion_rial)} />
+              )}
               <Cell
                 label="مدت چک"
                 value={
@@ -146,7 +149,7 @@ export default function AccountOrderPage() {
       </header>
 
       {data.outstanding_rial > 0 && data.stage !== "cancelled" && (
-        <PayForm order={data} />
+        <PaySections order={data} />
       )}
 
       <Payments order={data} />
@@ -213,7 +216,32 @@ function chequeLatestDate(order: OrderDetail): string | null {
  * چک فقط اگر گروه مشتری اجازه داشته باشد — ولی تصمیم واقعی سمت سرور
  * گرفته می‌شود و اینجا فقط گزینه بی‌فایده نشان داده نمی‌شود.
  */
-function PayForm({ order }: { order: OrderDetail }) {
+function PaySections({ order }: { order: OrderDetail }) {
+  // سفارش نقدی: همان فرم همیشگی. سفارش چکی: دو بخش جدا، هرکدام با مبلغِ
+  // ثابتِ خودش؛ سهم نقدی فقط وقتی هست که سفارش فقط‌چکی نباشد (یا چکی
+  // برگشته و بدهی‌اش با روش دیگر هم قابل پرداخت باشد).
+  if (order.payment_mode !== "cheque") {
+    return <PayForm order={order} side="order" />;
+  }
+
+  const hasCash = order.cash_portion_rial > 0 || order.cash_due_rial > 0;
+
+  return (
+    <div className="space-y-4">
+      <PayForm order={order} side="cheque" />
+      {hasCash && <PayForm order={order} side="cash" />}
+    </div>
+  );
+}
+
+/**
+ * - `order`: سفارش نقدی؛ کل مانده، روش‌های نقدی.
+ * - `cheque`: سهم چکیِ باقی‌مانده؛ فقط فرم چک، مبلغ ثابت.
+ * - `cash`: سهم نقدیِ باقی‌مانده؛ فیش، کارت‌به‌کارت و اعتبار، بدون چک.
+ */
+type PaySide = "order" | "cheque" | "cash";
+
+function PayForm({ order, side }: { order: OrderDetail; side: PaySide }) {
   const pay = usePayOrder(order.id);
   const wallet = useWallet();
 
@@ -231,16 +259,17 @@ function PayForm({ order }: { order: OrderDetail }) {
     null,
   );
 
-  const availableCredit = wallet.data?.available_rial ?? 0;
-  const creditToApply = useCredit ? Math.min(order.outstanding_rial, availableCredit) : 0;
-  const remaining = order.outstanding_rial - creditToApply;
-  // چک فقط روی سفارش چکی و تا سهم چکیِ هنوز چک‌نشده؛ مبلغ چک را سرور
-  // `min(باقیمانده، سهم باقی‌مانده)` می‌گیرد و باقی با روش دیگری می‌رود.
-  const chequeUsed = order.payments
-    .filter((payment) => payment.method === "cheque" && payment.status !== "rejected")
-    .reduce((sum, payment) => sum + payment.amount_rial, 0);
-  const chequeRoom = Math.max(0, order.cheque_portion_rial - chequeUsed);
-  const chequeAmount = Math.min(remaining, chequeRoom);
+  // مبلغ این بخش را سرور حساب کرده (با احتساب پرداخت‌های در انتظار)؛
+  // مشتری مبلغ را انتخاب نمی‌کند. چک فقط از سهم چکی، نقد فقط از سهم نقدی.
+  const due =
+    side === "cheque"
+      ? order.cheque_due_rial
+      : side === "cash"
+        ? order.cash_due_rial
+        : order.outstanding_rial;
+  const availableCredit = side === "cheque" ? 0 : (wallet.data?.available_rial ?? 0);
+  const creditToApply = useCredit ? Math.min(due, availableCredit) : 0;
+  const remaining = due - creditToApply;
   const chequeLatest = chequeLatestDate(order);
 
   const previewUrl = useMemo(
@@ -254,7 +283,8 @@ function PayForm({ order }: { order: OrderDetail }) {
     [previewUrl],
   );
 
-  // فهرست روش‌ها را سرور می‌دهد (چک فقط برای گروه مجاز).
+  // فهرست روش‌ها را سرور می‌دهد. بخش چک فقط چک دارد و بقیه بخش‌ها
+  // هرگز چک ندارند.
   const methods: { value: RemainderMethod; label: string }[] = [
     { value: "receipt" as const, label: "فیش بانکی" },
     { value: "card_transfer" as const, label: "کارت‌به‌کارت" },
@@ -262,13 +292,15 @@ function PayForm({ order }: { order: OrderDetail }) {
   ].filter(
     (one) =>
       order.allowed_methods.includes(one.value) &&
-      (one.value !== "cheque" || (order.payment_mode === "cheque" && chequeRoom > 0)),
+      (side === "cheque" ? one.value === "cheque" : one.value !== "cheque"),
   );
 
-  // اگر روش انتخاب‌شده دیگر مجاز نیست (سهم چکی پر شد)، به فیش برمی‌گردیم.
-  const method: RemainderMethod = methods.some((one) => one.value === pickedMethod)
-    ? pickedMethod
-    : (methods[0]?.value ?? "receipt");
+  const method: RemainderMethod =
+    side === "cheque"
+      ? "cheque"
+      : methods.some((one) => one.value === pickedMethod)
+        ? pickedMethod
+        : (methods[0]?.value ?? "receipt");
   const needsDocument = method === "receipt" || method === "cheque";
 
   const submit = () => {
@@ -349,13 +381,15 @@ function PayForm({ order }: { order: OrderDetail }) {
     return (
       <div className="space-y-2">
         <Alert tone="success">
-          {pay.data.remainder_payment === null
-            ? "پرداخت از اعتبار انجام شد."
-            : "اعتبار اعمال شد و باقیمانده ثبت شد؛ در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."}
+          {side === "cheque"
+            ? "چک ثبت شد و در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."
+            : pay.data.remainder_payment === null
+              ? "پرداخت از اعتبار انجام شد."
+              : "اعتبار اعمال شد و باقیمانده ثبت شد؛ در انتظار تأیید است. پس از بررسی، وضعیت سفارش به‌روز می‌شود."}
         </Alert>
 
         {/* اگر پرداخت رد شود یا مبلغی بماند، مشتری باید بتواند دوباره پرداخت کند. */}
-        {order.outstanding_rial > 0 && (
+        {due > 0 && (
           <Button
             variant="secondary"
             size="sm"
@@ -376,9 +410,31 @@ function PayForm({ order }: { order: OrderDetail }) {
     );
   }
 
+  // این بخش قبلاً پر شده و منتظر تأیید است؛ فرمی لازم نیست.
+  if (side !== "order" && due === 0) {
+    return (
+      <section className="glass-card space-y-1 rounded-2xl p-4">
+        <h3 className="font-bold">
+          {side === "cheque" ? "پرداخت با چک" : "پرداخت نقدی"}
+        </h3>
+        <p className="text-ink-muted text-sm">
+          {side === "cheque"
+            ? "چک این سفارش ثبت شده است و پس از بررسی تأیید می‌شود."
+            : "پرداخت نقدی این سفارش ثبت شده است و پس از بررسی تأیید می‌شود."}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="glass-card space-y-4 rounded-2xl p-4">
-      <h3 className="font-bold">ثبت پرداخت</h3>
+      <h3 className="font-bold">
+        {side === "cheque"
+          ? "پرداخت با چک"
+          : side === "cash"
+            ? "پرداخت نقدی"
+            : "ثبت پرداخت"}
+      </h3>
 
       {availableCredit > 0 && (
         <label className="border-line flex items-center gap-2 rounded-xl border p-3 text-sm">
@@ -403,41 +459,45 @@ function PayForm({ order }: { order: OrderDetail }) {
       ) : (
         <>
           <p className="text-sm">
-            مبلغ باقیمانده برای پرداخت:{" "}
+            {side === "cheque"
+              ? "مبلغ چک:"
+              : side === "cash"
+                ? "مبلغ نقدی:"
+                : "مبلغ باقیمانده برای پرداخت:"}{" "}
             <span className="font-bold" data-numeric>
               {formatToman(remaining)}
             </span>
           </p>
 
-          <div className="flex flex-wrap gap-2">
-            {methods.map((one) => (
-              <button
-                key={one.value}
-                type="button"
-                aria-pressed={method === one.value}
-                onClick={() => setMethod(one.value)}
-                className={cn(
-                  "rounded-xl border px-3 py-1.5 text-sm transition",
-                  method === one.value
-                    ? "bg-brand border-brand text-white"
-                    : "border-line hover:bg-page-tint",
-                )}
-              >
-                {one.label}
-              </button>
-            ))}
-          </div>
+          {side !== "cheque" && (
+            <div className="flex flex-wrap gap-2">
+              {methods.map((one) => (
+                <button
+                  key={one.value}
+                  type="button"
+                  aria-pressed={method === one.value}
+                  onClick={() => setMethod(one.value)}
+                  className={cn(
+                    "rounded-xl border px-3 py-1.5 text-sm transition",
+                    method === one.value
+                      ? "bg-brand border-brand text-white"
+                      : "border-line hover:bg-page-tint",
+                  )}
+                >
+                  {one.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {method === "cheque" && (
             <Alert tone="info">
               <p>
-                مبلغ این چک{" "}
+                مبلغ چک ثابت است و سیستم حساب کرده:{" "}
                 <span className="font-bold" data-numeric>
-                  {formatToman(chequeAmount)}
-                </span>{" "}
-                است (سهم چکی باقی‌مانده: {formatToman(chequeRoom)}).
-                {chequeAmount < remaining &&
-                  " باقی بدهی را با فیش یا کارت‌به‌کارت می‌پردازید."}
+                  {formatToman(remaining)}
+                </span>
+                .
               </p>
               {order.cheque_max_days !== null && (
                 <p className="mt-1">

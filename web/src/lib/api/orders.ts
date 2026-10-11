@@ -69,6 +69,9 @@ export interface OrderRow {
   /** نقدی یا چکی بودن سفارش و مشخصات سهم چکی. */
   payment_mode: "cash" | "cheque";
   cheque_portion_rial: number;
+  /** سهم نقدی (مبلغ منهای سهم چکی)؛ ۰ یعنی سفارش فقط‌چکی. */
+  cash_portion_rial: number;
+  cheque_only: boolean;
   cheque_max_days: number | null;
   /** مقدار فعلی اشغال سقف چک توسط این سفارش (۰ برای نقدی/لغوشده). */
   cheque_exposure_rial: number;
@@ -193,6 +196,15 @@ export interface OrderDetail extends OrderRow {
   earnings_recognized: boolean;
   /** روش‌های پرداختی که گروه این سفارش می‌تواند بزند (چک فقط برای گروه مجاز). */
   allowed_methods: string[];
+
+  /**
+   * دو سمت پرداخت: مبلغ باقی‌مانده برای ثبت (با احتساب در انتظار و
+   * تأییدشده) و جمع تأییدشده. چک نقد نیست؛ نقد یعنی فیش/کارت/اعتبار.
+   */
+  cheque_due_rial: number;
+  cash_due_rial: number;
+  cheque_approved_rial: number;
+  cash_approved_rial: number;
 
   customer_note: string | null;
   cancel_reason: string | null;

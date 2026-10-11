@@ -134,6 +134,8 @@ function Header({ order }: { order: OrderDetail }) {
         </div>
       )}
 
+      {order.payment_mode === "cheque" && <PaymentSides order={order} />}
+
       {!order.earnings_recognized && order.stage !== "cancelled" && (
         <p className="text-ink-muted rounded-xl bg-amber-50 px-3 py-2 text-xs dark:bg-amber-950/30">
           سود و اعتبار این سفارش پس از تأیید کامل پرداخت محاسبه می‌شود. ارقام سود و تخصیص
@@ -193,6 +195,70 @@ function Figure({ label, value }: { label: string; value: string }) {
       <p className="font-semibold" data-numeric>
         {value}
       </p>
+    </div>
+  );
+}
+
+/**
+ * دو سمت پرداخت سفارش چکی: نقد (فیش/کارت/اعتبار) و چک.
+ *
+ * هر سمت «تأییدشده از لازم» و «مانده برای ثبت» دارد تا حسابدار ببیند
+ * کدام سمت کم است. سفارش تا هر دو سمت تأیید نشود از مرحله‌های پرداخت
+ * بیرون نمی‌رود (`AdvanceStage`). چک تأییدشده کافی است و لازم نیست پاس
+ * شده باشد.
+ */
+function PaymentSides({ order }: { order: OrderDetail }) {
+  const sides = [
+    {
+      key: "cash",
+      title: "پرداخت نقدی",
+      required: order.cash_portion_rial,
+      approved: order.cash_approved_rial,
+      due: order.cash_due_rial,
+    },
+    {
+      key: "cheque",
+      title: "چک",
+      required: order.cheque_portion_rial,
+      approved: order.cheque_approved_rial,
+      due: order.cheque_due_rial,
+    },
+  ].filter((side) => side.key === "cheque" || side.required > 0 || side.approved > 0);
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {sides.map((side) => {
+        const confirmed = side.approved >= side.required;
+
+        return (
+          <div
+            key={side.key}
+            className="plain-surface space-y-1.5 rounded-2xl p-3 text-sm"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium">{side.title}</p>
+              <Badge tone={confirmed ? "success" : "warning"}>
+                {confirmed ? "تأیید شده" : "تأیید نشده"}
+              </Badge>
+            </div>
+
+            <dl className="space-y-1 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">مبلغ لازم</dt>
+                <dd data-numeric>{formatToman(side.required)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">تأییدشده</dt>
+                <dd data-numeric>{formatToman(side.approved)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-muted">مانده برای ثبت (با احتساب در انتظار)</dt>
+                <dd data-numeric>{formatToman(side.due)}</dd>
+              </div>
+            </dl>
+          </div>
+        );
+      })}
     </div>
   );
 }

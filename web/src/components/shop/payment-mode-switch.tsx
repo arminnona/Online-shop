@@ -84,8 +84,11 @@ export function ChequeReasonNote({ cheque }: { cheque: ChequeQuote }) {
  */
 export function PaymentModeSwitch({
   cheque,
+  showHints = true,
 }: {
   cheque: ChequeQuote | null | undefined;
+  /** توضیح سقف و سررسید زیر انتخاب؛ در صفحه پرداخت خاموش است. */
+  showHints?: boolean;
 }) {
   const { visible, usable } = chequeAvailability(cheque);
   const [mode, setMode] = useEffectivePaymentMode(cheque);
@@ -127,20 +130,22 @@ export function PaymentModeSwitch({
       </div>
 
       {usable ? (
-        <ul className="text-ink-muted space-y-1 text-xs leading-6">
-          <li>
-            سقف باقی‌مانده چک شما:{" "}
-            <span className="text-ink font-medium" data-numeric>
-              {formatToman(cheque.available_limit_rial)}
-            </span>
-          </li>
-          {cheque.max_cheque_days !== null && (
+        showHints && (
+          <ul className="text-ink-muted space-y-1 text-xs leading-6">
             <li>
-              سررسید چک‌ها حداکثر {toPersianDigits(cheque.max_cheque_days)} روز بعد از ثبت
-              سفارش است.
+              سقف باقی‌مانده چک شما:{" "}
+              <span className="text-ink font-medium" data-numeric>
+                {formatToman(cheque.available_limit_rial)}
+              </span>
             </li>
-          )}
-        </ul>
+            {cheque.max_cheque_days !== null && (
+              <li>
+                سررسید چک‌ها حداکثر {toPersianDigits(cheque.max_cheque_days)} روز بعد از
+                ثبت سفارش است.
+              </li>
+            )}
+          </ul>
+        )
       ) : (
         <ChequeReasonNote cheque={cheque} />
       )}

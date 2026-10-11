@@ -63,6 +63,11 @@ export interface ChequeQuote {
   max_cheque_days: number | null;
   /** min(جمع چکی، سقف باقی‌مانده)؛ ۰ اگر جمع چکی نیست. */
   max_portion_rial: number;
+  /** سهمی که سیستم برای چک می‌گذارد: min(جمع چکی، سقف باقی‌مانده)؛ مشتری انتخاب نمی‌کند. */
+  cheque_portion_rial: number;
+  /** بقیه‌ی سفارش که نقدی است (۰ یعنی سفارش فقط‌چکی). */
+  cash_portion_rial: number;
+  cheque_only: boolean;
   lines: {
     id: number;
     name: string;
@@ -124,6 +129,8 @@ export interface PlacedOrder {
   stage_label: string;
   payment_mode?: "cash" | "cheque";
   cheque_portion_rial?: number;
+  cash_portion_rial?: number;
+  cheque_only?: boolean;
   cheque_max_days?: number | null;
 }
 
@@ -250,18 +257,9 @@ export function usePlaceOrder() {
       customerName?: string;
       idempotencyKey?: string;
       paymentMode?: "cash" | "cheque";
-      /** فقط در حالت چکی؛ ریال. */
-      chequePortionRial?: number;
     }
   >({
-    mutationFn: async ({
-      addressId,
-      note,
-      customerName,
-      idempotencyKey,
-      paymentMode,
-      chequePortionRial,
-    }) =>
+    mutationFn: async ({ addressId, note, customerName, idempotencyKey, paymentMode }) =>
       (
         await api.post<{ order: PlacedOrder }>(
           "/shop/checkout",
@@ -269,8 +267,8 @@ export function usePlaceOrder() {
             address_id: addressId ?? undefined,
             note: note === "" ? undefined : note,
             customer_name: customerName === "" ? undefined : customerName,
+            // سهم چکی را سرور حساب می‌کند.
             payment_mode: paymentMode,
-            cheque_portion_rial: paymentMode === "cheque" ? chequePortionRial : undefined,
           },
           { idempotencyKey },
         )

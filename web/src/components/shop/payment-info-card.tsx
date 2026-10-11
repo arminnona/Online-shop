@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { usePaymentInfo, type PaymentInfoMethod } from "@/lib/api/payment-info";
 import { cn } from "@/lib/cn";
-import { toPersianDigits } from "@/lib/format";
+import { formatToman, toPersianDigits } from "@/lib/format";
 
 /** دکمه کپی؛ اگر clipboard در دسترس نبود، بی‌صدا هیچ نمی‌کند. */
 export function CopyButton({ text, label = "کپی" }: { text: string; label?: string }) {
@@ -72,12 +72,15 @@ export function PaymentInfoBody({ info }: { info: PaymentInfoMethod }) {
 export function PaymentInfoCard({
   method,
   allowedMethods,
+  amounts,
   title = "اطلاعات پرداخت",
   className,
 }: {
   method?: string;
   /** اگر داده شود، فقط همین روش‌ها نشان داده می‌شوند (مثلاً بدون چک برای گروه بی‌چک). */
   allowedMethods?: string[];
+  /** مبلغ هر روش (مثلاً سفارش ترکیبی: «مبلغ نقدی» و «مبلغ چک») کنار برچسبش. */
+  amounts?: Record<string, { title: string; rial: number }>;
   title?: string;
   className?: string;
 }) {
@@ -100,7 +103,18 @@ export function PaymentInfoCard({
 
       {shown.map((one) => (
         <div key={one.method} className="space-y-1">
-          {method === undefined && <p className="text-xs font-medium">{one.label}</p>}
+          {method === undefined && (
+            <p className="text-xs font-medium">
+              {one.label}
+              {amounts?.[one.method] !== undefined && (
+                <>
+                  {" — "}
+                  {amounts[one.method].title}:{" "}
+                  <span data-numeric>{formatToman(amounts[one.method].rial)}</span>
+                </>
+              )}
+            </p>
+          )}
           <PaymentInfoBody info={one} />
         </div>
       ))}

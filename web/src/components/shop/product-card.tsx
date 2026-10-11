@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { IconArrowLeft, IconBox } from "@/components/shop/icons";
-import { ChequePriceLine, discountPercent, Price } from "@/components/shop/price";
+import { discountPercent, Price } from "@/components/shop/price";
 import { itemHref, type ShopCard } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
 import { formatToman, toPersianDigits } from "@/lib/format";
@@ -94,18 +94,8 @@ export function ProductCard({ item }: { item: ShopCard }) {
         </h3>
 
         <div className="mt-auto space-y-1">
-          <Price
-            rial={item.unit_price_rial}
-            compareAtRial={item.compare_at_rial}
-            labeled={item.cheque_price != null}
-          />
-
-          {item.cheque_price != null && (
-            <ChequePriceLine
-              rial={item.cheque_price.unit_price_rial}
-              maxDays={item.cheque_price.max_cheque_days}
-            />
-          )}
+          {/* قیمت چکی فقط در صفحه کالا و پکیج نشان داده می‌شود، نه در کارت‌ها. */}
+          <Price rial={item.unit_price_rial} compareAtRial={item.compare_at_rial} />
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             {item.unit_name !== null && (
