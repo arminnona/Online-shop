@@ -273,3 +273,45 @@ it('exposes and validates the loyalty settings', function (): void {
         ])->assertUnprocessable();
     }
 });
+
+it('unlocks a customer even when the form re-sends the current level', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $silver = LoyaltyLevel::factory()->create(['min_points' => 100]);
+    $this->customer->forceFill(['level_id' => $silver->id, 'level_locked' => true])->saveQuietly();
+
+    // همان بدنه‌ای که فرم می‌فرستد: سطح فعلی + قفل برداشته‌شده.
+    $this->putJson("/api/v1/admin/customers/{$this->customer->id}/loyalty", [
+        'level_id' => $silver->id,
+        'level_locked' => false,
+        'cheque_limit_override_rial' => null,
+    ])->assertOk()->assertJsonPath('data.level_locked', false);
+
+    expect($this->customer->fresh()->level_locked)->toBeFalse();
+});
+
+it('locks the customer when a different level is picked without an explicit lock flag', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $silver = LoyaltyLevel::factory()->create(['min_points' => 100]);
+
+    $this->putJson("/api/v1/admin/customers/{$this->customer->id}/loyalty", [
+        'level_id' => $silver->id,
+    ])->assertOk()->assertJsonPath('data.level_locked', true);
+
+    expect($this->customer->fresh()->level_id)->toBe($silver->id);
+});
+
+it('keeps an explicitly locked manual level', function (): void {
+    ($this->asRole)(Roles::SALES_MANAGER);
+
+    $silver = LoyaltyLevel::factory()->create(['min_points' => 100]);
+
+    $this->putJson("/api/v1/admin/customers/{$this->customer->id}/loyalty", [
+        'level_id' => $silver->id,
+        'level_locked' => true,
+    ])->assertOk();
+
+    expect($this->customer->fresh()->level_id)->toBe($silver->id)
+        ->and($this->customer->fresh()->level_locked)->toBeTrue();
+});

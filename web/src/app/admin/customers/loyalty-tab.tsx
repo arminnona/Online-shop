@@ -200,7 +200,12 @@ function ManageForm({
               {...props}
               className={inputClass}
               value={levelId ?? ""}
-              onChange={(event) => setLevelId(Number(event.target.value))}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setLevelId(next);
+                // سطحِ دستیِ تازه بدون قفل با اولین امتیاز دوباره عوض می‌شد.
+                if (next !== summary.level?.id) setLocked(true);
+              }}
             >
               {(levels.data ?? []).map((level) => (
                 <option key={level.id} value={level.id}>
