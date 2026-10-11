@@ -17,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
+use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\placeTestOrder;
 
 /**
@@ -242,6 +243,7 @@ it('refuses to reject a payment without a reason', function (): void {
 
 it('keeps the cheque status behind its own permission', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     ($this->asRole)(Roles::SUPER_ADMIN);
 

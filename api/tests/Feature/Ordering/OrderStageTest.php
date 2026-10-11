@@ -23,8 +23,10 @@ use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\payTestOrderInFull;
 use function Tests\Feature\Ordering\placeTestOrder;
+use function Tests\Feature\Ordering\setShipBeforeCheque;
 
 /**
  * مراحل سفارش، لغو، معوق، و پرداخت‌ها.
@@ -285,6 +287,7 @@ it('refuses a payment on a cancelled order', function (): void {
 
 it('separates approving a cheque from the cheque clearing', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 5_000_000,
@@ -310,6 +313,7 @@ it('separates approving a cheque from the cheque clearing', function (): void {
 
 it('takes a bounced cheque back out of the paid total', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 5_000_000,
@@ -332,6 +336,7 @@ it('takes a bounced cheque back out of the paid total', function (): void {
 
 it('refuses a cheque status that skips a step', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 5_000_000,
@@ -345,7 +350,9 @@ it('refuses a cheque status that skips a step', function (): void {
 });
 
 it('blocks shipping when a cheque has not cleared', function (): void {
-    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => false]);
+    $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+    setShipBeforeCheque($this->order, false);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -365,7 +372,9 @@ it('blocks shipping when a cheque has not cleared', function (): void {
 });
 
 it('lets an allowed group ship on an uncleared cheque, but only on purpose', function (): void {
-    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+    $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+    setShipBeforeCheque($this->order, true);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -457,6 +466,7 @@ it('reminds about an overdue order once, not on every run', function (): void {
 
 it('reminds about a cheque ten days before it falls due', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 5_000_000,
@@ -479,6 +489,7 @@ it('reminds about a cheque ten days before it falls due', function (): void {
 
 it('leaves a far-off cheque alone', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 5_000_000,
@@ -516,6 +527,7 @@ it('refuses a payment on a fully paid confirmed order instead of pulling it back
 
 it('does not pull a confirmed order back into payment review after a cheque bounced', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -633,7 +645,9 @@ it('counts pending payments in what is still payable', function (): void {
 });
 
 it('blocks shipping when a cheque bounced after the order was confirmed', function (): void {
-    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+    $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -658,7 +672,9 @@ it('blocks shipping when a cheque bounced after the order was confirmed', functi
 });
 
 it('blocks closing while a cheque is uncleared and keeps the credit pending', function (): void {
-    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+    $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -689,7 +705,9 @@ it('blocks closing while a cheque is uncleared and keeps the credit pending', fu
 });
 
 it('blocks closing when a cheque bounced after delivery', function (): void {
-    $this->order->group->update(['allow_cheque' => true, 'ship_before_cheque_clears' => true]);
+    $this->order->group->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,

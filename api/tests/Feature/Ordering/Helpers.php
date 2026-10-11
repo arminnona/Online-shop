@@ -12,6 +12,7 @@ use App\Domain\Payments\ReviewPayment;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
+use App\Models\LoyaltyLevel;
 use App\Models\Order;
 use App\Models\Owner;
 use App\Models\Product;
@@ -91,4 +92,38 @@ function payTestOrderInFull(Order $order): Order
     app(ReviewPayment::class)->approve($payment);
 
     return $order->fresh();
+}
+
+/**
+ * سفارش موجود را «چکی» می‌کند، بی عبور از ثبت سفارش.
+ *
+ * برای تست‌هایی که موضوعشان چک روی سفارش است (وضعیت بانکی، ارسال،
+ * بستن)، نه رزرو سقف. سهم چکی پیش‌فرض کل مبلغ و مدت ۳۶۵ روز است.
+ */
+function makeChequeOrder(Order $order, ?int $portion = null, int $days = 365): Order
+{
+    $order->update([
+        'payment_mode' => 'cheque',
+        'cheque_portion_rial' => $portion ?? $order->total_rial,
+        'cheque_max_days' => $days,
+    ]);
+
+    return $order->fresh();
+}
+
+/** اجازه ارسال پیش از پاس شدن چک، روی **سطح** مشتری سفارش (نه گروه). */
+function setShipBeforeCheque(Order $order, bool $allowed): void
+{
+    $level = LoyaltyLevel::base()->replicate();
+    $level->fill([
+        'name' => 'آزمون ارسال '.($allowed ? 'مجاز' : 'ممنوع'),
+        'min_points' => 9_000 + ($allowed ? 1 : 0),
+        'ship_before_cheque_clears' => $allowed,
+        'sort' => 90,
+    ])->save();
+
+    Customer::query()->whereKey($order->customer_id)->update([
+        'level_id' => $level->id,
+        'level_locked' => true,
+    ]);
 }

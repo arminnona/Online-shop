@@ -25,6 +25,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
+use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\placeTestOrder;
 
 /**
@@ -86,6 +87,7 @@ it('recognises profit and pending credit once the order is fully paid', function
 
 it('takes profit and pending credit back when the approved cheque bounces', function (): void {
     CustomerGroup::query()->whereKey($this->order->group_id)->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     $cheque = ($this->record)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->total_rial,
@@ -180,6 +182,7 @@ it('refuses cheque for a group without cheque on every entry path and in payment
 
 it('still accepts a cheque for a group that allows it', function (): void {
     CustomerGroup::query()->whereKey($this->order->group_id)->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
 
     Sanctum::actingAs($this->placed['customer']->user);
 
