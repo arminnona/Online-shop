@@ -22,6 +22,9 @@ use Illuminate\Http\Request;
  */
 class SettingController extends Controller
 {
+    /** سقف تنظیم‌های `loyalty.*`؛ جلوی تایپ اشتباه صفرهای اضافه را می‌گیرد. */
+    private const LOYALTY_SETTING_MAX = 1_000_000;
+
     public function __construct(private readonly Settings $settings) {}
 
     public function index(): JsonResponse
@@ -49,6 +52,19 @@ class SettingController extends Controller
                 return ApiResponse::error(
                     'VALIDATION_FAILED',
                     "تنظیم ناشناخته: {$key}",
+                    422,
+                );
+            }
+
+            // تنظیم‌های امتیاز: عدد صحیح غیرمنفی و معقول؛ مقدار منفی
+            // یا غیرعددی «امتیاز خرید» را وارونه یا نامعلوم می‌کرد.
+            if (str_starts_with($key, 'loyalty.')
+                && (filter_var($value, FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 0, 'max_range' => self::LOYALTY_SETTING_MAX],
+                ]) === false)) {
+                return ApiResponse::error(
+                    'VALIDATION_FAILED',
+                    "مقدار «{$key}» باید عدد صحیح بین ۰ و ".self::LOYALTY_SETTING_MAX.' باشد.',
                     422,
                 );
             }

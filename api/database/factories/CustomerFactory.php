@@ -6,6 +6,7 @@ namespace Database\Factories;
 
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\LoyaltyLevel;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -27,6 +28,9 @@ class CustomerFactory extends Factory
             'group_id' => CustomerGroup::query()->where('is_default', true)->value('id')
                 ?? CustomerGroup::factory(),
             'credit_rate_bp' => 0,
+            // سطح پایه اگر وجود دارد (مایگریشن داده می‌سازدش)؛ وگرنه خالی،
+            // که ستون اجازه می‌دهد و ChequeLimit به سطح پایه برمی‌گردد.
+            'level_id' => LoyaltyLevel::query()->where('min_points', 0)->value('id'),
         ];
     }
 
