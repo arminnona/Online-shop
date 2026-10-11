@@ -75,7 +75,7 @@
 
 **هویت و مشتری**
 - `users`: id، name، mobile (یکتا)، username (یکتا، اختیاری)، password، type (`customer`/`staff`/`partner`)، is_active
-- `customer_groups`: id، name، is_default، allow_cheque، ship_before_cheque_clears، payment_deadline_hours
+- `customer_groups`: id، name، is_default، allow_cheque، payment_deadline_hours
 - `customers`: user_id، group_id، credit_rate_bp (درصد اعتبار به **واحد صدم درصد**)، invoice_name، national_id، economic_code
 - `addresses`: customer_id، province، city، address، postal_code، phone، is_default
 - `otp_codes`: mobile، code_hash، expires_at، attempts
