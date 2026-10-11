@@ -69,7 +69,6 @@ export interface AddressInput {
 export interface AccountProfile {
   name: string | null;
   mobile: string;
-  group_name: string;
   invoice_name: string | null;
   national_id: string | null;
   economic_code: string | null;
@@ -275,6 +274,71 @@ export function usePayOrder(orderId: number) {
     },
     onSuccess: () => {
       // پرداخت از اعتبار بی‌درنگ مانده کیف اعتبار را هم عوض می‌کند.
+      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    },
+  });
+}
+
+export interface PayBatchInput {
+  /** سهم چکی؛ برای سفارش چکی که چکش باز است. */
+  cheque?: {
+    cheque_number: string;
+    cheque_due_date: string;
+    cheque_sayad_id?: string;
+    cheque_bank?: string;
+    note?: string;
+    document?: File;
+  };
+  /** سهم نقدی؛ فیش یا کارت‌به‌کارت (و اعتبار). */
+  cash?: {
+    use_credit?: boolean;
+    method?: "receipt" | "card_transfer";
+    reference?: string;
+    card_last4?: string;
+    note?: string;
+    document?: File;
+  };
+}
+
+export interface PayBatchResult {
+  cheque_payment: PaymentOutcome | null;
+  credit_payment: PaymentOutcome | null;
+  cash_payment: PaymentOutcome | null;
+}
+
+/**
+ * ثبت هم‌زمان چک و پرداخت نقدی با یک درخواست؛ سرور همه را در یک تراکنش
+ * می‌نویسد، پس یا هر دو ثبت می‌شوند یا هیچ‌کدام. خطای فیلدها با پیشوند
+ * `cheque.` و `cash.` برمی‌گردد.
+ *
+ * @see api/app/Domain/Payments/PayBatch.php
+ */
+export function usePayOrderBatch(orderId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: PayBatchInput) => {
+      const body = new FormData();
+
+      for (const side of ["cheque", "cash"] as const) {
+        const fields: Record<string, string | boolean | File | undefined> | undefined =
+          input[side];
+        if (fields === undefined) continue;
+
+        for (const [key, value] of Object.entries(fields)) {
+          if (value === undefined || value === "") continue;
+          body.append(
+            `${side}[${key}]`,
+            typeof value === "boolean" ? (value ? "1" : "0") : value,
+          );
+        }
+      }
+
+      return (
+        await api.post<PayBatchResult>(`/account/orders/${orderId}/payments/batch`, body)
+      ).data;
+    },
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: accountKeys.all });
     },
   });
