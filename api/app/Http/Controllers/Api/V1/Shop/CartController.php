@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Shop;
 use App\Domain\Ordering\CartContents;
 use App\Domain\Ordering\CartLine;
 use App\Domain\Ordering\CartSession;
+use App\Domain\Ordering\ChequeQuote;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Cart;
@@ -49,6 +50,7 @@ class CartController extends Controller
     public function __construct(
         private readonly CartSession $session,
         private readonly CartContents $contents,
+        private readonly ChequeQuote $quote,
     ) {}
 
     /** سبد فعلی. اگر سبدی نباشد، خالی برمی‌گردد و چیزی ساخته نمی‌شود. */
@@ -318,12 +320,15 @@ class CartController extends Controller
     private function payload(Cart $cart, ?Customer $customer): array
     {
         $lines = $this->contents->lines($cart, $customer);
+        $totals = $this->contents->totals($lines);
 
         return [
             'cart' => [
                 'id' => $cart->id,
                 'lines' => array_map(fn (CartLine $line): array => $this->linePayload($line), $lines),
-                'totals' => $this->contents->totals($lines),
+                'totals' => $totals,
+                // مهمان سبد چکی ندارد: خرید چکی ورود می‌خواهد.
+                'cheque' => $customer === null ? null : ($this->quote)($cart, $customer, $lines, $totals),
             ],
         ];
     }
@@ -365,7 +370,7 @@ class CartController extends Controller
             'price_source' => $line->price->source->value,
             'price_source_label' => $line->price->source->label(),
 
-            // فقط برای مشتری گروه چکی؛ جمع سبد همچنان نقدی است (حالت چکی در فاز ۳)
+            // فقط برای مشتری مجاز به خرید چکی؛ جمع نقدی/چکی سبد در `cart.cheque`
             'cheque_price' => $line->chequePrice === null ? null : [
                 'unit_price_rial' => $line->chequePrice->unitPriceRial * $line->factor,
                 'max_cheque_days' => $line->chequePrice->maxChequeDays,

@@ -7,12 +7,15 @@ namespace App\Http\Controllers\Api\V1\Shop;
 use App\Domain\Ordering\CartContents;
 use App\Domain\Ordering\CartLine;
 use App\Domain\Ordering\CartSession;
+use App\Domain\Ordering\ChequeQuote;
 use App\Domain\Ordering\PlaceOrder;
+use App\Domain\Pricing\PaymentType;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
 use App\Models\Customer;
 use App\Support\ApiResponse;
+use App\Support\Digits;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +39,7 @@ class CheckoutController extends Controller
         private readonly CartSession $session,
         private readonly CartContents $contents,
         private readonly PlaceOrder $placeOrder,
+        private readonly ChequeQuote $quote,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -51,6 +55,9 @@ class CheckoutController extends Controller
         return ApiResponse::ok([
             'customer_name' => $customer->loadMissing('user')->user->name,
             'totals' => $totals,
+
+            // نقدی در برابر چکی: جمع‌ها، اهلیت، سقف باقی‌مانده و مدت چک
+            'cheque' => ($this->quote)($cart, $customer, $lines, $totals),
 
             // ردیف‌های مشکل‌دار جدا می‌آیند تا صفحه پرداخت بتواند پیش
             // از زدن دکمه هشدار بدهد، نه بعدش.
@@ -86,7 +93,15 @@ class CheckoutController extends Controller
     {
         $customer = $this->customer($request);
 
+        if ($request->has('cheque_portion_rial')) {
+            $request->merge([
+                'cheque_portion_rial' => Digits::toLatin((string) $request->input('cheque_portion_rial')),
+            ]);
+        }
+
         $validated = $request->validate([
+            'payment_mode' => ['nullable', 'string', 'in:cash,cheque'],
+            'cheque_portion_rial' => ['nullable', 'integer', 'min:0'],
             'address_id' => ['nullable', 'integer'],
             'note' => ['nullable', 'string', 'max:1000'],
             // نام خریدار: اگر حساب هنوز نام ندارد الزامی است.
@@ -124,6 +139,8 @@ class CheckoutController extends Controller
             address: $this->address($customer, $validated['address_id'] ?? null),
             note: $validated['note'] ?? null,
             idempotencyKey: $key === '' ? null : $key,
+            paymentMode: PaymentType::from($validated['payment_mode'] ?? 'cash'),
+            chequePortionRial: (int) ($validated['cheque_portion_rial'] ?? 0),
         );
 
         $payload = [
@@ -133,6 +150,9 @@ class CheckoutController extends Controller
                 'stage' => $order->stage->value,
                 'stage_label' => $order->stage->label(),
                 'total_rial' => $order->total_rial,
+                'payment_mode' => $order->payment_mode->value,
+                'cheque_portion_rial' => $order->cheque_portion_rial,
+                'cheque_max_days' => $order->cheque_max_days,
                 'payment_due_at' => $order->payment_due_at?->toIso8601String(),
             ],
         ];

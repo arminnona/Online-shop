@@ -20,14 +20,20 @@ final class PaymentInfo
      * پرداخت ندارد و با گزینه جدا اعمال می‌شود). چک فقط اگر گروه
      * `allow_cheque` داشته باشد. گروه خالی یعنی بدون محدودیت گروه.
      *
+     * `$chequeOrder = false` (سفارش نقدی) چک را برمی‌دارد: چک فقط روی
+     * سفارش چکی پذیرفته می‌شود.
+     *
      * @return list<string>
      */
-    public static function allowedMethods(?CustomerGroup $group = null): array
+    public static function allowedMethods(?CustomerGroup $group = null, bool $chequeOrder = true): array
     {
         $allowed = [];
 
         foreach (PaymentMethod::cases() as $method) {
             if ($method === PaymentMethod::Credit) {
+                continue;
+            }
+            if ($method === PaymentMethod::Cheque && ! $chequeOrder) {
                 continue;
             }
             if ($method === PaymentMethod::Cheque && $group !== null && ! $group->allow_cheque) {
@@ -42,7 +48,7 @@ final class PaymentInfo
     /**
      * @return list<array<string, string>>
      */
-    public static function all(?Settings $settings = null, ?CustomerGroup $group = null): array
+    public static function all(?Settings $settings = null, ?CustomerGroup $group = null, bool $chequeOrder = true): array
     {
         $settings ??= app(Settings::class);
 
@@ -51,7 +57,7 @@ final class PaymentInfo
         $methods = [];
 
         foreach (PaymentMethod::cases() as $method) {
-            if (! in_array($method->value, self::allowedMethods($group), true)) {
+            if (! in_array($method->value, self::allowedMethods($group, $chequeOrder), true)) {
                 continue;
             }
 

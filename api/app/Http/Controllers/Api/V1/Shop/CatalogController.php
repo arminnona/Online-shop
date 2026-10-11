@@ -9,6 +9,7 @@ use App\Domain\Catalog\PackageCapacity;
 use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ShopCards;
 use App\Domain\Inventory\FreeStock;
+use App\Domain\Loyalty\ChequeEligibility;
 use App\Domain\Pricing\CheckPurchaseLimits;
 use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
@@ -103,6 +104,7 @@ class CatalogController extends Controller
         private readonly CheckPurchaseLimits $limits,
         private readonly Settings $settings,
         private readonly PackageShares $shares,
+        private readonly ChequeEligibility $eligibility,
     ) {}
 
     /**
@@ -918,15 +920,13 @@ class CatalogController extends Controller
     /**
      * مشتری واردشده‌ای که گروهش `allow_cheque` دارد.
      *
-     * مهمان (که در گروه پیش‌فرض حساب می‌شود) و گروه‌های بدون چک قیمت
-     * چکی نمی‌بینند، حتی اگر کالا قیمت چکی داشته باشد.
+     * مهمان (که در گروه پیش‌فرض حساب می‌شود)، گروه‌های بدون چک و مشتری با
+     * چک برگشتیِ تسویه‌نشده قیمت چکی نمی‌بینند، حتی اگر کالا قیمت چکی
+     * داشته باشد.
      */
     private function canSeeCheque(Request $request): bool
     {
-        $groupId = $request->user()?->customer?->group_id;
-
-        return $groupId !== null
-            && CustomerGroup::query()->whereKey($groupId)->value('allow_cheque') === true;
+        return $this->eligibility->canSeeChequePrices($request->user()?->customer);
     }
 
     /**

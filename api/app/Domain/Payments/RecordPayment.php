@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderStageChange;
 use App\Models\Payment;
 use App\Support\ErrorCode;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,7 +24,10 @@ use Illuminate\Support\Facades\DB;
  * دو قاعده که در خود این کلاس‌اند و نه در کنترلر، چون مشتری و کارمند
  * هر دو پرداخت ثبت می‌کنند و قاعده نباید دو بار نوشته شود:
  *
- *   • **چک فقط برای گروه مجاز** (SPEC بخش ۲).
+ *   • **چک فقط برای گروه مجاز** (SPEC بخش ۲) **و فقط روی سفارش چکی**:
+ *     جمع چک‌های غیررد‌شده از سهم چکی سفارش بیشتر نمی‌شود و سررسید هر
+ *     چک از «تاریخ ثبت سفارش + مدت چک سفارش» جلوتر نیست (LOYALTY_PLAN فاز ۳).
+ *     رزرو سقف چک موقع ثبت سفارش انجام شده، نه اینجا.
  *   • **سفارش پایانی پرداخت نمی‌پذیرد:** پرداخت روی سفارش لغوشده پولی
  *     است که باید همان لحظه برگردد.
  *   • **مبلغ از بدهی بیشتر نمی‌شود،** با احتساب فیش‌های هنوز-بررسی‌نشده
@@ -64,6 +68,7 @@ final class RecordPayment
             $isCredit = $method === PaymentMethod::Credit;
 
             $this->assertWithinPayable($order, $amount);
+            $this->assertChequeTerms($order, $method, $amount, $data);
             $this->assertSayadUnique($method, $data);
 
             if ($isCredit) {
@@ -179,6 +184,64 @@ final class RecordPayment
                     ['method' => ['پرداخت با چک برای این گروه فعال نیست.']],
                 );
             }
+
+            if (! $order->isChequeOrder()) {
+                throw ApiException::unprocessable(
+                    ErrorCode::CHEQUE_NOT_ALLOWED,
+                    'این سفارش نقدی است و چک نمی‌پذیرد؛ چک فقط برای سفارش چکی است.',
+                    ['method' => ['پرداخت با چک روی سفارش نقدی ممکن نیست.']],
+                );
+            }
+        }
+    }
+
+    /**
+     * سهم چکی و سررسید. سفارش قفل است، پس جمع چک‌ها بین دو ثبت هم‌زمان
+     * جابه‌جا نمی‌شود.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertChequeTerms(Order $order, PaymentMethod $method, int $amount, array $data): void
+    {
+        if ($method !== PaymentMethod::Cheque) {
+            return;
+        }
+
+        $existing = (int) Payment::query()
+            ->where('order_id', $order->id)
+            ->where('method', PaymentMethod::Cheque)
+            ->where('status', '<>', PaymentStatus::Rejected->value)
+            ->sum('amount_rial');
+
+        if ($existing + $amount > $order->cheque_portion_rial) {
+            $room = max(0, $order->cheque_portion_rial - $existing);
+
+            throw ApiException::unprocessable(
+                ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+                sprintf('جمع چک‌ها از سهم چکی سفارش (%s ریال) بیشتر می‌شود؛ حداکثر %s ریال.', number_format($order->cheque_portion_rial), number_format($room)),
+                ['amount_rial' => ['مبلغ چک از سهم چکی باقی‌مانده بیشتر است.']],
+                ['cheque_room_rial' => $room],
+            );
+        }
+
+        $due = $data['cheque_due_date'] ?? null;
+
+        if ($due === null || $due === '') {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'تاریخ سررسید چک را وارد کنید.',
+                ['cheque_due_date' => ['تاریخ سررسید لازم است.']],
+            );
+        }
+
+        $latest = $order->placed_at->startOfDay()->addDays((int) $order->cheque_max_days);
+
+        if (CarbonImmutable::parse($due)->startOfDay()->greaterThan($latest)) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                sprintf('سررسید چک نباید از %s (%s روز پس از ثبت سفارش) دیرتر باشد.', $latest->toDateString(), $order->cheque_max_days),
+                ['cheque_due_date' => ['سررسید از مدت مجاز چک بیشتر است.']],
+            );
         }
     }
 

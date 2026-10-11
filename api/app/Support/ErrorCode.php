@@ -79,6 +79,12 @@ final class ErrorCode
 
     public const CHEQUE_NOT_ALLOWED = 'CHEQUE_NOT_ALLOWED';
 
+    /** سفارش چکی خواسته شد ولی بعضی ردیف‌ها قیمت چکی ندارند. */
+    public const CHEQUE_PRICE_MISSING = 'CHEQUE_PRICE_MISSING';
+
+    /** سهم چکی از سقف باقی‌مانده یا مبلغ سفارش بیشتر است. */
+    public const CHEQUE_LIMIT_EXCEEDED = 'CHEQUE_LIMIT_EXCEEDED';
+
     public const PAYMENT_AMOUNT_MISMATCH = 'PAYMENT_AMOUNT_MISMATCH';
 
     // ─── اعتبار ─────────────────────────────────────────────────────

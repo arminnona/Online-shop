@@ -8,6 +8,7 @@ use App\Domain\Catalog\PackageCapacity;
 use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Inventory\FreeStock;
+use App\Domain\Loyalty\ChequeEligibility;
 use App\Domain\Pricing\CheckPurchaseLimits;
 use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
@@ -15,7 +16,6 @@ use App\Exceptions\ApiException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
-use App\Models\CustomerGroup;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\ProductUnit;
@@ -45,12 +45,15 @@ final class CartContents
         private readonly PackageCapacity $capacity,
         private readonly FreeStock $freeStock,
         private readonly Settings $settings,
+        private readonly ChequeEligibility $eligibility,
     ) {}
 
     /**
+     * @param  PaymentType  $mode  `Cheque` یعنی کل سبد با قیمت چکی حساب شود؛ ردیفی که قیمت چکی
+     *                             ندارد با قیمت نقدی می‌ماند (`price->paymentType` نقدی) و ثبت سفارش رد می‌شود.
      * @return list<CartLine>
      */
-    public function lines(Cart $cart, ?Customer $customer): array
+    public function lines(Cart $cart, ?Customer $customer, PaymentType $mode = PaymentType::Cash): array
     {
         $cart->loadMissing(['items.item', 'items.unit']);
 
@@ -69,9 +72,8 @@ final class CartContents
         $groupId = $customer?->group_id;
         $vatRateBp = $this->settings->int('tax.vat_rate_bp');
 
-        // قیمت چکی فقط برای گروهی که چک را مجاز کرده نشان داده می‌شود.
-        $showCheque = $groupId !== null
-            && CustomerGroup::query()->whereKey($groupId)->value('allow_cheque') === true;
+        // قیمت چکی فقط برای مشتریِ گروه مجاز و بدون چک برگشتیِ تسویه‌نشده.
+        $showCheque = $this->eligibility->canSeeChequePrices($customer);
 
         $lines = [];
         $totals = $this->quantityTotals($cart);
@@ -84,7 +86,7 @@ final class CartContents
                 continue;
             }
 
-            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals, $showCheque);
+            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals, $showCheque, $mode);
         }
 
         return $lines;
@@ -186,11 +188,15 @@ final class CartContents
         int $vatRateBp,
         array $totals,
         bool $showCheque = false,
+        PaymentType $mode = PaymentType::Cash,
     ): CartLine {
         $factor = $this->factor($item, $row->unit_id);
         $baseQty = $row->qty * $factor;
 
-        $price = $this->resolvePrice->for($item, $groupId, $baseQty);
+        $price = ($mode === PaymentType::Cheque
+            ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque)
+            : null)
+            ?? $this->resolvePrice->for($item, $groupId, $baseQty);
         $gross = $price->unitPriceRial * $baseQty;
 
         $vat = $this->vat($item, $gross, $row->qty, $vatRateBp);
@@ -211,7 +217,7 @@ final class CartContents
             vatRial: $vat['vat'],
             available: $available,
             problem: $this->problem($item, $baseQty, $available, $groupId, $customer, $totals),
-            chequePrice: $showCheque
+            chequePrice: ($showCheque || $mode === PaymentType::Cheque)
                 ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque)
                 : null,
         );

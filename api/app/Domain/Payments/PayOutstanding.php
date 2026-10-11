@@ -130,6 +130,25 @@ final class PayOutstanding
                     );
                 }
 
+                // چک روی سفارش چکی از «سهم چکیِ هنوز چک‌نشده» بیشتر نمی‌شود؛
+                // باقیِ بدهی با روش دیگری پرداخت می‌شود.
+                if ($method === PaymentMethod::Cheque) {
+                    $room = max(0, $order->cheque_portion_rial - (int) Payment::query()
+                        ->where('order_id', $order->id)
+                        ->where('method', PaymentMethod::Cheque)
+                        ->where('status', '<>', PaymentStatus::Rejected->value)
+                        ->sum('amount_rial'));
+                    $remaining = min($remaining, $room);
+
+                    if ($remaining <= 0 && $order->isChequeOrder()) {
+                        throw ApiException::unprocessable(
+                            ErrorCode::PAYMENT_AMOUNT_MISMATCH,
+                            'سهم چکی این سفارش پر شده؛ باقی بدهی را با روش دیگری بپردازید.',
+                            ['method' => ['سهم چکی پر است.']],
+                        );
+                    }
+                }
+
                 $remainderPayment = ($this->recordPayment)(
                     order: $order,
                     method: $method,

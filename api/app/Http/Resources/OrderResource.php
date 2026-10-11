@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Domain\Identity\Permissions;
+use App\Domain\Loyalty\ChequeExposure;
 use App\Models\CreditEntry;
 use App\Models\Order;
 use App\Models\OrderAllocation;
@@ -61,6 +62,12 @@ final class OrderResource
 
             'is_overdue' => $order->isOverdue(),
             'has_uncleared_cheque' => $order->hasUnclearedCheque(),
+
+            // سفارش چکی: سهم چکی، مدت چک و مصرف فعلیِ سقف (۰ برای نقدی/لغوشده)
+            'payment_mode' => $order->payment_mode->value,
+            'cheque_portion_rial' => $order->cheque_portion_rial,
+            'cheque_max_days' => $order->cheque_max_days,
+            'cheque_exposure_rial' => app(ChequeExposure::class)->forOrder($order),
 
             // کانبان با همین دکمه‌ها را می‌سازد، نه با فهرست دستی —
             // همان دلیلی که `full()` این فیلد را دارد.
@@ -132,8 +139,8 @@ final class OrderResource
 
             // شماره کارت، گیرنده چک و توضیح هر روش پرداخت
             // روش‌ها بر پایه گروه سفارش: چک برای گروه بی‌چک نیست.
-            'allowed_methods' => PaymentInfo::allowedMethods($order->group),
-            'payment_info' => ['methods' => PaymentInfo::all(null, $order->group)],
+            'allowed_methods' => PaymentInfo::allowedMethods($order->group, $order->isChequeOrder()),
+            'payment_info' => ['methods' => PaymentInfo::all(null, $order->group, $order->isChequeOrder())],
 
             'lines' => $order->lines->map(fn (OrderLine $line): array => self::line($line, $withOwnership, $order->earningsRecognized()))->all(),
             'payments' => $order->payments->map(fn (Payment $p): array => self::payment($p, $forAccount))->all(),
@@ -171,6 +178,7 @@ final class OrderResource
             'compare_at_rial' => $line->compare_at_rial,
             'price_source' => $line->price_source->value,
             'price_source_label' => $line->price_source->label(),
+            'price_type' => $line->price_type->value,
 
             'gross_rial' => $line->gross_rial,
             'net_rial' => $line->net_rial,

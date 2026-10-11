@@ -10,6 +10,7 @@ use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Exceptions\ApiException;
 use App\Models\CreditEntry;
+use App\Models\LoyaltyLevel;
 use App\Models\Order;
 use App\Models\OrderAllocation;
 use App\Models\OrderStageChange;
@@ -180,11 +181,14 @@ final class AdvanceStage
             return;
         }
 
-        $order->loadMissing('group');
+        // اجازه ارسال پیش از پاس شدن چک از **سطح** مشتری می‌آید، نه گروه
+        // (LOYALTY_PLAN تصمیم ۳). ستون گروه دیگر خوانده نمی‌شود.
+        $order->loadMissing('customer.level');
+        $level = $order->customer->level ?? LoyaltyLevel::base();
 
-        if (! $order->group->ship_before_cheque_clears) {
+        if (! $level->ship_before_cheque_clears) {
             throw ApiException::conflict(
-                'چک این سفارش نقد نشده و گروه این مشتری اجازه ارسال پیش از پاس شدن چک را ندارد.',
+                'چک این سفارش نقد نشده و سطح این مشتری اجازه ارسال پیش از پاس شدن چک را ندارد.',
                 ErrorCode::CHEQUE_NOT_ALLOWED,
             );
         }
