@@ -34,6 +34,8 @@ final class SettingRules
             'inventory.default_allocation_strategy' => ['required', Rule::enum(AllocationStrategyType::class)],
             'tax.vat_rate_bp' => ['required', 'integer', 'min:0', 'max:10000'],
             'shipping.flat_rial', 'orders.min_total_rial' => ['required', 'integer', 'min:0', 'max:'.self::MAX_RIAL],
+            // سقف، جلوی تایپ اشتباه صفرهای اضافه را می‌گیرد.
+            'loyalty.points_per_million_rial', 'loyalty.penalty_points_per_day' => ['required', 'integer', 'min:0', 'max:1000000'],
             'brand.name' => ['nullable', 'string', 'max:60'],
             'brand.tagline' => ['nullable', 'string', 'max:120'],
             'brand.primary_color', 'theme.shop_color', 'theme.admin_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],

@@ -40,6 +40,13 @@ final class Permissions
 
     public const CUSTOMER_GROUPS_EDIT = 'customer_groups.edit';
 
+    // ─── سطح و امتیاز ───────────────────────────────────────────────
+    public const LOYALTY_VIEW = 'loyalty.view';
+
+    public const LOYALTY_MANAGE = 'loyalty.manage';
+
+    public const LOYALTY_ADJUST = 'loyalty.adjust';
+
     // ─── انبار ──────────────────────────────────────────────────────
     public const INVENTORY_VIEW = 'inventory.view';
 
@@ -127,6 +134,10 @@ final class Permissions
             self::CUSTOMERS_EDIT => 'ویرایش مشتری و درصد اعتبار',
             self::CUSTOMER_GROUPS_EDIT => 'ویرایش گروه‌های مشتری',
 
+            self::LOYALTY_VIEW => 'دیدن سطح‌ها و امتیاز مشتری‌ها',
+            self::LOYALTY_MANAGE => 'مدیریت سطح‌ها، قفل سطح و سقف چک مشتری',
+            self::LOYALTY_ADJUST => 'تغییر دستی امتیاز مشتری',
+
             self::INVENTORY_VIEW => 'دیدن موجودی',
             self::INVENTORY_RECEIVE => 'ثبت رسید ورود',
             self::INVENTORY_ADJUST => 'اصلاح موجودی',
@@ -183,6 +194,7 @@ final class Permissions
                 self::PRICES_VIEW, self::PRICES_EDIT,
                 self::FESTIVALS_EDIT, self::LIMITS_EDIT,
                 self::CUSTOMERS_VIEW, self::CUSTOMERS_EDIT, self::CUSTOMER_GROUPS_EDIT,
+                self::LOYALTY_VIEW, self::LOYALTY_MANAGE, self::LOYALTY_ADJUST,
                 self::ORDERS_VIEW, self::ORDERS_CONFIRM, self::ORDERS_CANCEL, self::ORDERS_RETURN,
                 self::INVENTORY_VIEW, self::INVENTORY_VIEW_COSTS,
                 self::REPORTS_SALES,
@@ -195,7 +207,7 @@ final class Permissions
                 self::PARTNERS_VIEW, self::SETTLEMENTS_MANAGE,
                 self::OWNERSHIP_VIEW, self::OWNERSHIP_TRANSFER,
                 self::CREDIT_VIEW,
-                self::CUSTOMERS_VIEW,
+                self::CUSTOMERS_VIEW, self::LOYALTY_VIEW,
                 self::REPORTS_FINANCE, self::REPORTS_SALES,
             ],
 

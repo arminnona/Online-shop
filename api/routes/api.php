@@ -12,8 +12,10 @@ use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\CreditController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\CustomerGroupController;
+use App\Http\Controllers\Api\V1\Admin\CustomerLoyaltyController;
 use App\Http\Controllers\Api\V1\Admin\ExcelController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
+use App\Http\Controllers\Api\V1\Admin\LoyaltyLevelController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
 use App\Http\Controllers\Api\V1\Admin\OrderController;
 use App\Http\Controllers\Api\V1\Admin\OwnerController;
@@ -614,6 +616,51 @@ Route::prefix('v1')->group(function (): void {
                     Route::post('{review}/approve', [AdminReviewController::class, 'approve'])->name('approve');
                     Route::post('{review}/reject', [AdminReviewController::class, 'reject'])->name('reject');
                     Route::delete('{review}', [AdminReviewController::class, 'destroy'])->name('destroy');
+                });
+
+            /*
+             | ─── سطح و امتیاز مشتری ──────────────────────────────
+             |
+             | سطح‌ها (مدیریت)، دفتر امتیاز و تغییر دستی امتیاز، و قفل سطح
+             | و سقف چک هر مشتری. سه دسترسی جداست: دیدن، مدیریت سطح و
+             | تنظیم مشتری، و تغییر دستی امتیاز.
+             |
+             | @see docs/LOYALTY_PLAN.md
+             */
+            Route::prefix('loyalty/levels')->name('loyalty.levels.')->group(function (): void {
+                Route::get('/', [LoyaltyLevelController::class, 'index'])
+                    ->middleware('permission:loyalty.view')
+                    ->name('index');
+
+                Route::post('/', [LoyaltyLevelController::class, 'store'])
+                    ->middleware('permission:loyalty.manage')
+                    ->name('store');
+
+                Route::put('{level}', [LoyaltyLevelController::class, 'update'])
+                    ->middleware('permission:loyalty.manage')
+                    ->whereNumber('level')
+                    ->name('update');
+
+                Route::delete('{level}', [LoyaltyLevelController::class, 'destroy'])
+                    ->middleware('permission:loyalty.manage')
+                    ->whereNumber('level')
+                    ->name('destroy');
+            });
+
+            Route::prefix('customers/{customer}')->name('customers.')
+                ->where(['customer' => '[0-9]+'])
+                ->group(function (): void {
+                    Route::get('points', [CustomerLoyaltyController::class, 'points'])
+                        ->middleware('permission:loyalty.view')
+                        ->name('points');
+
+                    Route::post('points', [CustomerLoyaltyController::class, 'adjust'])
+                        ->middleware('permission:loyalty.adjust')
+                        ->name('points.adjust');
+
+                    Route::put('loyalty', [CustomerLoyaltyController::class, 'update'])
+                        ->middleware('permission:loyalty.manage')
+                        ->name('loyalty.update');
                 });
 
             /*

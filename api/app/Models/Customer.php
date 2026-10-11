@@ -26,8 +26,12 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string|null $national_id
  * @property string|null $economic_code
  * @property string|null $note
+ * @property int|null $level_id
+ * @property bool $level_locked
+ * @property int|null $cheque_limit_override_rial
  * @property-read User $user
  * @property-read CustomerGroup $group
+ * @property-read LoyaltyLevel|null $level
  */
 class Customer extends Model
 {
@@ -43,6 +47,9 @@ class Customer extends Model
         'national_id',
         'economic_code',
         'note',
+        'level_id',
+        'level_locked',
+        'cheque_limit_override_rial',
     ];
 
     /**
@@ -52,7 +59,26 @@ class Customer extends Model
     {
         return [
             'credit_rate_bp' => 'integer',
+            'level_id' => 'integer',
+            'level_locked' => 'boolean',
+            'cheque_limit_override_rial' => 'integer',
         ];
+    }
+
+    /**
+     * @return BelongsTo<LoyaltyLevel, $this>
+     */
+    public function level(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyLevel::class, 'level_id');
+    }
+
+    /**
+     * @return HasMany<PointsEntry, $this>
+     */
+    public function pointsEntries(): HasMany
+    {
+        return $this->hasMany(PointsEntry::class)->orderByDesc('id');
     }
 
     /**
@@ -122,7 +148,8 @@ class Customer extends Model
     }
 
     /**
-     * گروه و درصد اعتبار روی قیمت و پول اثر دارند، پس تغییرشان ثبت می‌شود.
+     * گروه و درصد اعتبار روی قیمت و پول اثر دارند، و سطح و سقف چک روی
+     * اعتماد مالی؛ پس تغییرشان ثبت می‌شود.
      *
      * @see docs/SPEC.md بخش ۱۷
      */
@@ -130,7 +157,10 @@ class Customer extends Model
     {
         return LogOptions::defaults()
             // کد ملی و موبایل در لاگ ذخیره نمی‌شوند.
-            ->logOnly(['group_id', 'credit_rate_bp', 'invoice_name'])
+            ->logOnly([
+                'group_id', 'credit_rate_bp', 'invoice_name',
+                'level_id', 'level_locked', 'cheque_limit_override_rial',
+            ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('customer');

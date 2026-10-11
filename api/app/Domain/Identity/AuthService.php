@@ -7,6 +7,7 @@ namespace App\Domain\Identity;
 use App\Exceptions\ApiException;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\LoyaltyLevel;
 use App\Models\User;
 use App\Support\ErrorCode;
 use Illuminate\Support\Facades\Auth;
@@ -195,6 +196,7 @@ final readonly class AuthService
             'user_id' => $user->id,
             'group_id' => CustomerGroup::default()->id,
             'credit_rate_bp' => 0,
+            'level_id' => LoyaltyLevel::base()->id,
         ]);
 
         $user->assignRole(Roles::CUSTOMER);
