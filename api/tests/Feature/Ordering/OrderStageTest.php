@@ -632,7 +632,7 @@ it('blocks shipping when a cheque bounced after the order was confirmed', functi
     expect($this->order->fresh()->stage)->toBe(OrderStage::Packing);
 });
 
-it('blocks closing while a cheque is uncleared and keeps the credit pending', function (): void {
+it('blocks closing while a cheque is uncleared and gives no credit until it clears', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
 
@@ -654,10 +654,13 @@ it('blocks closing while a cheque is uncleared and keeps the credit pending', fu
         expect($exception->errorCode)->toBe(ErrorCode::CHEQUE_NOT_ALLOWED);
     }
 
-    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Pending);
+    // چک هنوز پاس نشده: اعتباری ساخته نشده است، نه «در انتظار» و نه قابل‌خرج.
+    expect(CreditEntry::query()->count())->toBe(0);
 
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Cleared);
+
+    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Pending);
 
     ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن');
 
@@ -685,8 +688,7 @@ it('blocks closing when a cheque bounced after delivery', function (): void {
     expect(fn () => ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن'))
         ->toThrow(ApiException::class);
 
-    // چک برگشت خورد: پرداخت کامل نیست، سود پس گرفته شد و اعتبار «در
-    // انتظار» هم برگشت (پیش‌تر در انتظار می‌ماند).
-    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Reversed)
+    // چک برگشت خورد: پرداخت کامل نیست؛ سود و اعتبار هیچ‌وقت ساخته نشدند.
+    expect(CreditEntry::query()->count())->toBe(0)
         ->and($this->order->fresh()->profit_recognized_at)->toBeNull();
 });

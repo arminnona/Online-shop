@@ -85,7 +85,7 @@ it('recognises profit and pending credit once the order is fully paid', function
         ->and($entry->amount_rial)->toBe($this->order->fresh()->earned_credit_rial);
 });
 
-it('takes profit and pending credit back when the approved cheque bounces', function (): void {
+it('recognises profit and credit only once the cheque has cleared', function (): void {
     CustomerGroup::query()->whereKey($this->order->group_id)->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
 
@@ -96,17 +96,43 @@ it('takes profit and pending credit back when the approved cheque bounces', func
     ]);
     $this->review->approve($cheque);
 
-    expect(OwnerBalance::of($this->owner->id)['earned_rial'])->toBeGreaterThan(0)
+    // چک تأییدشده در پرداخت می‌آید، ولی پول نرسیده: نه سود، نه اعتبار.
+    expect($this->order->fresh()->paid_rial)->toBe($this->order->total_rial)
+        ->and($this->order->fresh()->profit_recognized_at)->toBeNull()
+        ->and(OwnerBalance::of($this->owner->id)['earned_rial'])->toBe(0)
+        ->and(CreditEntry::query()->count())->toBe(0);
+
+    app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Deposited);
+
+    expect($this->order->fresh()->profit_recognized_at)->toBeNull()
+        ->and(CreditEntry::query()->count())->toBe(0);
+
+    app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Cleared);
+
+    expect($this->order->fresh()->profit_recognized_at)->not->toBeNull()
+        ->and(OwnerBalance::of($this->owner->id)['earned_rial'])->toBeGreaterThan(0)
         ->and(CreditEntry::query()->where('status', CreditStatus::Pending)->count())->toBe(1);
+});
+
+it('never recognises anything for a cheque that bounces, and does after the debt is repaid', function (): void {
+    CustomerGroup::query()->whereKey($this->order->group_id)->update(['allow_cheque' => true]);
+    $this->order = makeChequeOrder($this->order);
+
+    $cheque = ($this->record)($this->order->fresh(), PaymentMethod::Cheque, [
+        'amount_rial' => $this->order->total_rial,
+        'cheque_number' => '1',
+        'cheque_due_date' => now()->addMonth()->toDateString(),
+    ]);
+    $this->review->approve($cheque);
 
     app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Deposited);
     app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Bounced);
 
     expect(OwnerBalance::of($this->owner->id)['earned_rial'])->toBe(0)
         ->and($this->order->fresh()->profit_recognized_at)->toBeNull()
-        ->and(CreditEntry::query()->where('status', CreditStatus::Reversed)->count())->toBe(1);
+        ->and(CreditEntry::query()->count())->toBe(0);
 
-    // پرداخت دوباره: دوباره شناخته می‌شود و اعتبار تازه ساخته می‌شود.
+    // بدهی با پرداخت تازه تسویه می‌شود؛ حالا سود و اعتبار شناخته می‌شوند.
     $this->review->approve(($this->pay)($this->order->fresh()->total_rial));
 
     expect(OwnerBalance::of($this->owner->id)['earned_rial'])->toBeGreaterThan(0)

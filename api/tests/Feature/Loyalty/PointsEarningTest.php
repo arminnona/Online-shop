@@ -147,8 +147,8 @@ describe('cheque orders', function (): void {
         $this->updateCheque = app(UpdateChequeStatus::class);
     });
 
-    it('earns only after the cheque clears, though profit is recognized at approval', function (): void {
-        expect($this->order->fresh()->profit_recognized_at)->not->toBeNull()
+    it('earns points and recognizes profit only after the cheque clears', function (): void {
+        expect($this->order->fresh()->profit_recognized_at)->toBeNull()
             ->and(PointsEntry::query()->count())->toBe(0);
 
         ($this->updateCheque)($this->chequePayment->fresh(), ChequeStatus::Deposited);
@@ -156,7 +156,8 @@ describe('cheque orders', function (): void {
 
         ($this->updateCheque)($this->chequePayment->fresh(), ChequeStatus::Cleared);
 
-        expect(PointsEntry::query()->sole()->points)->toBe(($this->expected)($this->order->total_rial));
+        expect($this->order->fresh()->profit_recognized_at)->not->toBeNull()
+            ->and(PointsEntry::query()->sole()->points)->toBe(($this->expected)($this->order->total_rial));
     });
 
     it('never earns for a cheque that bounces', function (): void {
