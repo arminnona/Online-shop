@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\Account\LoyaltyController as AccountLoyaltyController;
 use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Account\ReviewController as AccountReviewController;
@@ -203,6 +204,9 @@ Route::prefix('v1')->group(function (): void {
             });
 
             Route::get('dashboard', [ProfileController::class, 'dashboard'])->name('dashboard');
+
+            // سطح، امتیاز و سقف چک (فقط خواندنی)
+            Route::get('loyalty', [AccountLoyaltyController::class, 'show'])->name('loyalty');
 
             /*
              | کیف اعتبار: مانده و دفتر.

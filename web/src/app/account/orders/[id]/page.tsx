@@ -17,13 +17,15 @@ import {
   useAccountOrder,
   usePayOrder,
   useWallet,
+  type AccountOrderDetail as OrderDetail,
   type PayOrderInput,
 } from "@/lib/api/account";
 import { errorMessage, fieldError } from "@/lib/api/errors";
-import { stageTone, type OrderDetail } from "@/lib/api/orders";
+import { stageTone } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
 import { jalaliIsoToGregorianIso } from "@/lib/jalali";
 import {
+  formatJalaliDate,
   formatJalaliDateTime,
   formatToman,
   toEnglishDigits,
@@ -112,6 +114,32 @@ export default function AccountOrderPage() {
           />
         </dl>
 
+        <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+          <Cell
+            label="نوع پرداخت"
+            value={data.payment_mode === "cheque" ? "چکی" : "نقدی"}
+          />
+          {data.payment_mode === "cheque" && (
+            <>
+              <Cell label="سهم چکی" value={formatToman(data.cheque_portion_rial)} />
+              <Cell
+                label="مدت چک"
+                value={
+                  data.cheque_max_days === null
+                    ? "—"
+                    : `حداکثر ${toPersianDigits(data.cheque_max_days)} روز پس از ثبت`
+                }
+              />
+            </>
+          )}
+        </dl>
+
+        {data.awaiting_cheque_settlement && (
+          <Alert tone="info">
+            در انتظار پاس شدن چک: سفارش ارسال شده است و پس از پاس شدن چک‌ها بسته می‌شود.
+          </Alert>
+        )}
+
         {data.cancel_reason !== null && (
           <Alert tone="error">دلیل لغو: {data.cancel_reason}</Alert>
         )}
@@ -152,6 +180,24 @@ function Cell({
   );
 }
 
+/**
+ * آخرین سررسید مجاز چک، به‌صورت `YYYY-MM-DD` به وقت تهران:
+ * تاریخ ثبت سفارش + مدت چک (همان `RecordPayment::assertChequeTerms`).
+ */
+function chequeLatestDate(order: OrderDetail): string | null {
+  if (order.payment_mode !== "cheque" || order.cheque_max_days === null) return null;
+
+  const placed = new Date(order.placed_at);
+  placed.setUTCDate(placed.getUTCDate() + order.cheque_max_days);
+
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(placed);
+}
+
 /* ─── ثبت پرداخت ─────────────────────────────────────────────────── */
 
 /**
@@ -171,7 +217,7 @@ function PayForm({ order }: { order: OrderDetail }) {
   const pay = usePayOrder(order.id);
   const wallet = useWallet();
 
-  const [method, setMethod] = useState<RemainderMethod>("receipt");
+  const [pickedMethod, setMethod] = useState<RemainderMethod>("receipt");
   const [reference, setReference] = useState("");
   const [cardLast4, setCardLast4] = useState("");
   const [chequeNumber, setChequeNumber] = useState("");
@@ -188,7 +234,14 @@ function PayForm({ order }: { order: OrderDetail }) {
   const availableCredit = wallet.data?.available_rial ?? 0;
   const creditToApply = useCredit ? Math.min(order.outstanding_rial, availableCredit) : 0;
   const remaining = order.outstanding_rial - creditToApply;
-  const needsDocument = method === "receipt" || method === "cheque";
+  // چک فقط روی سفارش چکی و تا سهم چکیِ هنوز چک‌نشده؛ مبلغ چک را سرور
+  // `min(باقیمانده، سهم باقی‌مانده)` می‌گیرد و باقی با روش دیگری می‌رود.
+  const chequeUsed = order.payments
+    .filter((payment) => payment.method === "cheque" && payment.status !== "rejected")
+    .reduce((sum, payment) => sum + payment.amount_rial, 0);
+  const chequeRoom = Math.max(0, order.cheque_portion_rial - chequeUsed);
+  const chequeAmount = Math.min(remaining, chequeRoom);
+  const chequeLatest = chequeLatestDate(order);
 
   const previewUrl = useMemo(
     () => (documentFile === null ? null : URL.createObjectURL(documentFile)),
@@ -206,7 +259,17 @@ function PayForm({ order }: { order: OrderDetail }) {
     { value: "receipt" as const, label: "فیش بانکی" },
     { value: "card_transfer" as const, label: "کارت‌به‌کارت" },
     { value: "cheque" as const, label: "چک" },
-  ].filter((one) => order.allowed_methods.includes(one.value));
+  ].filter(
+    (one) =>
+      order.allowed_methods.includes(one.value) &&
+      (one.value !== "cheque" || (order.payment_mode === "cheque" && chequeRoom > 0)),
+  );
+
+  // اگر روش انتخاب‌شده دیگر مجاز نیست (سهم چکی پر شد)، به فیش برمی‌گردیم.
+  const method: RemainderMethod = methods.some((one) => one.value === pickedMethod)
+    ? pickedMethod
+    : (methods[0]?.value ?? "receipt");
+  const needsDocument = method === "receipt" || method === "cheque";
 
   const submit = () => {
     if (remaining > 0 && needsDocument && documentFile === null) {
@@ -215,16 +278,39 @@ function PayForm({ order }: { order: OrderDetail }) {
     }
 
     if (documentFile !== null && documentFile.size > MAX_DOCUMENT_BYTES) {
-      setLocalError({ field: "document", message: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد." });
+      setLocalError({
+        field: "document",
+        message: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد.",
+      });
       return;
     }
 
     // سرور تاریخ میلادی می‌خواهد؛ انتخاب‌گر شمسی است.
     const dueDateGregorian =
-      method === "cheque" && remaining > 0 ? jalaliIsoToGregorianIso(chequeDueDate) : null;
+      method === "cheque" && remaining > 0
+        ? jalaliIsoToGregorianIso(chequeDueDate)
+        : null;
 
     if (method === "cheque" && remaining > 0 && dueDateGregorian === null) {
-      setLocalError({ field: "cheque_due_date", message: "تاریخ سررسید چک را انتخاب کنید." });
+      setLocalError({
+        field: "cheque_due_date",
+        message: "تاریخ سررسید چک را انتخاب کنید.",
+      });
+      return;
+    }
+
+    // همان قاعده‌ی سرور: سررسید حداکثر «تاریخ ثبت + مدت چک».
+    if (
+      method === "cheque" &&
+      remaining > 0 &&
+      dueDateGregorian !== null &&
+      chequeLatest !== null &&
+      dueDateGregorian > chequeLatest
+    ) {
+      setLocalError({
+        field: "cheque_due_date",
+        message: `سررسید چک نباید از ${formatJalaliDate(`${chequeLatest}T12:00:00+03:30`)} (${toPersianDigits(order.cheque_max_days ?? 0)} روز پس از ثبت سفارش) دیرتر باشد.`,
+      });
       return;
     }
 
@@ -341,6 +427,29 @@ function PayForm({ order }: { order: OrderDetail }) {
               </button>
             ))}
           </div>
+
+          {method === "cheque" && (
+            <Alert tone="info">
+              <p>
+                مبلغ این چک{" "}
+                <span className="font-bold" data-numeric>
+                  {formatToman(chequeAmount)}
+                </span>{" "}
+                است (سهم چکی باقی‌مانده: {formatToman(chequeRoom)}).
+                {chequeAmount < remaining &&
+                  " باقی بدهی را با فیش یا کارت‌به‌کارت می‌پردازید."}
+              </p>
+              {order.cheque_max_days !== null && (
+                <p className="mt-1">
+                  سررسید چک حداکثر {toPersianDigits(order.cheque_max_days)} روز بعد از ثبت
+                  سفارش
+                  {chequeLatest !== null &&
+                    ` (تا ${formatJalaliDate(`${chequeLatest}T12:00:00+03:30`)})`}{" "}
+                  است.
+                </p>
+              )}
+            </Alert>
+          )}
 
           <PaymentInfoCard
             method={method}
@@ -574,7 +683,14 @@ function Lines({ order }: { order: OrderDetail }) {
         {order.lines.map((line) => (
           <li key={line.id} className="space-y-1 p-3 text-sm">
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="min-w-0 flex-1 font-medium">{line.item_name}</span>
+              <span className="min-w-0 flex-1 font-medium">
+                {line.item_name}
+                {line.price_type === "cheque" && (
+                  <Badge tone="brand" className="ms-2">
+                    قیمت چکی
+                  </Badge>
+                )}
+              </span>
 
               <span className="text-ink-muted" data-numeric>
                 {toPersianDigits(line.qty)} {line.unit_name ?? "عدد"}

@@ -10,7 +10,11 @@ import {
   IconTruck,
   IconWallet,
 } from "@/components/shop/icons";
-import { Price } from "@/components/shop/price";
+import {
+  PaymentModeSwitch,
+  useEffectivePaymentMode,
+} from "@/components/shop/payment-mode-switch";
+import { ChequePriceLine, Price } from "@/components/shop/price";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,6 +25,7 @@ import {
   useUpdateCartLine,
   type CartLine,
   type CartTotals,
+  type ChequeQuote,
 } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { itemHref } from "@/lib/api/shop";
@@ -52,6 +57,7 @@ export default function CartPage() {
 
   const lines = cart.data?.lines ?? [];
   const totals = cart.data?.totals;
+  const cheque = cart.data?.cheque ?? null;
 
   if (lines.length === 0) {
     return <EmptyCart />;
@@ -95,7 +101,9 @@ export default function CartPage() {
           ))}
         </ul>
 
-        {totals !== undefined && <Summary totals={totals} signedIn={user !== null} />}
+        {totals !== undefined && (
+          <Summary totals={totals} cheque={cheque} signedIn={user !== null} />
+        )}
       </div>
     </div>
   );
@@ -157,8 +165,7 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
 
   // تعداد تایپ‌شده با خروج از فیلد یا Enter ثبت می‌شود، نه با هر کلید.
   const [draft, setDraft] = useState<string | null>(null);
-  const setQty = (qty: number) =>
-    update.mutate({ lineId: line.id, qty }, { onError });
+  const setQty = (qty: number) => update.mutate({ lineId: line.id, qty }, { onError });
   const commit = () => {
     if (draft === null) return;
     const value = Math.floor(Number(toEnglishDigits(draft)));
@@ -191,11 +198,20 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
           )}
         </div>
 
-        <Price
-          rial={line.unit_price_rial}
-          compareAtRial={line.compare_at_rial}
-          size="sm"
-        />
+        <div className="space-y-0.5">
+          <Price
+            rial={line.unit_price_rial}
+            compareAtRial={line.compare_at_rial}
+            size="sm"
+            labeled={line.cheque_price != null}
+          />
+          {line.cheque_price != null && (
+            <ChequePriceLine
+              rial={line.cheque_price.unit_price_rial}
+              maxDays={line.cheque_price.max_cheque_days}
+            />
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -274,12 +290,25 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
   );
 }
 
-function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }) {
+function Summary({
+  totals,
+  cheque,
+  signedIn,
+}: {
+  totals: CartTotals;
+  cheque: ChequeQuote | null;
+  signedIn: boolean;
+}) {
+  const [mode] = useEffectivePaymentMode(cheque);
+  const chequeTotal = mode === "cheque" ? (cheque?.cheque_total_rial ?? null) : null;
+
   const blocked =
     totals.below_minimum || totals.items_gross_rial === 0 || totals.has_problem;
 
   return (
     <aside className="space-y-3 lg:sticky lg:top-40">
+      {signedIn && <PaymentModeSwitch cheque={cheque} />}
+
       <div className="glass-card bg-brand-tint border-brand-line space-y-3 rounded-3xl p-4">
         <h2 className="font-bold">جمع سفارش</h2>
 
@@ -292,12 +321,36 @@ function Summary({ totals, signedIn }: { totals: CartTotals; signedIn: boolean }
           <Line label="هزینه ارسال" rial={totals.shipping_rial} />
 
           <div className="border-line flex items-baseline justify-between border-t pt-3">
-            <dt className="font-medium">قابل پرداخت</dt>
-            <dd className="text-brand-fg text-lg font-bold" data-numeric>
+            <dt className="font-medium">
+              {chequeTotal === null ? "قابل پرداخت" : "جمع نقدی"}
+            </dt>
+            <dd
+              className={cn(
+                "text-lg font-bold",
+                chequeTotal === null ? "text-brand-fg" : "text-ink-muted text-sm",
+              )}
+              data-numeric
+            >
               {formatToman(totals.total_rial)}
             </dd>
           </div>
+
+          {chequeTotal !== null && (
+            <div className="flex items-baseline justify-between">
+              <dt className="font-medium">جمع با قیمت چکی</dt>
+              <dd className="text-brand-fg text-lg font-bold" data-numeric>
+                {formatToman(chequeTotal)}
+              </dd>
+            </div>
+          )}
         </dl>
+
+        {chequeTotal !== null && (
+          <p className="text-ink-muted text-xs leading-6">
+            در خرید چکی، کل سفارش با قیمت چکی حساب می‌شود؛ ردیف‌های بالا قیمت نقدی‌اند.
+            سهم چکی را در مرحله بعد انتخاب می‌کنید.
+          </p>
+        )}
 
         {totals.below_minimum && (
           <Alert tone="warning">

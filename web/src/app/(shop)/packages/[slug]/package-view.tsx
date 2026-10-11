@@ -222,7 +222,7 @@ export function PackageView({
 
         <div
           id="buy"
-          className="mt-6 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0"
+          className="mt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0"
         >
           <div className="space-y-4 lg:sticky lg:top-36">
             <BuyBox
@@ -235,6 +235,7 @@ export function PackageView({
               unitName="پکیج"
               creditPerUnitRial={item.credit_per_unit_rial}
               remainingThisMonth={item.limits.remaining_this_month}
+              chequePrice={item.cheque_price ?? null}
             />
 
             <ul className="glass-card divide-line divide-y rounded-3xl">
@@ -261,6 +262,7 @@ export function PackageView({
         unitPriceRial={item.unit_price_rial}
         compareAtRial={item.compare_at_rial}
         isAvailable={item.is_available}
+        chequePrice={item.cheque_price ?? null}
       />
     </div>
   );

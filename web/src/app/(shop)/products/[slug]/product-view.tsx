@@ -179,50 +179,50 @@ export function ProductView({
             />
           </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {item.rating.count > 0 && (
-                <span className="text-ink-muted flex items-center gap-1.5 text-sm">
-                  <IconStar className="size-4 fill-amber-400 text-amber-400" />
-                  {toPersianDigits(item.rating.average.toFixed(1))}
-                  <span className="opacity-70">
-                    ({toPersianDigits(item.rating.count)} نظر)
-                  </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {item.rating.count > 0 && (
+              <span className="text-ink-muted flex items-center gap-1.5 text-sm">
+                <IconStar className="size-4 fill-amber-400 text-amber-400" />
+                {toPersianDigits(item.rating.average.toFixed(1))}
+                <span className="opacity-70">
+                  ({toPersianDigits(item.rating.count)} نظر)
                 </span>
-              )}
+              </span>
+            )}
 
-              {item.brand !== null && (
-                <span className="text-ink-muted text-sm">
-                  برند: <span className="text-ink font-medium">{item.brand}</span>
-                </span>
-              )}
+            {item.brand !== null && (
+              <span className="text-ink-muted text-sm">
+                برند: <span className="text-ink font-medium">{item.brand}</span>
+              </span>
+            )}
 
-              {/*
+            {/*
                 موجودی اینجا هم می‌آید با اینکه جعبه خرید هم داردش: آن
                 یکی کنار دکمه است و این یکی کنار نام — مشتری پیش از
                 اسکرول باید بداند اصلاً خریدنی هست یا نه.
               */}
-              <span
-                className={cn(
-                  "flex items-center gap-1.5 text-sm",
-                  item.is_available
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-ink-muted",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    item.is_available ? "bg-emerald-500" : "bg-ink-muted",
-                  )}
-                />
-                {item.is_available ? "موجود" : "ناموجود"}
-              </span>
-
-              {item.is_tax_exempt && (
-                <span className="pill bg-page-tint text-ink-muted">معاف از مالیات</span>
+            <span
+              className={cn(
+                "flex items-center gap-1.5 text-sm",
+                item.is_available
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-ink-muted",
               )}
-            </div>
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "size-1.5 rounded-full",
+                  item.is_available ? "bg-emerald-500" : "bg-ink-muted",
+                )}
+              />
+              {item.is_available ? "موجود" : "ناموجود"}
+            </span>
+
+            {item.is_tax_exempt && (
+              <span className="pill bg-page-tint text-ink-muted">معاف از مالیات</span>
+            )}
+          </div>
         </div>
 
         <hr className="rule-fade" />
@@ -264,7 +264,7 @@ export function ProductView({
 
         <div
           id="buy"
-          className="mt-6 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0"
+          className="mt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0"
         >
           {/*
             `top-36` یعنی ۹rem: سربرگ چسبان فروشگاه روی دسکتاپ حدود
@@ -285,6 +285,7 @@ export function ProductView({
               creditPerUnitRial={item.credit_per_unit_rial}
               remainingThisMonth={item.limits.remaining_this_month}
               priceTiers={item.price_tiers}
+              chequePrice={item.cheque_price ?? null}
             />
 
             <TrustStrip />
@@ -308,6 +309,7 @@ export function ProductView({
         unitPriceRial={item.unit_price_rial}
         compareAtRial={item.compare_at_rial}
         isAvailable={item.is_available}
+        chequePrice={item.cheque_price ?? null}
       />
     </div>
   );
@@ -326,9 +328,7 @@ function KeySpecs({
 }) {
   return (
     <section className="glass-card rounded-3xl p-2">
-      <h2 className="text-ink-muted px-3 pt-2 pb-1 text-xs font-medium">
-        یک نگاه سریع
-      </h2>
+      <h2 className="text-ink-muted px-3 pt-2 pb-1 text-xs font-medium">یک نگاه سریع</h2>
 
       <dl className="divide-line divide-y">
         {rows.map((row) => (

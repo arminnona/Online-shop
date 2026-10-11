@@ -79,7 +79,12 @@ export default function AccountOrdersPage() {
                 <Badge tone={stageTone(order.stage)}>{order.stage_label}</Badge>
 
                 {order.is_overdue && <Badge tone="danger">معوق</Badge>}
-                {order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+                {order.payment_mode === "cheque" && <Badge tone="brand">چکی</Badge>}
+                {order.awaiting_cheque_settlement ? (
+                  <Badge tone="warning">در انتظار پاس شدن چک</Badge>
+                ) : (
+                  order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>
+                )}
 
                 <span className="text-ink-muted ms-auto text-xs">
                   {formatJalaliShort(order.placed_at)}

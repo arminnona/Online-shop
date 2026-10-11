@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { IconBasket, IconCheck, IconWallet } from "@/components/shop/icons";
-import { discountPercent, Price } from "@/components/shop/price";
+import { ChequePriceLine, discountPercent, Price } from "@/components/shop/price";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAddToCart } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
-import type { ItemType, SalesUnitOption } from "@/lib/api/shop";
+import type { ChequePrice, ItemType, SalesUnitOption } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
 import { formatToman, toPersianDigits } from "@/lib/format";
 
@@ -43,6 +43,7 @@ export function BuyBox({
   creditPerUnitRial,
   remainingThisMonth,
   priceTiers = [],
+  chequePrice = null,
 }: {
   itemType: ItemType;
   itemId: number;
@@ -56,6 +57,8 @@ export function BuyBox({
   remainingThisMonth: number | null;
   /** اگر سرور پله‌های قیمت را فرستاده باشد، برای جمع استفاده می‌شود. */
   priceTiers?: { min_qty: number; unit_price_rial: number }[];
+  /** قیمت چکی به ازای واحد پایه؛ فقط برای مشتری مجاز. */
+  chequePrice?: ChequePrice | null;
 }) {
   const add = useAddToCart();
 
@@ -82,13 +85,26 @@ export function BuyBox({
     <div className="glass-card border-t-brand space-y-5 rounded-3xl border-t-2 p-4 sm:p-5">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Price rial={pricePerSelected} compareAtRial={comparePerSelected} size="lg" />
+          <Price
+            rial={pricePerSelected}
+            compareAtRial={comparePerSelected}
+            size="lg"
+            labeled={chequePrice !== null}
+          />
           {off !== null && (
             <span className="pill bg-rose-600/90 font-bold text-white">
               {toPersianDigits(off)}٪
             </span>
           )}
         </div>
+
+        {chequePrice !== null && (
+          <ChequePriceLine
+            size="md"
+            rial={chequePrice.unit_price_rial * factor}
+            maxDays={chequePrice.max_cheque_days}
+          />
+        )}
 
         <p className="text-ink-muted text-xs">
           قیمت هر {chosen?.name ?? unitName ?? "واحد"}، شامل مالیات
@@ -294,16 +310,28 @@ export function MobileBuyBar({
   unitPriceRial,
   compareAtRial,
   isAvailable,
+  chequePrice = null,
 }: {
   unitPriceRial: number;
   compareAtRial: number | null;
   isAvailable: boolean;
+  chequePrice?: ChequePrice | null;
 }) {
   return (
     <div className="glass-bar fixed inset-x-0 bottom-14 z-30 border-t px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <Price rial={unitPriceRial} compareAtRial={compareAtRial} />
+          <Price
+            rial={unitPriceRial}
+            compareAtRial={compareAtRial}
+            labeled={chequePrice !== null}
+          />
+          {chequePrice !== null && (
+            <ChequePriceLine
+              rial={chequePrice.unit_price_rial}
+              maxDays={chequePrice.max_cheque_days}
+            />
+          )}
         </div>
 
         <a
