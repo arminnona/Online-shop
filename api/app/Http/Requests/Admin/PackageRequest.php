@@ -30,7 +30,7 @@ class PackageRequest extends FormRequest
     {
         $clean = [];
 
-        foreach (['base_price_rial', 'credit_cap_per_unit_rial'] as $field) {
+        foreach (['base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'credit_cap_per_unit_rial'] as $field) {
             if (! $this->has($field)) {
                 continue;
             }
@@ -85,6 +85,24 @@ class PackageRequest extends FormRequest
             }
         }
 
+        // قیمت پایه چکی هم قیمت است: تغییرش prices.edit می‌خواهد.
+        foreach (['base_cheque_price_rial', 'base_cheque_max_days'] as $field) {
+            if (! $this->has($field)) {
+                continue;
+            }
+
+            $value = $this->input($field);
+            $current = $package->getAttribute($field);
+
+            if ($value === null || $value === '') {
+                if ($current !== null) {
+                    return false;
+                }
+            } elseif (! is_numeric($value) || $current === null || (int) $value !== (int) $current) {
+                return false;
+            }
+        }
+
         $price = $this->input('base_price_rial');
 
         if ($this->has('base_price_rial') && $price !== null && $price !== '') {
@@ -127,6 +145,10 @@ class PackageRequest extends FormRequest
             'base_price_rial' => [$required, 'integer', 'min:0', 'max:999999999999'],
             'credit_cap_per_unit_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
 
+            // قیمت پایه چکی و مدتش با هم می‌آیند یا هر دو خالی‌اند (در `after`).
+            'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+
             'share_mode' => ['nullable', Rule::enum(PackageShareMode::class)],
 
             // پکیج بدون جزء قابل فروش نیست، ولی پیش‌نویس می‌تواند خالی
@@ -168,6 +190,8 @@ class PackageRequest extends FormRequest
                     $validator->errors()->add('slug', 'نامک معتبر نیست؛ حداقل یک حرف یا رقم لازم است.');
                 }
 
+                $this->checkChequeBasePair($validator);
+
                 $items = $this->input('items');
 
                 if (! is_array($items) || $items === []) {
@@ -178,6 +202,29 @@ class PackageRequest extends FormRequest
                 $this->checkManualShares($validator, $items);
             },
         ];
+    }
+
+    /**
+     * قیمت پایه چکی و مدتش: یا هر دو، یا هیچ‌کدام (مقدار نفرستاده از ذخیره‌شده می‌آید).
+     */
+    private function checkChequeBasePair(Validator $validator): void
+    {
+        if (! $this->has('base_cheque_price_rial') && ! $this->has('base_cheque_max_days')) {
+            return;
+        }
+
+        $package = $this->route('package');
+
+        $value = fn (string $field): mixed => $this->has($field)
+            ? $this->input($field)
+            : ($package instanceof Package ? $package->getAttribute($field) : null);
+
+        $price = $value('base_cheque_price_rial');
+        $days = $value('base_cheque_max_days');
+
+        if ((($price === null || $price === '') !== ($days === null || $days === ''))) {
+            $validator->errors()->add('base_cheque_price_rial', 'قیمت پایه چکی و حداکثر مدت چک باید با هم وارد شوند یا هر دو خالی بمانند.');
+        }
     }
 
     /**

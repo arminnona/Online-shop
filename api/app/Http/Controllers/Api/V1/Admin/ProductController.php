@@ -104,6 +104,7 @@ class ProductController extends Controller
 
             // ردیف اول تاریخچه قیمت، تا نمودار قیمت از همان ابتدا کامل باشد.
             $this->priceHistory->recordInitialBase($created, (int) $created->base_price_rial);
+            $this->priceHistory->recordChequeBaseChange($created, null, $created->base_cheque_price_rial);
 
             return $created;
         });
@@ -118,8 +119,9 @@ class ProductController extends Controller
         // دسترسی تغییر قیمت در `ProductRequest::authorize` سنجیده شده؛ این‌جا
         // فقط تاریخچه را از همان مسیر صفحه «قیمت‌ها» ثبت می‌کنیم.
         $oldPrice = (int) $product->base_price_rial;
+        $oldChequePrice = $product->base_cheque_price_rial;
 
-        $product = DB::transaction(function () use ($request, $product, $oldPrice): Product {
+        $product = DB::transaction(function () use ($request, $product, $oldPrice, $oldChequePrice): Product {
             $saved = $this->saveProduct->update(
                 $product,
                 $request->productAttributes(),
@@ -129,6 +131,7 @@ class ProductController extends Controller
             );
 
             $this->priceHistory->recordBaseChange($saved, $oldPrice, (int) $saved->base_price_rial);
+            $this->priceHistory->recordChequeBaseChange($saved, $oldChequePrice, $saved->base_cheque_price_rial);
 
             return $saved;
         });

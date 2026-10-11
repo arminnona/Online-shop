@@ -290,6 +290,8 @@ final class PlaceOrder
             'unit_price_rial' => $line->price->unitPriceRial,
             'compare_at_rial' => $line->price->compareAtRial(),
             'price_source' => $line->price->source,
+            // سفارش‌گذاری چکی کار فاز ۳ است؛ تا آن موقع همه ردیف‌ها نقدی‌اند.
+            'price_type' => $line->price->paymentType,
             'gross_rial' => $line->grossRial,
             'net_rial' => $line->netRial,
             'vat_rial' => $line->vatRial,

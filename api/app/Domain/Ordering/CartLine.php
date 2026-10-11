@@ -29,6 +29,7 @@ final readonly class CartLine
      * @param  int  $factor  ضریب تبدیل واحد انتخابی به واحد پایه
      * @param  int|null  $available  موجودی قابل خرید؛ null یعنی محدودیتی نیست
      * @param  string|null  $problem  دلیل اینکه این ردیف قابل خرید نیست
+     * @param  ResolvedPrice|null  $chequePrice  قیمت چکی برای نمایش؛ فقط برای مشتری گروه `allow_cheque` و کالایی که قیمت چکی دارد (حساب سبد همچنان نقدی است)
      */
     public function __construct(
         public int $cartItemId,
@@ -45,6 +46,7 @@ final readonly class CartLine
         public int $vatRial,
         public ?int $available,
         public ?string $problem,
+        public ?ResolvedPrice $chequePrice = null,
     ) {}
 
     public function isBuyable(): bool

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Catalog;
 
 use App\Domain\Inventory\FreeStock;
+use App\Domain\Pricing\PaymentType;
+use App\Domain\Pricing\ResolvedPrice;
 use App\Domain\Pricing\ResolvePrice;
 use App\Models\Media;
 use App\Models\Package;
@@ -50,9 +52,10 @@ final class ShopCards
      * @template TModel of Product|Package
      *
      * @param  EloquentCollection<int, TModel>  $items
+     * @param  bool  $withCheque  قیمت چکی هم بیاید؛ فقط برای مشتری گروهِ `allow_cheque`
      * @return list<array<string, mixed>>
      */
-    public function forMany(EloquentCollection $items, ?int $groupId): array
+    public function forMany(EloquentCollection $items, ?int $groupId, bool $withCheque = false): array
     {
         if ($items->isEmpty()) {
             return [];
@@ -60,6 +63,11 @@ final class ShopCards
 
         $available = $this->availability($items);
         $prices = $this->resolver->forMany($items, $groupId, 1);
+
+        // مهمان و گروه بدون چک اصلاً محاسبه‌اش نمی‌کنند.
+        $chequePrices = $withCheque
+            ? $this->resolver->forMany($items, $groupId, 1, PaymentType::Cheque)
+            : [];
 
         $cards = [];
 
@@ -83,6 +91,9 @@ final class ShopCards
                 'unit_price_rial' => $price->unitPriceRial,
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
+
+                // خالی: قیمت چکی نیست (مشتری مجاز نیست، یا کالا قیمت چکی ندارد).
+                'cheque_price' => $this->chequePayload($chequePrices[$id] ?? null),
 
                 // عدد دقیق موجودی در فهرست نمی‌آید: رقیب لازم نیست
                 // بداند انبار چقدر است. فقط «هست یا نیست».
@@ -130,6 +141,22 @@ final class ShopCards
         }
 
         return $available;
+    }
+
+    /**
+     * @return array{unit_price_rial: int, max_cheque_days: int|null, price_source: string}|null
+     */
+    private function chequePayload(?ResolvedPrice $price): ?array
+    {
+        if ($price === null) {
+            return null;
+        }
+
+        return [
+            'unit_price_rial' => $price->unitPriceRial,
+            'max_cheque_days' => $price->maxChequeDays,
+            'price_source' => $price->source->value,
+        ];
     }
 
     private function key(Product|Package $item): string

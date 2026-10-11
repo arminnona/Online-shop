@@ -48,8 +48,8 @@ class ProductRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $money = ['base_price_rial', 'credit_cap_per_unit_rial'];
-        $counts = ['reserved_for_packages', 'low_stock_threshold'];
+        $money = ['base_price_rial', 'base_cheque_price_rial', 'credit_cap_per_unit_rial'];
+        $counts = ['reserved_for_packages', 'low_stock_threshold', 'base_cheque_max_days'];
 
         $clean = [];
 
@@ -125,8 +125,8 @@ class ProductRequest extends FormRequest
         $taxExempt = $this->input('is_tax_exempt');
 
         if (! $product instanceof Product) {
-            // ساخت محصول تازه: قیمت اولیه آزاد است، ولی سقف اعتبار و
-            // معافیت مالیاتی نه.
+            // ساخت محصول تازه: قیمت اولیه (نقدی و چکی) آزاد است، ولی سقف
+            // اعتبار و معافیت مالیاتی نه.
             return ($creditCap === null || $creditCap === '')
                 && ($taxExempt === null || $taxExempt === ''
                     || filter_var($taxExempt, FILTER_VALIDATE_BOOLEAN) === false);
@@ -146,6 +146,24 @@ class ProductRequest extends FormRequest
         if ($taxExempt !== null && $taxExempt !== ''
             && filter_var($taxExempt, FILTER_VALIDATE_BOOLEAN) !== (bool) $product->is_tax_exempt) {
             return false;
+        }
+
+        // قیمت پایه چکی هم قیمت است: تغییرش prices.edit می‌خواهد.
+        foreach (['base_cheque_price_rial', 'base_cheque_max_days'] as $field) {
+            if (! $this->has($field)) {
+                continue;
+            }
+
+            $value = $this->input($field);
+            $current = $product->getAttribute($field);
+
+            if ($value === null || $value === '') {
+                if ($current !== null) {
+                    return false;
+                }
+            } elseif (! is_numeric($value) || $current === null || (int) $value !== (int) $current) {
+                return false;
+            }
         }
 
         if (! $this->has('base_price_rial')) {
@@ -206,6 +224,10 @@ class ProductRequest extends FormRequest
             // مبالغ ریال و عدد صحیح؛ اعشار پذیرفته نمی‌شود.
             'base_price_rial' => [$this->requiredness('base_price_rial'), 'integer', 'min:0', 'max:999999999999'],
             'credit_cap_per_unit_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+
+            // قیمت پایه چکی و مدتش با هم می‌آیند یا هر دو خالی‌اند (در `after`).
+            'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
 
             'allocation_strategy' => ['nullable', Rule::enum(AllocationStrategyType::class)],
             'reserved_for_packages' => ['nullable', 'integer', 'min:0', 'max:999999'],
@@ -271,6 +293,8 @@ class ProductRequest extends FormRequest
                     $validator->errors()->add('slug', 'نامک معتبر نیست؛ حداقل یک حرف یا رقم لازم است.');
                 }
 
+                $this->checkChequeBasePair($validator);
+
                 // یک واحد نمی‌تواند دو بار در فهرست واحدهای فروش بیاید.
                 $unitIds = array_column($this->input('sales_units') ?? [], 'unit_id');
 
@@ -293,6 +317,32 @@ class ProductRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * قیمت پایه چکی و مدتش: یا هر دو، یا هیچ‌کدام.
+     *
+     * اگر فقط یکی فرستاده شود، دیگری از مقدار ذخیره‌شده می‌آید؛ پس
+     * «فقط مدت را عوض کن» روی کالایی که قیمت چکی دارد مجاز است.
+     */
+    private function checkChequeBasePair(Validator $validator): void
+    {
+        if (! $this->has('base_cheque_price_rial') && ! $this->has('base_cheque_max_days')) {
+            return;
+        }
+
+        $product = $this->route('product');
+
+        $value = fn (string $field): mixed => $this->has($field)
+            ? $this->input($field)
+            : ($product instanceof Product ? $product->getAttribute($field) : null);
+
+        $price = $value('base_cheque_price_rial');
+        $days = $value('base_cheque_max_days');
+
+        if ((($price === null || $price === '') !== ($days === null || $days === ''))) {
+            $validator->errors()->add('base_cheque_price_rial', 'قیمت پایه چکی و حداکثر مدت چک باید با هم وارد شوند یا هر دو خالی بمانند.');
+        }
     }
 
     /**

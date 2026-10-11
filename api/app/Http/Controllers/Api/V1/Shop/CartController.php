@@ -365,6 +365,12 @@ class CartController extends Controller
             'price_source' => $line->price->source->value,
             'price_source_label' => $line->price->source->label(),
 
+            // فقط برای مشتری گروه چکی؛ جمع سبد همچنان نقدی است (حالت چکی در فاز ۳)
+            'cheque_price' => $line->chequePrice === null ? null : [
+                'unit_price_rial' => $line->chequePrice->unitPriceRial * $line->factor,
+                'max_cheque_days' => $line->chequePrice->maxChequeDays,
+            ],
+
             'gross_rial' => $line->grossRial,
             'net_rial' => $line->netRial,
             'vat_rial' => $line->vatRial,

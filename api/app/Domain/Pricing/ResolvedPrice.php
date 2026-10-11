@@ -15,16 +15,25 @@ final readonly class ResolvedPrice
      * @param  int  $unitPriceRial  قیمت نهایی هر واحد، شامل مالیات
      * @param  int  $basePriceRial  قیمت پایه کالا، برای نمایش خط‌خورده
      * @param  PriceSource  $source  قیمت از کجا آمد
+     * @param  PaymentType  $paymentType  نقدی یا چکی
+     * @param  int|null  $maxChequeDays  حداکثر مدت چکِ قیمت برنده؛ فقط برای قیمت چکی
      */
     private function __construct(
         public int $unitPriceRial,
         public int $basePriceRial,
         public PriceSource $source,
+        public PaymentType $paymentType,
+        public ?int $maxChequeDays,
     ) {}
 
-    public static function make(int $unitPriceRial, int $basePriceRial, PriceSource $source): self
-    {
-        return new self($unitPriceRial, $basePriceRial, $source);
+    public static function make(
+        int $unitPriceRial,
+        int $basePriceRial,
+        PriceSource $source,
+        PaymentType $paymentType = PaymentType::Cash,
+        ?int $maxChequeDays = null,
+    ): self {
+        return new self($unitPriceRial, $basePriceRial, $source, $paymentType, $maxChequeDays);
     }
 
     /**

@@ -94,6 +94,7 @@ class PackageController extends Controller
             );
 
             $this->priceHistory->recordInitialBase($created, (int) $created->base_price_rial);
+            $this->priceHistory->recordChequeBaseChange($created, null, $created->base_cheque_price_rial);
 
             return $created;
         });
@@ -110,8 +111,9 @@ class PackageController extends Controller
     {
         // دسترسی تغییر قیمت در `PackageRequest::authorize` سنجیده شده.
         $oldPrice = (int) $package->base_price_rial;
+        $oldChequePrice = $package->base_cheque_price_rial;
 
-        $package = DB::transaction(function () use ($request, $package, $oldPrice): Package {
+        $package = DB::transaction(function () use ($request, $package, $oldPrice, $oldChequePrice): Package {
             $saved = $this->savePackage->update(
                 $package,
                 $request->packageAttributes(),
@@ -122,6 +124,7 @@ class PackageController extends Controller
             );
 
             $this->priceHistory->recordBaseChange($saved, $oldPrice, (int) $saved->base_price_rial);
+            $this->priceHistory->recordChequeBaseChange($saved, $oldChequePrice, $saved->base_cheque_price_rial);
 
             return $saved;
         });

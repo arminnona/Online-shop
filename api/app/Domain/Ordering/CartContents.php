@@ -9,11 +9,13 @@ use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Inventory\FreeStock;
 use App\Domain\Pricing\CheckPurchaseLimits;
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
 use App\Exceptions\ApiException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
+use App\Models\CustomerGroup;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\ProductUnit;
@@ -67,6 +69,10 @@ final class CartContents
         $groupId = $customer?->group_id;
         $vatRateBp = $this->settings->int('tax.vat_rate_bp');
 
+        // قیمت چکی فقط برای گروهی که چک را مجاز کرده نشان داده می‌شود.
+        $showCheque = $groupId !== null
+            && CustomerGroup::query()->whereKey($groupId)->value('allow_cheque') === true;
+
         $lines = [];
         $totals = $this->quantityTotals($cart);
 
@@ -78,7 +84,7 @@ final class CartContents
                 continue;
             }
 
-            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals);
+            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals, $showCheque);
         }
 
         return $lines;
@@ -179,6 +185,7 @@ final class CartContents
         ?Customer $customer,
         int $vatRateBp,
         array $totals,
+        bool $showCheque = false,
     ): CartLine {
         $factor = $this->factor($item, $row->unit_id);
         $baseQty = $row->qty * $factor;
@@ -204,6 +211,9 @@ final class CartContents
             vatRial: $vat['vat'],
             available: $available,
             problem: $this->problem($item, $baseQty, $available, $groupId, $customer, $totals),
+            chequePrice: $showCheque
+                ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque)
+                : null,
         );
     }
 

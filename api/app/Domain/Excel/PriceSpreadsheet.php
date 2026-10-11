@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Excel;
 
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\SavePriceRows;
 use App\Models\CustomerGroup;
 use App\Models\PriceRow;
@@ -18,12 +19,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * با حداقل تعداد ۱، همان `base_price_rial` خود کالاست و روی خود محصول
  * نوشته می‌شود، نه در `price_rows` (migration بخش قیمت توضیح داده).
  *
- * @see docs/SPEC.md بخش ۶
+ * ستون‌های `payment_type` (`cash` یا `cheque`) و `max_cheque_days` برای
+ * قیمت چکی‌اند و آخر هدر می‌آیند. فایل قدیمی که این ستون‌ها را ندارد
+ * (یا خالی‌شان گذاشته) همه‌اش نقدی حساب می‌شود. ردیف چکیِ گروه پیش‌فرض با
+ * حداقل تعداد ۱، قیمت پایه چکی خود کالاست. `max_cheque_days` برای ردیف
+ * چکی اجباری است.
+ *
+ * @see docs/SPEC.md بخش ۶ — docs/LOYALTY_PLAN.md فاز ۲
  */
 final class PriceSpreadsheet
 {
     /** @var list<string> */
-    private const HEADER = ['sku', 'product_name', 'group', 'min_qty', 'price_rial'];
+    private const HEADER = ['sku', 'product_name', 'group', 'min_qty', 'price_rial', 'payment_type', 'max_cheque_days'];
 
     private const CHUNK = 500;
 
@@ -60,10 +67,17 @@ final class PriceSpreadsheet
                 ->groupBy('priceable_id');
 
             foreach ($products as $product) {
-                yield [$product->sku, $product->name, $defaultGroup?->name, 1, $product->base_price_rial];
+                yield [$product->sku, $product->name, $defaultGroup?->name, 1, $product->base_price_rial, PaymentType::Cash->value, null];
+
+                if ($product->base_cheque_price_rial !== null) {
+                    yield [$product->sku, $product->name, $defaultGroup?->name, 1, $product->base_cheque_price_rial, PaymentType::Cheque->value, $product->base_cheque_max_days];
+                }
 
                 foreach ($priceRowsByProduct->get($product->id, collect()) as $priceRow) {
-                    yield [$product->sku, $product->name, $priceRow->group->name, $priceRow->min_qty, $priceRow->price_rial];
+                    yield [
+                        $product->sku, $product->name, $priceRow->group->name, $priceRow->min_qty, $priceRow->price_rial,
+                        $priceRow->payment_type->value, $priceRow->max_cheque_days,
+                    ];
                 }
             }
 
@@ -123,14 +137,34 @@ final class PriceSpreadsheet
                     throw new \RuntimeException('حداقل تعداد باید ۱ یا بیشتر باشد.');
                 }
 
+                $paymentType = $this->paymentType($row['payment_type'] ?? null);
+                $isCheque = $paymentType === PaymentType::Cheque;
+                $days = null;
+
+                if ($isCheque) {
+                    $days = SpreadsheetIO::parseInt($row['max_cheque_days'] ?? null, 'حداکثر مدت چک');
+
+                    if ($days < 1 || $days > 3650) {
+                        throw new \RuntimeException('حداکثر مدت چک باید بین ۱ و ۳۶۵۰ روز باشد.');
+                    }
+                }
+
                 $isBase = $group->is_default && $minQty === 1;
 
-                // قیمت صفر فقط برای پیش‌نویسِ قیمت‌نگذاشته‌شده مجاز است.
-                if ($price <= 0 && ! ($isBase && ! $product->status->requiresCompleteData())) {
+                // قیمت صفر فقط برای پیش‌نویسِ قیمت‌نگذاشته‌شده مجاز است (و فقط نقدی).
+                if ($price <= 0 && ! ($isBase && ! $isCheque && ! $product->status->requiresCompleteData())) {
                     throw new \RuntimeException('قیمت باید بیشتر از صفر باشد.');
                 }
 
-                DB::transaction(function () use ($product, $group, $minQty, $price, $isBase): void {
+                DB::transaction(function () use ($product, $group, $minQty, $price, $isBase, $paymentType, $days): void {
+                    if ($isBase && $paymentType === PaymentType::Cheque) {
+                        $old = $product->base_cheque_price_rial;
+                        $product->update(['base_cheque_price_rial' => $price, 'base_cheque_max_days' => $days]);
+                        $this->priceHistory->recordChequeBaseChange($product, $old, $price);
+
+                        return;
+                    }
+
                     if ($isBase) {
                         $old = (int) $product->base_price_rial;
                         $product->update(['base_price_rial' => $price]);
@@ -139,14 +173,14 @@ final class PriceSpreadsheet
                         return;
                     }
 
-                    PriceRow::query()->updateOrCreate(
+                    // از طریق رابطه، تا کلیدهای چندریختی خودکار پر شوند.
+                    $product->priceRows()->updateOrCreate(
                         [
-                            'priceable_type' => $product->getMorphClass(),
-                            'priceable_id' => $product->id,
                             'group_id' => $group->id,
+                            'payment_type' => $paymentType,
                             'min_qty' => $minQty,
                         ],
-                        ['price_rial' => $price],
+                        ['price_rial' => $price, 'max_cheque_days' => $days],
                     );
                 });
 
@@ -162,5 +196,21 @@ final class PriceSpreadsheet
         }
 
         return $result;
+    }
+
+    /**
+     * نوع قیمت یک سلول؛ خالی (یا ستون نبودنِ فایل قدیمی) یعنی نقدی.
+     *
+     * @throws \RuntimeException
+     */
+    private function paymentType(mixed $value): PaymentType
+    {
+        $text = mb_strtolower(trim((string) ($value ?? '')));
+
+        return match ($text) {
+            '', 'cash', 'نقدی', 'نقد' => PaymentType::Cash,
+            'cheque', 'چکی', 'چک' => PaymentType::Cheque,
+            default => throw new \RuntimeException(sprintf('نوع قیمت «%s» شناخته نشد (cash یا cheque).', $text)),
+        };
     }
 }

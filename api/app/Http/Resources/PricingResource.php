@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\PriceSource;
 use App\Domain\Pricing\ResolvePrice;
 use App\Models\CustomerGroup;
@@ -49,6 +50,10 @@ class PricingResource extends JsonResource
             'sku' => $item->getAttribute('sku'),
             'base_price_rial' => (int) $item->getAttribute('base_price_rial'),
 
+            // قیمت پایه چکی و مدتش؛ هر دو خالی یعنی قیمت چکی ندارد.
+            'base_cheque_price_rial' => $item->getAttribute('base_cheque_price_rial'),
+            'base_cheque_max_days' => $item->getAttribute('base_cheque_max_days'),
+
             // خالی یعنی این کالا اعتبار نمی‌دهد؛ یک عدد مشترک برای همه گروه‌هاست.
             'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
             /*
@@ -69,9 +74,12 @@ class PricingResource extends JsonResource
                 'group_id' => $group->id,
                 'group_name' => $group->name,
                 'is_default' => $group->is_default,
+                // `rows` همان پله‌های نقدی است تا کلاینت‌های قبلی کار کنند؛ چکی جداست.
                 'rows' => $this->rowsFor($item, $group->id),
+                'cheque_rows' => $this->rowsFor($item, $group->id, PaymentType::Cheque),
                 'limit' => $this->limitFor($item, $group->id),
                 'preview' => $this->previewFor($resolver, $item, $group),
+                'cheque_preview' => $this->chequePreviewFor($resolver, $item, $group),
             ])->all(),
 
             'festival' => $this->festivalFor($item),
@@ -82,7 +90,7 @@ class PricingResource extends JsonResource
     /**
      * @return list<array<string, mixed>>
      */
-    private function rowsFor(Model $item, int $groupId): array
+    private function rowsFor(Model $item, int $groupId, PaymentType $paymentType = PaymentType::Cash): array
     {
         /** @var iterable<PriceRow> $rows */
         $rows = $item->priceRows; // @phpstan-ignore property.notFound
@@ -90,13 +98,14 @@ class PricingResource extends JsonResource
         $matching = [];
 
         foreach ($rows as $row) {
-            if ($row->group_id !== $groupId) {
+            if ($row->group_id !== $groupId || $row->payment_type !== $paymentType) {
                 continue;
             }
 
             $matching[] = [
                 'min_qty' => $row->min_qty,
                 'price_rial' => $row->price_rial,
+                ...($paymentType === PaymentType::Cheque ? ['max_cheque_days' => $row->max_cheque_days] : []),
             ];
         }
 
@@ -163,6 +172,34 @@ class PricingResource extends JsonResource
     }
 
     /**
+     * پیش‌نمایش قیمت چکی؛ `unit_price_rial` خالی یعنی این تعداد قیمت چکی ندارد.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function chequePreviewFor(ResolvePrice $resolver, Model $item, CustomerGroup $group): array
+    {
+        $quantities = array_map(
+            static fn (array $row): int => $row['min_qty'],
+            $this->rowsFor($item, $group->id, PaymentType::Cheque),
+        );
+
+        $quantities = array_values(array_unique([1, ...$quantities]));
+        sort($quantities);
+
+        return array_map(function (int $qty) use ($resolver, $item, $group): array {
+            $price = $resolver->for($item, $group->id, $qty, PaymentType::Cheque);
+
+            return [
+                'qty' => $qty,
+                'unit_price_rial' => $price?->unitPriceRial,
+                'max_cheque_days' => $price?->maxChequeDays,
+                'source' => $price?->source->value,
+                'source_label' => $price?->source->label(),
+            ];
+        }, $quantities);
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     private function festivalFor(Model $item): ?array
@@ -207,6 +244,7 @@ class PricingResource extends JsonResource
             $history[] = [
                 'id' => $change->id,
                 'group_id' => $change->group_id,
+                'payment_type' => $change->payment_type->value,
                 'min_qty' => $change->min_qty,
                 'old_price_rial' => $change->old_price_rial,
                 'new_price_rial' => $change->new_price_rial,

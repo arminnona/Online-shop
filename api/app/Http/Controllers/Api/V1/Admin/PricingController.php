@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Pricing\DiscountType;
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
 use App\Domain\Pricing\SavePriceRows;
 use App\Exceptions\ApiException;
@@ -86,6 +87,8 @@ class PricingController extends Controller
                 'sku' => $item->getAttribute('sku'),
                 'status' => $item->getAttribute('status'),
                 'base_price_rial' => (int) $item->getAttribute('base_price_rial'),
+                'base_cheque_price_rial' => $item->getAttribute('base_cheque_price_rial'),
+                'base_cheque_max_days' => $item->getAttribute('base_cheque_max_days'),
                 'credit_cap_per_unit_rial' => $item->getAttribute('credit_cap_per_unit_rial'),
                 'public_price_rial' => $price->unitPriceRial,
                 'compare_at_rial' => $price->compareAtRial(),
@@ -132,7 +135,11 @@ class PricingController extends Controller
          | می‌شود. بخشی که دسترسی‌اش نیست و مقدارش عوض شده رد می‌شود (۴۰۳)؛
          | اگر همان مقدار فعلی را فرستاده، بی‌اثر است و نادیده گرفته می‌شود.
          */
-        if (! $canPrices && ($this->baseChanged($item, $payload) || $this->tiersChanged($item, $payload['groups'] ?? []))) {
+        if (! $canPrices && (
+            $this->baseChanged($item, $payload)
+            || $this->chequeBaseChanged($item, $payload)
+            || $this->tiersChanged($item, $payload['groups'] ?? [])
+        )) {
             throw ApiException::forbidden('اجازه ویرایش قیمت را ندارید.');
         }
 
@@ -148,6 +155,14 @@ class PricingController extends Controller
             if ($canPrices) {
                 if (array_key_exists('base_price_rial', $payload)) {
                     $this->saveBasePrice($item, (int) $payload['base_price_rial']);
+                }
+
+                if (array_key_exists('base_cheque_price_rial', $payload)) {
+                    $this->saveChequeBase(
+                        $item,
+                        $payload['base_cheque_price_rial'] === null ? null : (int) $payload['base_cheque_price_rial'],
+                        ($payload['base_cheque_max_days'] ?? null) === null ? null : (int) $payload['base_cheque_max_days'],
+                    );
                 }
 
                 $this->saveTiers($item, $payload['groups'] ?? []);
@@ -178,6 +193,19 @@ class PricingController extends Controller
     }
 
     /** @param array<string, mixed> $payload */
+    private function chequeBaseChanged(Model $item, array $payload): bool
+    {
+        if (! array_key_exists('base_cheque_price_rial', $payload) && ! array_key_exists('base_cheque_max_days', $payload)) {
+            return false;
+        }
+
+        $int = static fn (mixed $value): ?int => $value === null ? null : (int) $value;
+
+        return $int($payload['base_cheque_price_rial'] ?? null) !== $int($item->getAttribute('base_cheque_price_rial'))
+            || $int($payload['base_cheque_max_days'] ?? null) !== $int($item->getAttribute('base_cheque_max_days'));
+    }
+
+    /** @param array<string, mixed> $payload */
     private function capChanged(Model $item, array $payload): bool
     {
         if (! array_key_exists('credit_cap_per_unit_rial', $payload)) {
@@ -202,11 +230,29 @@ class PricingController extends Controller
 
             $old = $item->getRelation('priceRows')
                 ->where('group_id', $groupId)
+                ->where('payment_type', PaymentType::Cash)
                 ->map(fn (PriceRow $row): string => $row->min_qty.':'.$row->price_rial)
                 ->sort()->values()->all();
 
             if ($new !== $old) {
                 return true;
+            }
+
+            // ردیف چکی فقط وقتی سنجیده می‌شود که کلیدش فرستاده شده باشد.
+            if (array_key_exists('cheque_rows', $group)) {
+                $newCheque = collect($group['cheque_rows'] ?? [])
+                    ->map(fn (array $row): string => (int) $row['min_qty'].':'.(int) $row['price_rial'].':'.(int) $row['max_cheque_days'])
+                    ->sort()->values()->all();
+
+                $oldCheque = $item->getRelation('priceRows')
+                    ->where('group_id', $groupId)
+                    ->where('payment_type', PaymentType::Cheque)
+                    ->map(fn (PriceRow $row): string => $row->min_qty.':'.$row->price_rial.':'.$row->max_cheque_days)
+                    ->sort()->values()->all();
+
+                if ($newCheque !== $oldCheque) {
+                    return true;
+                }
             }
         }
 
@@ -296,6 +342,27 @@ class PricingController extends Controller
     }
 
     /**
+     * قیمت پایه چکی و مدتش؛ هر دو خالی یعنی کالا قیمت چکی ندارد.
+     *
+     * تاریخچه‌اش مثل قیمت پایه نقدی در `price_changes` می‌آید (با نوع چکی).
+     */
+    private function saveChequeBase(Model $item, ?int $price, ?int $days): void
+    {
+        /** @var int|null $old */
+        $old = $item->getAttribute('base_cheque_price_rial');
+        /** @var int|null $oldDays */
+        $oldDays = $item->getAttribute('base_cheque_max_days');
+
+        if ($old === $price && $oldDays === $days) {
+            return;
+        }
+
+        $item->forceFill(['base_cheque_price_rial' => $price, 'base_cheque_max_days' => $days])->save();
+
+        $this->saver->recordChequeBaseChange($item, $old, $price);
+    }
+
+    /**
      * سقف اعتبار هر واحد — یک عدد مشترک برای همه گروه‌ها.
      *
      * خالی یعنی این کالا اعتبار نمی‌دهد؛ تاریخچه جدا ندارد چون خودِ
@@ -329,6 +396,21 @@ class PricingController extends Controller
             );
 
             $this->saver->save($item, (int) $group['group_id'], $rows);
+
+            // بدون کلید `cheque_rows` یعنی «دست نزن»؛ آرایه خالی یعنی «پله‌های چکی را پاک کن».
+            if (array_key_exists('cheque_rows', $group) && is_array($group['cheque_rows'])) {
+                /** @var list<array{min_qty: int, price_rial: int, max_cheque_days: int}> $chequeRows */
+                $chequeRows = array_map(
+                    static fn (array $row): array => [
+                        'min_qty' => (int) $row['min_qty'],
+                        'price_rial' => (int) $row['price_rial'],
+                        'max_cheque_days' => (int) $row['max_cheque_days'],
+                    ],
+                    $group['cheque_rows'],
+                );
+
+                $this->saver->save($item, (int) $group['group_id'], $chequeRows, PaymentType::Cheque);
+            }
         }
     }
 

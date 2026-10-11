@@ -44,6 +44,8 @@ class PackageResource extends JsonResource
             'out_of_stock_behavior' => $package->out_of_stock_behavior->value,
 
             'base_price_rial' => $package->base_price_rial,
+            'base_cheque_price_rial' => $package->base_cheque_price_rial,
+            'base_cheque_max_days' => $package->base_cheque_max_days,
             'credit_cap_per_unit_rial' => $package->credit_cap_per_unit_rial,
 
             'share_mode' => $package->share_mode->value,

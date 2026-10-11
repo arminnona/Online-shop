@@ -48,6 +48,8 @@ class ProductResource extends JsonResource
             'unit_name' => $this->whenLoaded('unit', fn (): string => $product->unit->name),
 
             'base_price_rial' => $product->base_price_rial,
+            'base_cheque_price_rial' => $product->base_cheque_price_rial,
+            'base_cheque_max_days' => $product->base_cheque_max_days,
             'credit_cap_per_unit_rial' => $product->credit_cap_per_unit_rial,
 
             'allocation_strategy' => $product->allocation_strategy->value,

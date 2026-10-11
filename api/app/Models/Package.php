@@ -41,6 +41,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property OutOfStockBehavior $out_of_stock_behavior
  * @property int $base_price_rial
  * @property int|null $credit_cap_per_unit_rial
+ * @property int|null $base_cheque_price_rial
+ * @property int|null $base_cheque_max_days
  * @property PackageShareMode $share_mode
  * @property list<array{title: string, body: string}> $notes
  * @property-read Collection<int, PackageItem> $items
@@ -68,6 +70,8 @@ class Package extends Model
         'status',
         'out_of_stock_behavior',
         'base_price_rial',
+        'base_cheque_price_rial',
+        'base_cheque_max_days',
         'credit_cap_per_unit_rial',
         'share_mode',
         'notes',
@@ -83,6 +87,8 @@ class Package extends Model
             'out_of_stock_behavior' => OutOfStockBehavior::class,
             'share_mode' => PackageShareMode::class,
             'base_price_rial' => 'integer',
+            'base_cheque_price_rial' => 'integer',
+            'base_cheque_max_days' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
             'notes' => 'array',
         ];
@@ -210,7 +216,7 @@ class Package extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['sku', 'name', 'status', 'base_price_rial', 'share_mode', 'credit_cap_per_unit_rial'])
+            ->logOnly(['sku', 'name', 'status', 'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'share_mode', 'credit_cap_per_unit_rial'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('package');

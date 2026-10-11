@@ -57,6 +57,14 @@ class PricingRequest extends FormRequest
             $data['credit_cap_per_unit_rial'] = $replace($this->input('credit_cap_per_unit_rial'));
         }
 
+        // قیمت پایه چکی و مدتش؛ خالی‌فرستادن یعنی «قیمت چکی ندارد».
+        foreach (['base_cheque_price_rial', 'base_cheque_max_days'] as $field) {
+            if ($this->has($field)) {
+                $value = $replace($this->input($field));
+                $data[$field] = $value === '' ? null : $value;
+            }
+        }
+
         /** @var array<int, array<string, mixed>> $groups */
         $groups = $this->input('groups', []);
 
@@ -83,6 +91,24 @@ class PricingRequest extends FormRequest
                     $rows,
                 ),
             ];
+
+            /*
+             | `cheque_rows` جدا از `rows` است: کلاینت فقط‌نقدی آن را
+             | نمی‌فرستد و ردیف چکی‌اش دست نمی‌خورد. کلید فقط وقتی بازنویسی
+             | می‌شود که فرستاده شده باشد، وگرنه «نفرستاده» با «خالی» یکی
+             | می‌شد و ردیف‌های چکی پاک می‌شدند.
+             */
+            if (array_key_exists('cheque_rows', $group) && is_array($group['cheque_rows'])) {
+                $data['groups'][$groupIndex]['cheque_rows'] = array_map(
+                    static fn (array $row): array => [
+                        ...$row,
+                        'min_qty' => $replace($row['min_qty'] ?? null),
+                        'price_rial' => $replace($row['price_rial'] ?? null),
+                        'max_cheque_days' => $replace($row['max_cheque_days'] ?? null),
+                    ],
+                    $group['cheque_rows'],
+                );
+            }
         }
 
         /** @var array<string, mixed>|null $festival */
@@ -128,6 +154,17 @@ class PricingRequest extends FormRequest
             'groups.*.rows.*.min_qty' => ['required', 'integer', 'min:1', 'max:999999'],
             'groups.*.rows.*.price_rial' => ['required', 'integer', 'min:0', 'max:999999999999'],
 
+            /*
+             | قیمت چکی: پایه (روی خود کالا) و پله‌های هر گروه. پایه و مدتش
+             | با هم می‌آیند یا با هم خالی‌اند (در `withValidator`).
+             */
+            'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'groups.*.cheque_rows' => ['nullable', 'array', 'max:20'],
+            'groups.*.cheque_rows.*.min_qty' => ['required', 'integer', 'min:1', 'max:999999'],
+            'groups.*.cheque_rows.*.price_rial' => ['required', 'integer', 'min:0', 'max:999999999999'],
+            'groups.*.cheque_rows.*.max_cheque_days' => ['required', 'integer', 'min:1', 'max:3650'],
+
             // جشنواره: null یعنی جشنواره‌ای نیست (یا حذف شود).
             'festival' => ['nullable', 'array'],
             'festival.discount_type' => ['required_with:festival', Rule::enum(DiscountType::class)],
@@ -171,6 +208,11 @@ class PricingRequest extends FormRequest
             'groups.*.rows.*.min_qty.required' => 'حداقل تعداد پله را وارد کنید.',
             'groups.*.rows.*.min_qty.min' => 'حداقل تعداد پله باید دست‌کم ۱ باشد.',
             'groups.*.rows.*.price_rial.required' => 'قیمت پله را وارد کنید.',
+            'groups.*.cheque_rows.*.min_qty.required' => 'حداقل تعداد پله چکی را وارد کنید.',
+            'groups.*.cheque_rows.*.price_rial.required' => 'قیمت پله چکی را وارد کنید.',
+            'groups.*.cheque_rows.*.max_cheque_days.required' => 'حداکثر مدت چک پله چکی را وارد کنید.',
+            'groups.*.cheque_rows.*.max_cheque_days.min' => 'حداکثر مدت چک باید دست‌کم ۱ روز باشد.',
+            'base_cheque_max_days.min' => 'حداکثر مدت چک باید دست‌کم ۱ روز باشد.',
             'festival.percent_bp.required_if' => 'درصد تخفیف را وارد کنید.',
             'festival.percent_bp.max' => 'تخفیف بیشتر از ۱۰۰٪ ممکن نیست.',
             'festival.amount_rial.required_if' => 'مبلغ تخفیف را وارد کنید.',
@@ -205,6 +247,35 @@ class PricingRequest extends FormRequest
                     $validator->errors()->add(
                         "groups.{$index}.rows",
                         'دو پله با یک «حداقل تعداد» در یک گروه ممکن نیست.',
+                    );
+                }
+
+                // پله نقدی و چکی با یک حداقل تعداد مجازند؛ تکرار فقط درون یک نوع خطاست.
+                /** @var array<int, array<string, mixed>> $chequeRows */
+                $chequeRows = $group['cheque_rows'] ?? [];
+
+                $chequeQuantities = array_map(
+                    static fn (array $row): int => (int) ($row['min_qty'] ?? 0),
+                    $chequeRows,
+                );
+
+                if (count($chequeQuantities) !== count(array_unique($chequeQuantities))) {
+                    $validator->errors()->add(
+                        "groups.{$index}.cheque_rows",
+                        'دو پله چکی با یک «حداقل تعداد» در یک گروه ممکن نیست.',
+                    );
+                }
+            }
+
+            // قیمت پایه چکی و مدتش: یا هر دو، یا هیچ‌کدام.
+            if ($this->has('base_cheque_price_rial') || $this->has('base_cheque_max_days')) {
+                $price = $this->input('base_cheque_price_rial');
+                $days = $this->input('base_cheque_max_days');
+
+                if (($price === null) !== ($days === null)) {
+                    $validator->errors()->add(
+                        'base_cheque_price_rial',
+                        'قیمت پایه چکی و حداکثر مدت چک باید با هم وارد شوند یا هر دو خالی بمانند.',
                     );
                 }
             }

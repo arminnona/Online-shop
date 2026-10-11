@@ -10,6 +10,7 @@ use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ShopCards;
 use App\Domain\Inventory\FreeStock;
 use App\Domain\Pricing\CheckPurchaseLimits;
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeDefinition;
@@ -157,11 +158,13 @@ class CatalogController extends Controller
             'newest' => $this->cards->forMany(
                 $this->shopProducts($groupId)->orderByDesc('id')->limit(self::HOME_SECTION_SIZE)->get(),
                 $groupId,
+                $this->canSeeCheque($request),
             ),
 
             'packages' => $this->cards->forMany(
                 $this->shopPackages($groupId)->orderByDesc('id')->limit(self::HOME_SECTION_SIZE)->get(),
                 $groupId,
+                $this->canSeeCheque($request),
             ),
         ]);
     }
@@ -225,7 +228,7 @@ class CatalogController extends Controller
         ];
 
         if ($sort === 'price_asc' || $sort === 'price_desc') {
-            return $this->pageSortedByPrice($query, $groupId, $sort, $page, $perPage, $payload);
+            return $this->pageSortedByPrice($query, $groupId, $sort, $page, $perPage, $payload, $this->canSeeCheque($request));
         }
 
         match ($sort) {
@@ -239,7 +242,7 @@ class CatalogController extends Controller
         $collection = $products->getCollection();
 
         return ApiResponse::ok(
-            [...$payload, 'items' => $this->cards->forMany($collection, $groupId)],
+            [...$payload, 'items' => $this->cards->forMany($collection, $groupId, $this->canSeeCheque($request))],
             [
                 'page' => $products->currentPage(),
                 'per_page' => $products->perPage(),
@@ -274,6 +277,7 @@ class CatalogController extends Controller
         int $page,
         int $perPage,
         array $payload,
+        bool $withCheque = false,
     ): JsonResponse {
         /*
          | قیمت‌گذاری کل مجموعه (تا سقف) گران است، پس فقط **فهرست شناسه‌های
@@ -317,7 +321,7 @@ class CatalogController extends Controller
             collect($slice)->map(fn (int $id) => $byId->get($id))->filter()->values()->all(),
         );
 
-        $cards = $this->cards->forMany($pageItems, $groupId);
+        $cards = $this->cards->forMany($pageItems, $groupId, $withCheque);
 
         return ApiResponse::ok(
             [...$payload, 'items' => $cards],
@@ -389,6 +393,7 @@ class CatalogController extends Controller
                 'unit_price_rial' => $price->unitPriceRial,
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
+                'cheque_price' => $this->chequePayload($product, $groupId, $request),
                 'is_tax_exempt' => $product->is_tax_exempt,
 
                 'is_available' => $available > 0,
@@ -439,6 +444,7 @@ class CatalogController extends Controller
                 'unit_price_rial' => $price->unitPriceRial,
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
+                'cheque_price' => $this->chequePayload($package, $groupId, $request),
 
                 'is_available' => $capacity > 0,
                 /*
@@ -490,8 +496,8 @@ class CatalogController extends Controller
         return ApiResponse::ok([
             'term' => $term,
             'items' => [
-                ...$this->cards->forMany($products, $groupId),
-                ...$this->cards->forMany($packages, $groupId),
+                ...$this->cards->forMany($products, $groupId, $this->canSeeCheque($request)),
+                ...$this->cards->forMany($packages, $groupId, $this->canSeeCheque($request)),
             ],
         ]);
     }
@@ -906,6 +912,40 @@ class CatalogController extends Controller
             'remaining_this_month' => $groupId === null
                 ? null
                 : $this->limits->remainingFor($item, $groupId, $customerId),
+        ];
+    }
+
+    /**
+     * مشتری واردشده‌ای که گروهش `allow_cheque` دارد.
+     *
+     * مهمان (که در گروه پیش‌فرض حساب می‌شود) و گروه‌های بدون چک قیمت
+     * چکی نمی‌بینند، حتی اگر کالا قیمت چکی داشته باشد.
+     */
+    private function canSeeCheque(Request $request): bool
+    {
+        $groupId = $request->user()?->customer?->group_id;
+
+        return $groupId !== null
+            && CustomerGroup::query()->whereKey($groupId)->value('allow_cheque') === true;
+    }
+
+    /**
+     * قیمت چکی صفحه کالا برای تعداد ۱، یا null.
+     *
+     * @return array{unit_price_rial: int, max_cheque_days: int|null, price_source: string}|null
+     */
+    private function chequePayload(Product|Package $item, ?int $groupId, Request $request): ?array
+    {
+        if (! $this->canSeeCheque($request)) {
+            return null;
+        }
+
+        $price = $this->resolver->for($item, $groupId, 1, PaymentType::Cheque);
+
+        return $price === null ? null : [
+            'unit_price_rial' => $price->unitPriceRial,
+            'max_cheque_days' => $price->maxChequeDays,
+            'price_source' => $price->source->value,
         ];
     }
 

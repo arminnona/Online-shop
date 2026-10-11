@@ -43,6 +43,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int|null $unit_id
  * @property int $base_price_rial
  * @property int|null $credit_cap_per_unit_rial
+ * @property int|null $base_cheque_price_rial
+ * @property int|null $base_cheque_max_days
  * @property AllocationStrategyType $allocation_strategy
  * @property int $allocation_cursor
  * @property int $reserved_for_packages
@@ -93,6 +95,8 @@ class Product extends Model
         'is_tax_exempt',
         'unit_id',
         'base_price_rial',
+        'base_cheque_price_rial',
+        'base_cheque_max_days',
         'credit_cap_per_unit_rial',
         'allocation_strategy',
         'reserved_for_packages',
@@ -115,6 +119,8 @@ class Product extends Model
             'allocation_strategy' => AllocationStrategyType::class,
             'is_tax_exempt' => 'boolean',
             'base_price_rial' => 'integer',
+            'base_cheque_price_rial' => 'integer',
+            'base_cheque_max_days' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
             'allocation_cursor' => 'integer',
             'reserved_for_packages' => 'integer',
@@ -326,7 +332,7 @@ class Product extends Model
         return LogOptions::defaults()
             ->logOnly([
                 'sku', 'name', 'category_id', 'status', 'is_tax_exempt',
-                'base_price_rial', 'credit_cap_per_unit_rial',
+                'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'credit_cap_per_unit_rial',
                 'allocation_strategy', 'reserved_for_packages',
             ])
             ->logOnlyDirty()

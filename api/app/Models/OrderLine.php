@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\PriceSource;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property int $unit_price_rial
  * @property int|null $compare_at_rial
  * @property PriceSource $price_source
+ * @property PaymentType $price_type
  * @property int $gross_rial
  * @property int $net_rial
  * @property int $vat_rial
@@ -53,6 +55,7 @@ class OrderLine extends Model
         'unit_price_rial',
         'compare_at_rial',
         'price_source',
+        'price_type',
         'gross_rial',
         'net_rial',
         'vat_rial',
@@ -68,6 +71,7 @@ class OrderLine extends Model
     {
         return [
             'price_source' => PriceSource::class,
+            'price_type' => PaymentType::class,
             'qty' => 'integer',
             'returned_qty' => 'integer',
             'base_qty' => 'integer',
