@@ -6,11 +6,12 @@ namespace App\Domain\Ordering;
 
 use App\Domain\Inventory\RecordMovement;
 use App\Domain\Inventory\StockMovementType;
+use App\Domain\Loyalty\OrderPoints;
+use App\Domain\Loyalty\SyncBouncePenalties;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Exceptions\ApiException;
 use App\Models\CreditEntry;
-use App\Models\LoyaltyLevel;
 use App\Models\Order;
 use App\Models\OrderAllocation;
 use App\Models\OrderStageChange;
@@ -51,9 +52,8 @@ final class AdvanceStage
         OrderStage $target,
         ?string $note = null,
         ?int $userId = null,
-        bool $allowUnclearedCheque = false,
     ): Order {
-        return DB::transaction(function () use ($order, $target, $note, $userId, $allowUnclearedCheque): Order {
+        return DB::transaction(function () use ($order, $target, $note, $userId): Order {
             // قفل ردیف سفارش: دو کارمند همزمان نباید یک سفارش را به دو
             // مرحله ببرند.
             $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -84,11 +84,16 @@ final class AdvanceStage
             }
 
             if ($target === OrderStage::Shipped) {
-                $this->assertShippable($order, $allowUnclearedCheque);
+                $this->assertShippable($order);
                 $this->shipStock($order, $userId);
             }
 
             if ($target === OrderStage::Cancelled) {
+                // جریمه‌ی چک برگشتیِ این سفارش تا همین لحظه ثبت شود و
+                // امتیازِ خریدی که داده شده بود پس گرفته شود.
+                app(SyncBouncePenalties::class)->catchUpOrder($order->id);
+                app(OrderPoints::class)->reverseForCancel($order);
+
                 $this->releaseStock($order, $userId);
                 $this->reverseCredit($order);
                 $this->refundSpentCredit($order);
@@ -157,57 +162,25 @@ final class AdvanceStage
     }
 
     /**
-     * ارسال، با قاعده چک نقد نشده.
+     * ارسال: فقط بدهی صفر.
      *
-     * SPEC بخش ۱۴: اگر سفارش چک پاس‌نشده دارد، ارسال **فقط** برای
-     * گروه‌هایی ممکن است که اجازه‌اش را دارند، و آن هم با تأیید صریح.
-     * پس دو شرط لازم است و `allowUnclearedCheque` جای همان «پیام تأیید»
-     * است — بدون آن، یک کلیک ناخواسته کالا را بی پول بیرون می‌فرستد.
+     * ارسال با چک پاس‌نشده برای **همه** مجاز است و تأیید جدا نمی‌خواهد؛
+     * ریسکش را سقف چک (`ChequeExposure`) و جریمه‌ی چک برگشتی می‌پوشانند.
+     * سفارشِ در انتظار تسویه‌ی چک همین «ارسال‌شده/تحویل‌شده با چک نقدنشده»
+     * است و مرحله‌ی جدا ندارد (`Order::scopeAwaitingChequeSettlement`).
      */
-    private function assertShippable(Order $order, bool $allowUnclearedCheque): void
+    private function assertShippable(Order $order): void
     {
         // تأیید سفارش بدهی صفر می‌خواست، ولی بعدش چک می‌تواند برگردد
         // (`UpdateChequeStatus`) و بدهی را دوباره بسازد.
         $this->assertNoDebt($order, 'ارسال');
-
-        $uncleared = Payment::query()
-            ->where('order_id', $order->id)
-            ->where('method', PaymentMethod::Cheque)
-            ->where('status', PaymentStatus::Approved)
-            ->whereNot('cheque_status', 'cleared')
-            ->exists();
-
-        if (! $uncleared) {
-            return;
-        }
-
-        // اجازه ارسال پیش از پاس شدن چک از **سطح** مشتری می‌آید، نه گروه
-        // (LOYALTY_PLAN تصمیم ۳). ستون گروه دیگر خوانده نمی‌شود.
-        $order->loadMissing('customer.level');
-        $level = $order->customer->level ?? LoyaltyLevel::base();
-
-        if (! $level->ship_before_cheque_clears) {
-            throw ApiException::conflict(
-                'چک این سفارش نقد نشده و سطح این مشتری اجازه ارسال پیش از پاس شدن چک را ندارد.',
-                ErrorCode::CHEQUE_NOT_ALLOWED,
-            );
-        }
-
-        if (! $allowUnclearedCheque) {
-            throw ApiException::conflict(
-                'چک این سفارش نقد نشده است. برای ارسال باید صریحاً تأیید کنید.',
-                ErrorCode::CHEQUE_NOT_ALLOWED,
-                ['needs_confirmation' => true],
-            );
-        }
     }
 
     /**
      * بستن سفارش: بدهی صفر و هیچ چک نقدنشده‌ای.
      *
      * بسته شدن یعنی «تحویل + تسویه کامل»، و همین لحظه اعتبار خرید قابل
-     * خرج می‌شود؛ پس حتی گروهی که اجازه ارسال پیش از نقد شدن چک را
-     * دارد، برای بستن باید منتظر پاس شدن چک بماند.
+     * خرج می‌شود؛ پس برخلاف ارسال، برای بستن باید منتظر پاس شدن چک ماند.
      */
     private function assertClosable(Order $order): void
     {

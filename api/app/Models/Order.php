@@ -228,6 +228,32 @@ class Order extends Model
     }
 
     /**
+     * «در انتظار تسویه چک»: ارسال یا تحویل شده، ولی چکش هنوز نقد نشده.
+     *
+     * **مشتق است، نه مرحله:** کانبان و گذارها دست نمی‌خورند؛ سفارش در
+     * مرحله‌ی «ارسال‌شده/تحویل‌شده» می‌ماند و فقط این برچسب را می‌گیرد.
+     */
+    public function isAwaitingChequeSettlement(): bool
+    {
+        return in_array($this->stage, [OrderStage::Shipped, OrderStage::Delivered], true)
+            && $this->hasUnclearedCheque();
+    }
+
+    /**
+     * همان قاعده‌ی `isAwaitingChequeSettlement`، در SQL.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeAwaitingChequeSettlement(Builder $query): void
+    {
+        $query->whereIn('stage', [OrderStage::Shipped->value, OrderStage::Delivered->value])
+            ->whereHas('payments', fn (Builder $payment) => $payment
+                ->where('method', 'cheque')
+                ->where('status', 'approved')
+                ->whereNot('cheque_status', 'cleared'));
+    }
+
+    /**
      * سفارش‌های معوق — همان قاعده `isOverdue`، در SQL.
      *
      * دو جا نوشته شدن قاعده ریسک دارد، ولی جایگزینش کشیدن همه سفارش‌ها

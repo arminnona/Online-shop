@@ -98,7 +98,6 @@ it('creates, updates and deletes a level', function (): void {
 
     $id = $this->postJson('/api/v1/admin/loyalty/levels', [
         'name' => 'نقره', 'min_points' => 100, 'cheque_limit_rial' => 50_000_000,
-        'ship_before_cheque_clears' => true,
     ])->assertCreated()->json('data.id');
 
     $this->putJson("/api/v1/admin/loyalty/levels/{$id}", [

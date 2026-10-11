@@ -91,7 +91,7 @@ final class ChequeExposure
      * چک برگشتیِ تسویه‌نشده دارد؟
      *
      * چک برگشتی روی سفارش لغوشده یا سفارشی که بدهی‌اش صفر شده، دیگر
-     * مانعی نیست. (جریمه و تاریخ برگشت کار فاز ۴ است.)
+     * مانعی نیست. (همین تعریف مبنای جریمه‌ی روزانه است: `SyncBouncePenalties`.)
      */
     public function hasUnsettledBounce(Customer|int $customer): bool
     {

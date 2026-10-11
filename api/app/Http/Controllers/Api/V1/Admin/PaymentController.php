@@ -10,12 +10,14 @@ use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Payments\RecordPayment;
 use App\Domain\Payments\ReviewPayment;
+use App\Domain\Payments\UpdateBouncedAt;
 use App\Domain\Payments\UpdateChequeStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentRequest;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ApiResponse;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -36,6 +38,7 @@ class PaymentController extends Controller
         private readonly RecordPayment $recordPayment,
         private readonly ReviewPayment $reviewPayment,
         private readonly UpdateChequeStatus $updateChequeStatus,
+        private readonly UpdateBouncedAt $updateBouncedAt,
         private readonly PaymentDocument $documents,
     ) {}
 
@@ -100,6 +103,7 @@ class PaymentController extends Controller
                     'cheque_status' => $payment->cheque_status?->value,
                     'cheque_status_label' => $payment->cheque_status?->label(),
                     'cheque_due_date' => $payment->cheque_due_date?->toDateString(),
+                    'bounced_at' => $payment->bounced_at?->toIso8601String(),
                     'cheque_number' => $payment->cheque_number,
 
                     'reject_reason' => $payment->reject_reason,
@@ -156,13 +160,38 @@ class PaymentController extends Controller
     {
         $validated = $request->validate([
             'cheque_status' => ['required', Rule::enum(ChequeStatus::class)],
+            // فقط با «برگشتی»؛ پیش‌فرض همین لحظه. آینده ممنوع است.
+            'bounced_at' => ['nullable', 'date', 'before_or_equal:now'],
         ], [
             'cheque_status.required' => 'وضعیت تازه چک را انتخاب کنید.',
+            'bounced_at.date' => 'تاریخ برگشت معتبر نیست.',
+            'bounced_at.before_or_equal' => 'تاریخ برگشت نمی‌تواند در آینده باشد.',
         ]);
 
         $payment = ($this->updateChequeStatus)(
             payment: $payment,
             target: ChequeStatus::from($validated['cheque_status']),
+            userId: $request->user()?->id,
+            bouncedAt: isset($validated['bounced_at']) ? CarbonImmutable::parse($validated['bounced_at']) : null,
+        );
+
+        return ApiResponse::ok(['payment' => $this->payload($payment)]);
+    }
+
+    /** ویرایش تاریخ برگشت چکِ برگشتی؛ جریمه‌ی روزانه دوباره هم‌خوان می‌شود. */
+    public function bouncedAt(Request $request, Payment $payment): JsonResponse
+    {
+        $validated = $request->validate([
+            'bounced_at' => ['required', 'date', 'before_or_equal:now'],
+        ], [
+            'bounced_at.required' => 'تاریخ برگشت را وارد کنید.',
+            'bounced_at.date' => 'تاریخ برگشت معتبر نیست.',
+            'bounced_at.before_or_equal' => 'تاریخ برگشت نمی‌تواند در آینده باشد.',
+        ]);
+
+        $payment = ($this->updateBouncedAt)(
+            payment: $payment,
+            bouncedAt: CarbonImmutable::parse($validated['bounced_at']),
             userId: $request->user()?->id,
         );
 
@@ -182,6 +211,7 @@ class PaymentController extends Controller
             'status_label' => $payment->status->label(),
             'cheque_status' => $payment->cheque_status?->value,
             'cheque_status_label' => $payment->cheque_status?->label(),
+            'bounced_at' => $payment->bounced_at?->toIso8601String(),
             'reject_reason' => $payment->reject_reason,
 
             // مبلغ پرداخت‌شده سفارش با هر تصمیم عوض می‌شود؛ پنل باید

@@ -30,7 +30,6 @@ class LoyaltyLevelSeeder extends Seeder
             [
                 'name' => 'پایه',
                 'cheque_limit_rial' => 0,
-                'ship_before_cheque_clears' => false,
                 'sort' => 0,
             ],
         );

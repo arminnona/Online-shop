@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Loyalty\SyncBouncePenalties;
 use App\Domain\Ordering\AdvanceStage;
 use App\Domain\Ordering\OrderStage;
 use App\Domain\Ordering\RecognizeOrderEarnings;
@@ -199,6 +200,10 @@ final class ReviewPayment
      */
     public function refreshOrderPaidAmount(int $orderId): void
     {
+        // جریمه‌ی چک برگشتیِ این سفارش تا همین لحظه ثبت شود، پیش از آنکه
+        // پرداخت تازه بدهی را ببندد (بعد از تسویه ردیفی ساخته نمی‌شود).
+        app(SyncBouncePenalties::class)->catchUpOrder($orderId);
+
         $paid = (int) Payment::query()
             ->where('order_id', $orderId)
             ->counted()

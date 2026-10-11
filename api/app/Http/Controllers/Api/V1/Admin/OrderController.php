@@ -76,6 +76,11 @@ class OrderController extends Controller
                 ->whereNot('cheque_status', 'cleared'));
         }
 
+        // فیلتر «در انتظار تسویه چک»: ارسال/تحویل‌شده با چک نقدنشده (مشتق، نه مرحله).
+        if ($request->boolean('awaiting_cheque_settlement')) {
+            $query->awaitingChequeSettlement();
+        }
+
         $orders = $query
             ->orderByDesc('placed_at')
             ->orderByDesc('id')
@@ -154,15 +159,13 @@ class OrderController extends Controller
     /**
      * بردن سفارش به مرحله بعد.
      *
-     * `confirm_uncleared_cheque` جای همان «پیام تأیید» SPEC بخش ۱۴
-     * است: ارسال سفارشی که چکش نقد نشده، تصمیم آگاهانه می‌خواهد.
+     * ارسال با چک نقدنشده تأیید جدا نمی‌خواهد؛ فقط بدهی مانع است.
      */
     public function advance(Request $request, Order $order): JsonResponse
     {
         $validated = $request->validate([
             'stage' => ['required', Rule::enum(OrderStage::class)],
             'note' => ['nullable', 'string', 'max:500'],
-            'confirm_uncleared_cheque' => ['nullable', 'boolean'],
         ], [
             'stage.required' => 'مرحله مقصد را انتخاب کنید.',
         ]);
@@ -176,7 +179,6 @@ class OrderController extends Controller
             target: $target,
             note: $validated['note'] ?? null,
             userId: $request->user()?->id,
-            allowUnclearedCheque: (bool) ($validated['confirm_uncleared_cheque'] ?? false),
         );
 
         return ApiResponse::ok(['order' => OrderResource::full($order)]);

@@ -7,6 +7,7 @@ namespace App\Domain\Ordering;
 use App\Domain\Inventory\OwnerType;
 use App\Domain\Inventory\RecordMovement;
 use App\Domain\Inventory\StockMovementType;
+use App\Domain\Loyalty\OrderPoints;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\OrderAllocation;
@@ -16,6 +17,7 @@ use App\Models\OrderLineShare;
 use App\Models\StockLot;
 use App\Support\ErrorCode;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,6 +34,9 @@ use Illuminate\Support\Facades\DB;
  *
  * فقط روی سفارش‌هایی ممکن است که کالا واقعاً **خارج شده** باشد
  * (`OrderStage::hasShipped`)؛ پیش از آن، راه درست «لغو» است.
+ *
+ * امتیاز وفاداریِ سفارش هم به مبلغ خالصِ تازه می‌رسد (`OrderPoints::applyReturn`)،
+ * اگر پیش‌تر داده شده باشد.
  *
  * @see docs/SPEC.md بخش ۱۳ — docs/ACCOUNTING.md بخش ۵ و ۶
  */
@@ -78,7 +83,7 @@ final class ReturnOrderLine
                 );
             }
 
-            /** @var \Illuminate\Database\Eloquent\Collection<int, OrderAllocation> $allocations */
+            /** @var Collection<int, OrderAllocation> $allocations */
             $allocations = OrderAllocation::query()
                 ->where('order_line_id', $line->id)
                 ->lockForUpdate()
@@ -152,7 +157,7 @@ final class ReturnOrderLine
             $returnedVat = intdiv($line->vat_rial * $newReturned, $line->qty)
                 - intdiv($line->vat_rial * $previouslyReturned, $line->qty);
 
-            return OrderLineReturn::query()->create([
+            $return = OrderLineReturn::query()->create([
                 'order_line_id' => $line->id,
                 'qty' => $qty,
                 'reason' => $reason,
@@ -161,6 +166,10 @@ final class ReturnOrderLine
                 'credit_reversed_rial' => $returnedCredit,
                 'created_by' => $userId,
             ]);
+
+            app(OrderPoints::class)->applyReturn($order, $return->id);
+
+            return $return;
         });
     }
 

@@ -842,6 +842,11 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('{payment}/cheque', [PaymentController::class, 'cheque'])
                     ->middleware('permission:cheques.manage')
                     ->name('cheque');
+
+                // اصلاح تاریخ برگشت چکِ برگشتی (مبنای جریمه‌ی روزانه).
+                Route::patch('{payment}/bounced-at', [PaymentController::class, 'bouncedAt'])
+                    ->middleware('permission:cheques.manage')
+                    ->name('bounced-at');
             });
         });
 });

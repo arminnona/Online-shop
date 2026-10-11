@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Ordering;
 
+use App\Domain\Loyalty\OrderPoints;
 use App\Models\CreditEntry;
 use App\Models\Order;
 use App\Models\OrderLine;
@@ -30,6 +31,12 @@ use App\Models\OrderLine;
  * ایدمپوتنت است: ردیف اعتبارِ هر خط فقط به اندازهٔ کسری نسبت به
  * `earned_credit_rial` همان خط ساخته می‌شود.
  *
+ * **امتیاز وفاداری** هم از همین نقطه می‌آید (`OrderPoints::earn`)، ولی
+ * فقط وقتی چک پاس‌نشده‌ای نمانده: سود با تأیید چک شناخته می‌شود، امتیاز
+ * با رسیدن پول. پس‌گرفتن امتیاز با کم شدن پرداخت لازم نیست — بعد از
+ * تسویه پرداختی کم نمی‌شود (چک پاس‌شده برنمی‌گردد)؛ فقط لغو سفارش
+ * امتیاز را پس می‌گیرد (`AdvanceStage`).
+ *
  * @see docs/ACCOUNTING.md بخش ۶
  */
 final class RecognizeOrderEarnings
@@ -55,6 +62,8 @@ final class RecognizeOrderEarnings
         }
 
         $this->createCredit($order);
+
+        app(OrderPoints::class)->earn($order);
     }
 
     private function createCredit(Order $order): void

@@ -21,7 +21,6 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string $name
  * @property int $min_points
  * @property int $cheque_limit_rial
- * @property bool $ship_before_cheque_clears
  * @property int $sort
  */
 class LoyaltyLevel extends Model
@@ -34,7 +33,6 @@ class LoyaltyLevel extends Model
         'name',
         'min_points',
         'cheque_limit_rial',
-        'ship_before_cheque_clears',
         'sort',
     ];
 
@@ -46,7 +44,6 @@ class LoyaltyLevel extends Model
         return [
             'min_points' => 'integer',
             'cheque_limit_rial' => 'integer',
-            'ship_before_cheque_clears' => 'boolean',
             'sort' => 'integer',
         ];
     }
@@ -89,7 +86,7 @@ class LoyaltyLevel extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'min_points', 'cheque_limit_rial', 'ship_before_cheque_clears'])
+            ->logOnly(['name', 'min_points', 'cheque_limit_rial'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('loyalty_level');

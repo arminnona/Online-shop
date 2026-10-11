@@ -27,7 +27,6 @@ class CustomerGroupSeeder extends Seeder
             [
                 'name' => 'عمومی',
                 'allow_cheque' => false,
-                'ship_before_cheque_clears' => false,
                 'payment_deadline_hours' => 72,
                 'sort' => 0,
             ],

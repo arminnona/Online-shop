@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $cheque_bank
  * @property CarbonImmutable|null $cheque_due_date
  * @property ChequeStatus|null $cheque_status
+ * @property CarbonImmutable|null $bounced_at
  * @property CarbonImmutable|null $cheque_reminded_at
  * @property int|null $media_id
  * @property int|null $reviewed_by
@@ -54,6 +55,7 @@ class Payment extends Model
         'cheque_bank',
         'cheque_due_date',
         'cheque_status',
+        'bounced_at',
         'cheque_reminded_at',
         'media_id',
         'reviewed_by',
@@ -75,6 +77,7 @@ class Payment extends Model
             'amount_rial' => 'integer',
             'paid_at' => 'immutable_datetime',
             'cheque_due_date' => 'immutable_date',
+            'bounced_at' => 'immutable_datetime',
             'cheque_reminded_at' => 'immutable_datetime',
             'reviewed_at' => 'immutable_datetime',
         ];

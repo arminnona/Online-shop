@@ -12,7 +12,6 @@ use App\Domain\Payments\ReviewPayment;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
-use App\Models\LoyaltyLevel;
 use App\Models\Order;
 use App\Models\Owner;
 use App\Models\Product;
@@ -109,21 +108,4 @@ function makeChequeOrder(Order $order, ?int $portion = null, int $days = 365): O
     ]);
 
     return $order->fresh();
-}
-
-/** اجازه ارسال پیش از پاس شدن چک، روی **سطح** مشتری سفارش (نه گروه). */
-function setShipBeforeCheque(Order $order, bool $allowed): void
-{
-    $level = LoyaltyLevel::base()->replicate();
-    $level->fill([
-        'name' => 'آزمون ارسال '.($allowed ? 'مجاز' : 'ممنوع'),
-        'min_points' => 9_000 + ($allowed ? 1 : 0),
-        'ship_before_cheque_clears' => $allowed,
-        'sort' => 90,
-    ])->save();
-
-    Customer::query()->whereKey($order->customer_id)->update([
-        'level_id' => $level->id,
-        'level_locked' => true,
-    ]);
 }

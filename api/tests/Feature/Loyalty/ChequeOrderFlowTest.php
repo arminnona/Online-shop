@@ -34,7 +34,6 @@ use Laravel\Sanctum\Sanctum;
 
 use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\placeTestOrder;
-use function Tests\Feature\Ordering\setShipBeforeCheque;
 
 /**
  * سفارش چکی: پرداخت‌ها، ارسال، فروشگاه و API، و مایگریشن داده.
@@ -166,24 +165,8 @@ describe('shipping before the cheque clears', function (): void {
         }
     });
 
-    it('reads the permission from the customer level and ignores the group column', function (): void {
-        // گروه می‌گوید آری، سطح می‌گوید نه ⟵ بسته.
-        $this->order->group->update(['ship_before_cheque_clears' => true]);
-        setShipBeforeCheque($this->order, false);
-
-        try {
-            ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
-            $this->fail('should be refused');
-        } catch (ApiException $e) {
-            expect($e->errorCode)->toBe(ErrorCode::CHEQUE_NOT_ALLOWED);
-        }
-    });
-
-    it('lets a level that allows it ship, with explicit confirmation', function (): void {
-        $this->order->group->update(['ship_before_cheque_clears' => false]);
-        setShipBeforeCheque($this->order, true);
-
-        $shipped = ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+    it('ships on an uncleared cheque for any level, without confirmation', function (): void {
+        $shipped = ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال');
 
         expect($shipped->stage)->toBe(OrderStage::Shipped);
     });

@@ -62,6 +62,19 @@ Schedule::command('shop:remind-cheques')
     ->withoutOverlapping();
 
 /*
+ | جریمه‌ی روزانه‌ی امتیازِ چک‌های برگشتیِ تسویه‌نشده.
+ |
+ | کمی بعد از نیمه‌شب به وقت فروشگاه، تا «امروز» همان روز تقویمی باشد.
+ | اجرای مکرر بی‌خطر است و روزهای جاافتاده را پر می‌کند.
+ |
+ | @see docs/LOYALTY_PLAN.md فاز ۴
+ */
+Schedule::command('shop:penalize-bounced')
+    ->dailyAt('00:10')
+    ->timezone('Asia/Tehran')
+    ->withoutOverlapping();
+
+/*
  | پاک‌کردن کدهای OTP قدیمی (بیش از ۷ روز).
  |
  | سقف روزانه ارسال پیامک از همین ردیف‌ها شمرده می‌شود، پس هفت روز نگه

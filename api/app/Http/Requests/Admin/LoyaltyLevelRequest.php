@@ -32,7 +32,6 @@ class LoyaltyLevelRequest extends FormRequest
                 Rule::unique('loyalty_levels', 'min_points')->ignore($id),
             ],
             'cheque_limit_rial' => ['required', 'integer', 'min:0', 'max:999999999999'],
-            'ship_before_cheque_clears' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:32767'],
         ];
     }

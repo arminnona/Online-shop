@@ -24,7 +24,6 @@ class LoyaltyLevelFactory extends Factory
             // از ۱ شروع می‌شود: صفر مال سطح پایه است و یکتاست.
             'min_points' => fake()->unique()->numberBetween(1, 1_000_000),
             'cheque_limit_rial' => 0,
-            'ship_before_cheque_clears' => false,
             'sort' => 0,
         ];
     }

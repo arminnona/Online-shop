@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\LoyaltyLevel;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * مایگریشن داده: همه روی سطح پایه، و مشتری‌های گروه چکی روی سطح قفل‌شده‌ی
@@ -14,6 +16,15 @@ use App\Models\LoyaltyLevel;
  */
 beforeEach(function (): void {
     $this->runMigration = function (): void {
+        // مایگریشن قدیمی `ship_before_cheque_clears` را می‌خواند و می‌نویسد؛
+        // ستونش بعدتر حذف شده (`drop_ship_before_cheque_clears`). فقط برای
+        // این اجرا برش می‌گردانیم؛ DDL پستگرس در تراکنش تست برمی‌گردد.
+        foreach (['customer_groups', 'loyalty_levels'] as $table) {
+            if (! Schema::hasColumn($table, 'ship_before_cheque_clears')) {
+                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->boolean('ship_before_cheque_clears')->default(false));
+            }
+        }
+
         (require database_path('migrations/2026_10_11_100300_seed_loyalty_levels_and_assign_customers.php'))->up();
     };
 

@@ -26,7 +26,6 @@ use Database\Seeders\WarehouseSeeder;
 use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\payTestOrderInFull;
 use function Tests\Feature\Ordering\placeTestOrder;
-use function Tests\Feature\Ordering\setShipBeforeCheque;
 
 /**
  * مراحل سفارش، لغو، معوق، و پرداخت‌ها.
@@ -349,10 +348,9 @@ it('refuses a cheque status that skips a step', function (): void {
         ->toThrow(ApiException::class);
 });
 
-it('blocks shipping when a cheque has not cleared', function (): void {
+it('lets any customer ship on an uncleared cheque, without confirmation', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
-    setShipBeforeCheque($this->order, false);
 
     $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -363,43 +361,7 @@ it('blocks shipping when a cheque has not cleared', function (): void {
 
     $order = ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
 
-    try {
-        ($this->advance)($order, OrderStage::Shipped, note: 'ارسال');
-        $this->fail('ارسال با چک نقدنشده نباید ممکن باشد.');
-    } catch (ApiException $exception) {
-        expect($exception->errorCode)->toBe(ErrorCode::CHEQUE_NOT_ALLOWED);
-    }
-});
-
-it('lets an allowed group ship on an uncleared cheque, but only on purpose', function (): void {
-    $this->order->group->update(['allow_cheque' => true]);
-    $this->order = makeChequeOrder($this->order);
-    setShipBeforeCheque($this->order, true);
-
-    $payment = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
-        'amount_rial' => $this->order->fresh()->total_rial,
-        'cheque_number' => '1',
-        'cheque_due_date' => now()->addMonth()->toDateString(),
-    ]);
-    $this->reviewPayment->approve($payment);
-
-    $order = ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
-
-    // بدون تأیید صریح رد می‌شود — یک کلیک ناخواسته کالا را بی پول
-    // بیرون نمی‌فرستد.
-    try {
-        ($this->advance)($order, OrderStage::Shipped, note: 'ارسال');
-        $this->fail('بدون تأیید صریح نباید ارسال شود.');
-    } catch (ApiException $exception) {
-        expect($exception->meta['needs_confirmation'])->toBeTrue();
-    }
-
-    $shipped = ($this->advance)(
-        $order->fresh(),
-        OrderStage::Shipped,
-        note: 'ارسال با تأیید',
-        allowUnclearedCheque: true,
-    );
+    $shipped = ($this->advance)($order, OrderStage::Shipped, note: 'ارسال');
 
     expect($shipped->stage)->toBe(OrderStage::Shipped);
 });
@@ -647,7 +609,6 @@ it('counts pending payments in what is still payable', function (): void {
 it('blocks shipping when a cheque bounced after the order was confirmed', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
-    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -662,7 +623,7 @@ it('blocks shipping when a cheque bounced after the order was confirmed', functi
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Bounced);
 
     try {
-        ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+        ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال');
         $this->fail('ارسال با بدهی بازگشتی نباید ممکن باشد.');
     } catch (ApiException $exception) {
         expect($exception->errorCode)->toBe(ErrorCode::CONFLICT);
@@ -674,7 +635,6 @@ it('blocks shipping when a cheque bounced after the order was confirmed', functi
 it('blocks closing while a cheque is uncleared and keeps the credit pending', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
-    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -684,7 +644,7 @@ it('blocks closing while a cheque is uncleared and keeps the credit pending', fu
     $this->reviewPayment->approve($cheque);
 
     ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
-    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال');
     ($this->moveTo)(OrderStage::Delivered);
 
     try {
@@ -707,7 +667,6 @@ it('blocks closing while a cheque is uncleared and keeps the credit pending', fu
 it('blocks closing when a cheque bounced after delivery', function (): void {
     $this->order->group->update(['allow_cheque' => true]);
     $this->order = makeChequeOrder($this->order);
-    setShipBeforeCheque($this->order, true);
 
     $cheque = ($this->recordPayment)($this->order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => $this->order->fresh()->total_rial,
@@ -717,7 +676,7 @@ it('blocks closing when a cheque bounced after delivery', function (): void {
     $this->reviewPayment->approve($cheque);
 
     ($this->moveTo)(OrderStage::Picking, OrderStage::Packing);
-    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال', allowUnclearedCheque: true);
+    ($this->advance)($this->order->fresh(), OrderStage::Shipped, note: 'ارسال');
     ($this->moveTo)(OrderStage::Delivered);
 
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);

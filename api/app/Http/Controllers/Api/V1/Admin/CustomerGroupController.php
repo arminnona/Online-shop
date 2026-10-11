@@ -134,7 +134,6 @@ class CustomerGroupController extends Controller
             'name' => $group->name,
             'is_default' => $group->is_default,
             'allow_cheque' => $group->allow_cheque,
-            'ship_before_cheque_clears' => $group->ship_before_cheque_clears,
             'payment_deadline_hours' => $group->payment_deadline_hours,
             'default_credit_rate_bp' => $group->default_credit_rate_bp,
             'default_credit_expiry_days' => $group->default_credit_expiry_days,
@@ -161,7 +160,6 @@ class CustomerGroupController extends Controller
             ],
             'is_default' => ['nullable', 'boolean'],
             'allow_cheque' => ['nullable', 'boolean'],
-            'ship_before_cheque_clears' => ['nullable', 'boolean'],
             'payment_deadline_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
             'default_credit_rate_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             // خالی یعنی «بدون انقضا» — عمداً جزو فیلترشدن‌های null پایین نیست.
@@ -174,7 +172,7 @@ class CustomerGroupController extends Controller
 
         // «۱» و «true» رشته‌ای هم از اعتبارسنجی boolean رد می‌شوند؛ مقایسه
         // سخت در `applyDefault` به bool واقعی نیاز دارد.
-        foreach (['is_default', 'allow_cheque', 'ship_before_cheque_clears'] as $flag) {
+        foreach (['is_default', 'allow_cheque'] as $flag) {
             if (isset($data[$flag])) {
                 $data[$flag] = filter_var($data[$flag], FILTER_VALIDATE_BOOLEAN);
             }

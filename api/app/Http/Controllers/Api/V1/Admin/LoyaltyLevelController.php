@@ -76,7 +76,6 @@ class LoyaltyLevelController extends Controller
     private function attributes(LoyaltyLevelRequest $request): array
     {
         $data = $request->validated();
-        $data['ship_before_cheque_clears'] = (bool) ($data['ship_before_cheque_clears'] ?? false);
         $data['sort'] = (int) ($data['sort'] ?? 0);
 
         return $data;

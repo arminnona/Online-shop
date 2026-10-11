@@ -25,16 +25,14 @@ class CustomerGroupFactory extends Factory
             // پیش‌فرض را نمی‌دهد و factory نباید تصادفی آن را بشکند.
             'is_default' => false,
             'allow_cheque' => false,
-            'ship_before_cheque_clears' => false,
             'payment_deadline_hours' => 72,
         ];
     }
 
-    public function allowingCheque(bool $shipBeforeClears = false): static
+    public function allowingCheque(): static
     {
         return $this->state(fn (): array => [
             'allow_cheque' => true,
-            'ship_before_cheque_clears' => $shipBeforeClears,
         ]);
     }
 }

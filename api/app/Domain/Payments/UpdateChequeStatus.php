@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Loyalty\SyncBouncePenalties;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ErrorCode;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,15 +23,39 @@ use Illuminate\Support\Facades\DB;
  * برگشتی تعهدی نیست و جمع باید اصلاح شود. سفارش هم با همین اصلاح،
  * دوباره بدهکار و (اگر مهلتش گذشته باشد) معوق می‌شود.
  *
- * @see docs/SPEC.md بخش ۱۴
+ * **برگشت، تاریخ برگشت (`bounced_at`) می‌گذارد:** پیش‌فرض همین لحظه، یا
+ * مقداری که ادمین می‌دهد (نه در آینده). جریمه‌ی روزانه‌ی امتیاز از همان
+ * روز شروع می‌شود و ردیف روز اول همین‌جا ثبت می‌شود (`SyncBouncePenalties`).
+ *
+ * @see docs/SPEC.md بخش ۱۴ — docs/LOYALTY_PLAN.md فاز ۴
  */
 final class UpdateChequeStatus
 {
     public function __construct(private readonly ReviewPayment $review) {}
 
-    public function __invoke(Payment $payment, ChequeStatus $target, ?int $userId = null): Payment
-    {
-        return DB::transaction(function () use ($payment, $target, $userId): Payment {
+    public function __invoke(
+        Payment $payment,
+        ChequeStatus $target,
+        ?int $userId = null,
+        ?CarbonInterface $bouncedAt = null,
+    ): Payment {
+        if ($bouncedAt !== null && $target !== ChequeStatus::Bounced) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'تاریخ برگشت فقط برای وضعیت «برگشتی» معنا دارد.',
+                ['bounced_at' => ['تاریخ برگشت را فقط با وضعیت برگشتی بدهید.']],
+            );
+        }
+
+        if ($bouncedAt !== null && $bouncedAt->isFuture()) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'تاریخ برگشت نمی‌تواند در آینده باشد.',
+                ['bounced_at' => ['تاریخ برگشت نمی‌تواند در آینده باشد.']],
+            );
+        }
+
+        return DB::transaction(function () use ($payment, $target, $userId, $bouncedAt): Payment {
             // قفل سفارش پیش از پرداخت، همان ترتیب `RecordPayment` و
             // `ReviewPayment`: برگشت چک `paid_rial` را دوباره حساب می‌کند.
             $orderId = (int) Payment::query()->whereKey($payment->id)->value('order_id');
@@ -89,10 +115,16 @@ final class UpdateChequeStatus
                 $payment->update([
                     'status' => PaymentStatus::Rejected,
                     'reject_reason' => 'چک برگشت خورد.',
+                    'bounced_at' => $bouncedAt ?? now(),
                 ]);
             }
 
             $this->review->refreshOrderPaidAmount($payment->order_id);
+
+            if ($target === ChequeStatus::Bounced) {
+                // بدهی تازه ساخته شد؛ جریمه از روز برگشت تا امروز.
+                app(SyncBouncePenalties::class)($payment);
+            }
 
             return $payment;
         });

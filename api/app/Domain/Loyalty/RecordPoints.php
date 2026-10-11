@@ -52,7 +52,7 @@ final readonly class RecordPoints
         }
 
         $signOk = match ($type) {
-            PointsType::Purchase => $points > 0,
+            PointsType::Purchase, PointsType::PenaltyReversal => $points > 0,
             PointsType::Return, PointsType::Penalty => $points < 0,
             PointsType::Manual => true,
         };

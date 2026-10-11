@@ -6,13 +6,13 @@ namespace App\Http\Resources;
 
 use App\Domain\Identity\Permissions;
 use App\Domain\Loyalty\ChequeExposure;
+use App\Domain\Payments\PaymentDocument;
 use App\Models\CreditEntry;
 use App\Models\Order;
 use App\Models\OrderAllocation;
 use App\Models\OrderLine;
 use App\Models\OrderLineShare;
 use App\Models\OrderStageChange;
-use App\Domain\Payments\PaymentDocument;
 use App\Models\Payment;
 use App\Support\PaymentInfo;
 
@@ -62,6 +62,9 @@ final class OrderResource
 
             'is_overdue' => $order->isOverdue(),
             'has_uncleared_cheque' => $order->hasUnclearedCheque(),
+
+            // سطل مشتق «در انتظار تسویه چک»؛ مرحله و ستون کانبان نیست.
+            'awaiting_cheque_settlement' => $order->isAwaitingChequeSettlement(),
 
             // سفارش چکی: سهم چکی، مدت چک و مصرف فعلیِ سقف (۰ برای نقدی/لغوشده)
             'payment_mode' => $order->payment_mode->value,
@@ -262,6 +265,7 @@ final class OrderResource
                 'due_date' => $payment->cheque_due_date?->toDateString(),
                 'status' => $payment->cheque_status?->value,
                 'status_label' => $payment->cheque_status?->label(),
+                'bounced_at' => $payment->bounced_at?->toIso8601String(),
             ] : null,
 
             'reject_reason' => $payment->reject_reason,
