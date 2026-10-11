@@ -9,7 +9,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { errorMessage } from "@/lib/api/errors";
 import {
@@ -96,7 +95,6 @@ export function OrderBoard({
   const [cancelling, setCancelling] = useState<OrderRow | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
-  const [shipConfirm, setShipConfirm] = useState<OrderRow | null>(null);
   const [dragging, setDragging] = useState<OrderRow | null>(null);
   const [overLane, setOverLane] = useState<string | null>(null);
 
@@ -152,12 +150,7 @@ export function OrderBoard({
    * جابجایی با به‌روزرسانی خوش‌بینانه: کارت بی‌درنگ به ستون مقصد می‌رود و اگر
    * سرور نپذیرفت، وضعیت قبلی برمی‌گردد و خطا نشان داده می‌شود.
    */
-  function move(order: OrderRow, stage: OrderStage, confirmCheque = false) {
-    if (stage === "shipped" && order.has_uncleared_cheque && !confirmCheque) {
-      setShipConfirm(order);
-      return;
-    }
-
+  function move(order: OrderRow, stage: OrderStage) {
     const key = orderKeys.board(search);
     const previous = queryClient.getQueryData<OrderBoardColumn[]>(key);
     const label = order.next_stages.find((next) => next.value === stage)?.label;
@@ -194,11 +187,7 @@ export function OrderBoard({
     }
 
     advance.mutate(
-      {
-        orderId: order.id,
-        stage,
-        confirmUnclearedCheque: confirmCheque ? true : undefined,
-      },
+      { orderId: order.id, stage },
       {
         onError: (error) => {
           if (previous !== undefined) queryClient.setQueryData(key, previous);
@@ -265,20 +254,6 @@ export function OrderBoard({
       {cancelling !== null && (
         <CancelModal order={cancelling} onClose={() => setCancelling(null)} />
       )}
-
-      <ConfirmDialog
-        open={shipConfirm !== null}
-        danger
-        title="چک این سفارش نقد نشده است"
-        description="با ارسال این سفارش، مسئولیت نقد نشدن چک با شماست. ارسال انجام شود؟"
-        confirmLabel="می‌دانم، ارسال شود"
-        onClose={() => setShipConfirm(null)}
-        onConfirm={() => {
-          const order = shipConfirm;
-          setShipConfirm(null);
-          if (order !== null) move(order, "shipped", true);
-        }}
-      />
     </>
   );
 }
@@ -588,11 +563,17 @@ function Card({
         </span>
       </div>
 
-      {(showStage || order.is_overdue || order.has_uncleared_cheque) && (
+      {(showStage ||
+        order.is_overdue ||
+        order.has_uncleared_cheque ||
+        order.awaiting_cheque_settlement) && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {showStage && <Badge tone="neutral">{order.stage_label}</Badge>}
           {order.is_overdue && <Badge tone="danger">معوق</Badge>}
           {order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+          {order.awaiting_cheque_settlement && (
+            <Badge tone="warning">در انتظار تسویه چک</Badge>
+          )}
         </div>
       )}
 

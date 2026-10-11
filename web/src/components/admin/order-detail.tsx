@@ -3,6 +3,11 @@
 import { OrderTimeline } from "@/components/shop/order-timeline";
 import { useState } from "react";
 
+import {
+  BounceDateField,
+  checkBounceDate,
+  todayJalaliIso,
+} from "@/components/admin/bounce-date-field";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +25,7 @@ import {
   useApprovePayment,
   useOrder,
   useRejectPayment,
+  useUpdateBouncedAt,
   useUpdateChequeStatus,
   type ChequeStatus,
   type OrderAllocation,
@@ -29,12 +35,9 @@ import {
   type OrderStage,
 } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
+import { formatJalaliIso, gregorianToJalali } from "@/lib/jalali";
 import { parseNumberInput } from "@/lib/number-input";
-import {
-  formatJalaliShort,
-  formatNumber,
-  formatToman,
-} from "@/lib/format";
+import { formatJalaliShort, formatNumber, formatToman } from "@/lib/format";
 
 /**
  * صفحه یک سفارش.
@@ -79,6 +82,12 @@ function Header({ order }: { order: OrderDetail }) {
         <Badge>{order.stage_label}</Badge>
         {order.is_overdue && <Badge tone="danger">معوق</Badge>}
         {order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+        {order.awaiting_cheque_settlement && (
+          <Badge tone="warning">در انتظار تسویه چک</Badge>
+        )}
+        <Badge tone={order.payment_mode === "cheque" ? "brand" : "neutral"}>
+          {order.payment_mode === "cheque" ? "سفارش چکی" : "سفارش نقدی"}
+        </Badge>
 
         <span className="flex-1" />
 
@@ -106,6 +115,24 @@ function Header({ order }: { order: OrderDetail }) {
           }
         />
       </div>
+
+      {order.payment_mode === "cheque" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Figure label="سهم چکی" value={formatToman(order.cheque_portion_rial)} />
+          <Figure
+            label="مدت چک"
+            value={
+              order.cheque_max_days === null
+                ? "—"
+                : `حداکثر ${formatNumber(order.cheque_max_days)} روز`
+            }
+          />
+          <Figure
+            label="اشغال سقف چک مشتری"
+            value={formatToman(order.cheque_exposure_rial)}
+          />
+        </div>
+      )}
 
       {!order.earnings_recognized && order.stage !== "cancelled" && (
         <p className="text-ink-muted rounded-xl bg-amber-50 px-3 py-2 text-xs dark:bg-amber-950/30">
@@ -178,7 +205,6 @@ function StageActions({ order }: { order: OrderDetail }) {
 
   const [target, setTarget] = useState<OrderStage | null>(null);
   const [note, setNote] = useState("");
-  const [confirmCheque, setConfirmCheque] = useState(false);
 
   const allowed = order.next_stages.filter((stage) => can(stage.permission));
 
@@ -207,10 +233,7 @@ function StageActions({ order }: { order: OrderDetail }) {
             key={stage.value}
             variant={target === stage.value ? "primary" : "secondary"}
             size="sm"
-            onClick={() => {
-              setTarget(stage.value);
-              setConfirmCheque(false);
-            }}
+            onClick={() => setTarget(stage.value)}
           >
             {stage.label}
           </Button>
@@ -238,20 +261,6 @@ function StageActions({ order }: { order: OrderDetail }) {
             )}
           </Field>
 
-          {/* «پیام تأیید» SPEC بخش ۱۴، برای ارسال با چک نقدنشده. */}
-          {chosen.value === "shipped" && order.has_uncleared_cheque && (
-            <Alert tone="warning" title="چک این سفارش نقد نشده است">
-              <label className="mt-2 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={confirmCheque}
-                  onChange={(event) => setConfirmCheque(event.target.checked)}
-                />
-                می‌دانم و با مسئولیت خودم ارسال می‌کنم.
-              </label>
-            </Alert>
-          )}
-
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => setTarget(null)}>
               انصراف
@@ -266,7 +275,6 @@ function StageActions({ order }: { order: OrderDetail }) {
                     orderId: order.id,
                     stage: chosen.value,
                     note: note.trim() === "" ? undefined : note.trim(),
-                    confirmUnclearedCheque: confirmCheque,
                   },
                   {
                     onSuccess: () => {
@@ -316,7 +324,8 @@ function Lines({ order }: { order: OrderDetail }) {
             </div>
 
             <p className="text-ink-muted text-xs">
-              منبع قیمت: {line.price_source_label} — بدون مالیات{" "}
+              منبع قیمت: {line.price_source_label} — نوع قیمت:{" "}
+              {line.price_type === "cheque" ? "چکی" : "نقدی"} — بدون مالیات{" "}
               <span data-numeric>{formatToman(line.net_rial)}</span> + مالیات{" "}
               <span data-numeric>{formatToman(line.vat_rial)}</span>
             </p>
@@ -478,7 +487,9 @@ function ReassignModal({
   const lotValue = parseNumberInput(toLotId);
   const qtyValue = parseNumberInput(qty);
   const lotError =
-    tried && (lotValue === null || lotValue < 1) ? "دسته مقصد را انتخاب کنید." : undefined;
+    tried && (lotValue === null || lotValue < 1)
+      ? "دسته مقصد را انتخاب کنید."
+      : undefined;
   const qtyError =
     tried && (qtyValue === null || qtyValue < 1 || qtyValue > allocation.qty)
       ? `تعداد باید بین ۱ و ${formatNumber(allocation.qty)} باشد.`
@@ -725,11 +736,24 @@ function Payments({ order }: { order: OrderDetail }) {
       </ul>
 
       <PaymentInfoCard
-          title="اطلاعاتی که به مشتری گفته شده"
-          allowedMethods={order.allowed_methods}
-        />
+        title="اطلاعاتی که به مشتری گفته شده"
+        allowedMethods={order.allowed_methods}
+      />
     </section>
   );
+}
+
+/** لحظه ISO سرور → «YYYY-MM-DD» شمسی به وقت تهران (برای مقدار اولیه انتخاب‌گر). */
+function isoToJalaliIso(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(new Date(iso));
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+
+  return formatJalaliIso(gregorianToJalali(pick("year"), pick("month"), pick("day")));
 }
 
 function PaymentCard({
@@ -744,7 +768,11 @@ function PaymentCard({
   const approve = useApprovePayment();
   const reject = useRejectPayment();
   const cheque = useUpdateChequeStatus();
+  const bouncedAt = useUpdateBouncedAt();
 
+  const [bounceDate, setBounceDate] = useState(todayJalaliIso);
+  const [bounceDateError, setBounceDateError] = useState<string | undefined>();
+  const [editingBounce, setEditingBounce] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [confirmApprove, setConfirmApprove] = useState(false);
@@ -802,8 +830,45 @@ function PaymentCard({
         <p className="text-ink-muted text-xs" data-numeric>
           شماره {payment.cheque.number ?? "—"}
           {payment.cheque.bank !== null && ` — ${payment.cheque.bank}`}
-          {payment.cheque.due_date !== null && ` — سررسید ${formatJalaliShort(payment.cheque.due_date)}`}
+          {payment.cheque.due_date !== null &&
+            ` — سررسید ${formatJalaliShort(payment.cheque.due_date)}`}
         </p>
+      )}
+
+      {payment.cheque?.status === "bounced" && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge tone="danger">
+            تاریخ برگشت:{" "}
+            <span className="ms-1" data-numeric>
+              {payment.cheque.bounced_at === null
+                ? "—"
+                : formatJalaliShort(payment.cheque.bounced_at)}
+            </span>
+          </Badge>
+
+          {canManageCheques && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                bouncedAt.reset();
+                setBounceDateError(undefined);
+                setBounceDate(
+                  payment.cheque?.bounced_at != null
+                    ? isoToJalaliIso(payment.cheque.bounced_at)
+                    : todayJalaliIso(),
+                );
+                setEditingBounce(true);
+              }}
+            >
+              ویرایش تاریخ برگشت
+            </Button>
+          )}
+
+          <span className="text-ink-muted">
+            جریمه روزانه امتیاز از این تاریخ تا تسویه بدهی این چک ثبت می‌شود.
+          </span>
+        </div>
       )}
 
       {payment.reject_reason !== null && (
@@ -876,12 +941,69 @@ function PaymentCard({
         onClose={() => setConfirmCheque(null)}
         onConfirm={() => {
           if (confirmCheque === null) return;
+
+          if (confirmCheque === "bounced") {
+            const checked = checkBounceDate(bounceDate);
+            if (!checked.ok) {
+              setBounceDateError(checked.message);
+              return;
+            }
+
+            cheque.mutate(
+              { paymentId: payment.id, status: "bounced", bouncedAt: checked.gregorian },
+              { onSuccess: () => setConfirmCheque(null) },
+            );
+            return;
+          }
+
           cheque.mutate(
             { paymentId: payment.id, status: confirmCheque },
             { onSuccess: () => setConfirmCheque(null) },
           );
         }}
-      />
+      >
+        {confirmCheque === "bounced" && (
+          <BounceDateField
+            value={bounceDate}
+            onChange={(next) => {
+              setBounceDate(next);
+              setBounceDateError(undefined);
+            }}
+            error={bounceDateError}
+          />
+        )}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={editingBounce}
+        danger={false}
+        title="ویرایش تاریخ برگشت چک"
+        confirmLabel="ذخیره تاریخ"
+        loading={bouncedAt.isPending}
+        error={bouncedAt.error ?? undefined}
+        onClose={() => setEditingBounce(false)}
+        onConfirm={() => {
+          const checked = checkBounceDate(bounceDate);
+          if (!checked.ok) {
+            setBounceDateError(checked.message);
+            return;
+          }
+
+          bouncedAt.mutate(
+            { paymentId: payment.id, bouncedAt: checked.gregorian },
+            { onSuccess: () => setEditingBounce(false) },
+          );
+        }}
+      >
+        <BounceDateField
+          value={bounceDate}
+          onChange={(next) => {
+            setBounceDate(next);
+            setBounceDateError(undefined);
+          }}
+          error={bounceDateError}
+        />
+      </ConfirmDialog>
 
       {rejecting && (
         <div className="space-y-2">
@@ -934,7 +1056,12 @@ function PaymentCard({
                 variant="secondary"
                 size="sm"
                 loading={cheque.isPending && cheque.variables?.status === next}
-                onClick={() => setConfirmCheque(next)}
+                onClick={() => {
+                  cheque.reset();
+                  setBounceDate(todayJalaliIso());
+                  setBounceDateError(undefined);
+                  setConfirmCheque(next);
+                }}
               >
                 {chequeLabels[next]}
               </Button>

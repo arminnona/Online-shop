@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { AttributeFields } from "@/components/admin/attribute-fields";
+import { ChequeBaseFields, chequeBaseError } from "@/components/admin/cheque-base-fields";
 import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
 import { VisibleGroups } from "@/components/admin/visible-groups";
@@ -51,6 +52,8 @@ interface FormState {
   unit_id: string;
   is_tax_exempt: boolean;
   base_price_rial: number | null;
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
   credit_cap_per_unit_rial: number | null;
   attributes: Record<string, unknown>;
   notes: ItemNote[];
@@ -64,6 +67,8 @@ const EMPTY: FormState = {
   unit_id: "",
   is_tax_exempt: false,
   base_price_rial: null,
+  base_cheque_price_rial: null,
+  base_cheque_max_days: null,
   credit_cap_per_unit_rial: null,
   attributes: {},
   notes: [],
@@ -120,6 +125,8 @@ function toFormState(product: Product | undefined): FormState {
     unit_id: String(product.unit_id ?? ""),
     is_tax_exempt: product.is_tax_exempt,
     base_price_rial: product.base_price_rial,
+    base_cheque_price_rial: product.base_cheque_price_rial ?? null,
+    base_cheque_max_days: product.base_cheque_max_days ?? null,
     credit_cap_per_unit_rial: product.credit_cap_per_unit_rial,
     attributes: product.attributes,
     notes: product.notes ?? [],
@@ -165,7 +172,14 @@ function ProductFormFields({
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((old) => ({ ...old, [key]: value }));
 
+  const chequeError = chequeBaseError(
+    state.base_cheque_price_rial,
+    state.base_cheque_max_days,
+  );
+
   const submit = (status: ItemStatus) => {
+    if (chequeError !== undefined) return;
+
     save.mutate(
       {
         name: state.name,
@@ -175,6 +189,8 @@ function ProductFormFields({
         status,
         is_tax_exempt: state.is_tax_exempt,
         base_price_rial: state.base_price_rial,
+        base_cheque_price_rial: state.base_cheque_price_rial,
+        base_cheque_max_days: state.base_cheque_max_days,
         credit_cap_per_unit_rial: state.credit_cap_per_unit_rial,
         attributes: state.attributes,
 
@@ -333,6 +349,15 @@ function ProductFormFields({
             </label>
           </div>
         </div>
+
+        <ChequeBaseFields
+          priceRial={state.base_cheque_price_rial}
+          days={state.base_cheque_max_days}
+          onPriceChange={(rial) => set("base_cheque_price_rial", rial)}
+          onDaysChange={(days) => set("base_cheque_max_days", days)}
+          priceError={chequeError ?? fieldError(save.error, "base_cheque_price_rial")}
+          daysError={fieldError(save.error, "base_cheque_max_days")}
+        />
 
         <Field
           label="سقف اعتبار هر واحد"

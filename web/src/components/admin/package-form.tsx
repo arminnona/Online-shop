@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { ChequeBaseFields, chequeBaseError } from "@/components/admin/cheque-base-fields";
 import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
 import { VisibleGroups } from "@/components/admin/visible-groups";
@@ -130,6 +131,12 @@ function PackageFormFields({
   const [creditCapRial, setCreditCapRial] = useState<number | null>(
     row?.credit_cap_per_unit_rial ?? null,
   );
+  const [chequePriceRial, setChequePriceRial] = useState<number | null>(
+    row?.base_cheque_price_rial ?? null,
+  );
+  const [chequeDays, setChequeDays] = useState<number | null>(
+    row?.base_cheque_max_days ?? null,
+  );
   const [notes, setNotes] = useState<ItemNote[]>(row?.notes ?? []);
   const [visibleGroupIds, setVisibleGroupIds] = useState<number[]>(
     row?.visible_group_ids ?? [],
@@ -176,7 +183,11 @@ function PackageFormFields({
     [items],
   );
 
+  const chequeError = chequeBaseError(chequePriceRial, chequeDays);
+
   const submit = (nextStatus: ItemStatus) => {
+    if (chequeError !== undefined) return;
+
     const weights = items.map((item) => {
       const qty = Number(toEnglishDigits(item.qty) || 0);
       return (item.unit_price_rial ?? 0) * qty;
@@ -189,6 +200,8 @@ function PackageFormFields({
         description: description === "" ? null : description,
         status: nextStatus,
         base_price_rial: totalPriceRial > 0 ? totalPriceRial : null,
+        base_cheque_price_rial: chequePriceRial,
+        base_cheque_max_days: chequeDays,
         credit_cap_per_unit_rial: creditCapRial,
 
         // فرم همیشه قیمت هر جزء را مستقیم می‌گیرد — بدون سوییچ
@@ -301,6 +314,15 @@ function PackageFormFields({
         {fieldError(save.error, "base_price_rial") !== undefined && (
           <Alert tone="error">{fieldError(save.error, "base_price_rial")}</Alert>
         )}
+
+        <ChequeBaseFields
+          priceRial={chequePriceRial}
+          days={chequeDays}
+          onPriceChange={setChequePriceRial}
+          onDaysChange={setChequeDays}
+          priceError={chequeError ?? fieldError(save.error, "base_cheque_price_rial")}
+          daysError={fieldError(save.error, "base_cheque_max_days")}
+        />
 
         <Field
           label="سقف اعتبار هر واحد"

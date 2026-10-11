@@ -60,6 +60,18 @@ const DESCRIPTIONS: Record<string, SettingMeta> = {
     label: "لغو خودکار سفارش پرداخت‌نشده",
     help: "اگر سفارش بعد از مهلت پرداخت به‌علاوه این تعداد ساعت هنوز هیچ پرداختی نداشته باشد، خودکار لغو و موجودی آزاد می‌شود. صفر یعنی خاموش.",
   },
+  "loyalty.points_per_million_rial": {
+    kind: "number",
+    unit: "امتیاز",
+    label: "امتیاز به ازای هر یک میلیون ریال خرید",
+    help: "مشتری بعد از تسویه کامل سفارش (پول واقعاً رسیده و چک پاس‌نشده‌ای نمانده) به ازای هر یک میلیون ریال مبلغ خالص، این تعداد امتیاز می‌گیرد؛ کسر آن گرد به پایین می‌شود. صفر یعنی امتیازدهی خاموش.",
+  },
+  "loyalty.penalty_points_per_day": {
+    kind: "number",
+    unit: "امتیاز در روز",
+    label: "جریمه امتیاز برای هر روز چک برگشتی",
+    help: "از تاریخ برگشت چک تا تسویه بدهی، هر روز این تعداد امتیاز از مشتری کم می‌شود (بدون سقف). صفر یعنی جریمه خاموش.",
+  },
   "brand.name": {
     kind: "text",
     label: "نام فروشگاه",
@@ -210,8 +222,8 @@ function SettingsFields({
         <div>
           <h2 className="font-bold">رنگ و تم</h2>
           <p className="text-ink-muted mt-1 text-xs leading-5">
-            رنگ پایه را انتخاب کنید؛ بقیهٔ رنگ‌ها (سایه‌ها، گرادیان‌ها، دکمه‌ها) خودکار ساخته
-            می‌شوند. خالی یعنی رنگ پیش‌فرض. بعد از «ذخیره» اعمال می‌شود.
+            رنگ پایه را انتخاب کنید؛ بقیهٔ رنگ‌ها (سایه‌ها، گرادیان‌ها، دکمه‌ها) خودکار
+            ساخته می‌شوند. خالی یعنی رنگ پیش‌فرض. بعد از «ذخیره» اعمال می‌شود.
           </p>
         </div>
 
@@ -461,7 +473,11 @@ function NumberSetting({
 
   const commit = () => {
     if (draft === null) return;
-    const parsed = Number(toEnglishDigits(draft).replace(/[,٬\s]/g, "").replace("٫", "."));
+    const parsed = Number(
+      toEnglishDigits(draft)
+        .replace(/[,٬\s]/g, "")
+        .replace("٫", "."),
+    );
     if (draft.trim() !== "" && Number.isFinite(parsed) && parsed >= 0) {
       onChange(Math.round(parsed * scale));
     }

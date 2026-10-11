@@ -63,6 +63,15 @@ export interface OrderRow {
   /** مشتق است و ذخیره نشده؛ قاعده‌اش روی مدل سفارش است. */
   is_overdue: boolean;
   has_uncleared_cheque: boolean;
+  /** سطل مشتق «در انتظار تسویه چک»؛ مرحله یا ستون کانبان نیست. */
+  awaiting_cheque_settlement: boolean;
+
+  /** نقدی یا چکی بودن سفارش و مشخصات سهم چکی. */
+  payment_mode: "cash" | "cheque";
+  cheque_portion_rial: number;
+  cheque_max_days: number | null;
+  /** مقدار فعلی اشغال سقف چک توسط این سفارش (۰ برای نقدی/لغوشده). */
+  cheque_exposure_rial: number;
 
   /** مرحله‌های مجاز بعدی؛ پنل (فهرست و کانبان) دکمه‌ها را از همین می‌سازد. */
   next_stages: { value: OrderStage; label: string; permission: string }[];
@@ -117,6 +126,8 @@ export interface OrderLine {
   compare_at_rial: number | null;
   price_source: string;
   price_source_label: string;
+  /** اسنپ‌شات نوع قیمت: نقدی یا چکی. */
+  price_type: "cash" | "cheque";
 
   gross_rial: number;
   net_rial: number;
@@ -151,6 +162,8 @@ export interface OrderPayment {
     due_date: string | null;
     status: ChequeStatus | null;
     status_label: string | null;
+    /** فقط برای چک برگشتی. */
+    bounced_at: string | null;
   } | null;
   reject_reason: string | null;
   reviewed_at: string | null;
@@ -223,6 +236,7 @@ export interface PaymentRow {
   cheque_status: ChequeStatus | null;
   cheque_status_label: string | null;
   cheque_due_date: string | null;
+  bounced_at: string | null;
   cheque_number: string | null;
   reject_reason: string | null;
 }
@@ -232,6 +246,7 @@ export type OrderFilters = {
   q?: string;
   overdue?: boolean;
   uncleared_cheque?: boolean;
+  awaiting_cheque_settlement?: boolean;
   page?: number;
 };
 
@@ -266,6 +281,8 @@ export function useOrders(filters: OrderFilters, enabled = true) {
           q: filters.q,
           overdue: filters.overdue === true ? 1 : undefined,
           uncleared_cheque: filters.uncleared_cheque === true ? 1 : undefined,
+          awaiting_cheque_settlement:
+            filters.awaiting_cheque_settlement === true ? 1 : undefined,
           page: filters.page,
         },
       });
@@ -366,16 +383,14 @@ export function useAdvanceStage() {
       orderId: number;
       stage: OrderStage;
       note?: string;
-      confirmUnclearedCheque?: boolean;
     },
     OrderDetail
   >(
-    async ({ orderId, stage, note, confirmUnclearedCheque }) =>
+    async ({ orderId, stage, note }) =>
       (
         await api.post<{ order: OrderDetail }>(`/admin/orders/${orderId}/stage`, {
           stage,
           note,
-          confirm_uncleared_cheque: confirmUnclearedCheque,
         })
       ).data.order,
   );
@@ -409,10 +424,30 @@ export function useRejectPayment() {
   );
 }
 
+/**
+ * `bouncedAt` فقط با وضعیت «برگشتی» معنا دارد: تاریخ میلادی `YYYY-MM-DD`
+ * (امروز یا گذشته). خالی یعنی همین لحظه.
+ */
 export function useUpdateChequeStatus() {
-  return useOrderMutation<{ paymentId: number; status: ChequeStatus }, unknown>(
-    async ({ paymentId, status }) =>
-      await api.post(`/admin/payments/${paymentId}/cheque`, { cheque_status: status }),
+  return useOrderMutation<
+    { paymentId: number; status: ChequeStatus; bouncedAt?: string },
+    unknown
+  >(
+    async ({ paymentId, status, bouncedAt }) =>
+      await api.post(`/admin/payments/${paymentId}/cheque`, {
+        cheque_status: status,
+        bounced_at: status === "bounced" ? bouncedAt : undefined,
+      }),
+  );
+}
+
+/** ویرایش تاریخ برگشت چکِ برگشتی؛ مبنای جریمه امتیاز روزانه. */
+export function useUpdateBouncedAt() {
+  return useOrderMutation<{ paymentId: number; bouncedAt: string }, unknown>(
+    async ({ paymentId, bouncedAt }) =>
+      await api.patch(`/admin/payments/${paymentId}/bounced-at`, {
+        bounced_at: bouncedAt,
+      }),
   );
 }
 

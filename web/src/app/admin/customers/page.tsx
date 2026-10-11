@@ -22,9 +22,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { parseNumberInput } from "@/lib/number-input";
-import {
-  formatBasisPoints,
-} from "@/lib/format";
+import { formatBasisPoints } from "@/lib/format";
 
 type View = "customers" | "groups";
 
@@ -139,13 +137,7 @@ function GroupsView({ canEdit }: { canEdit: boolean }) {
                   </td>
                   <td className="px-4 py-3">
                     {group.allow_cheque ? (
-                      <Badge
-                        tone={group.ship_before_cheque_clears ? "warning" : "neutral"}
-                      >
-                        {group.ship_before_cheque_clears
-                          ? "با ارسال پیش از پاس شدن"
-                          : "مجاز"}
-                      </Badge>
+                      <Badge tone="neutral">مجاز</Badge>
                     ) : (
                       <span className="text-ink-muted text-xs">غیرمجاز</span>
                     )}
@@ -257,9 +249,6 @@ function GroupForm({
   const [name, setName] = useState(group?.name ?? "");
   const [isDefault, setIsDefault] = useState(group?.is_default ?? false);
   const [allowCheque, setAllowCheque] = useState(group?.allow_cheque ?? false);
-  const [shipBeforeClear, setShipBeforeClear] = useState(
-    group?.ship_before_cheque_clears ?? false,
-  );
   const [deadline, setDeadline] = useState(String(group?.payment_deadline_hours ?? 72));
   const [creditPercent, setCreditPercent] = useState(
     String((group?.default_credit_rate_bp ?? 0) / 100),
@@ -320,7 +309,6 @@ function GroupForm({
                     name,
                     is_default: isDefault,
                     allow_cheque: allowCheque,
-                    ship_before_cheque_clears: shipBeforeClear,
                     payment_deadline_hours: String(deadlineValue),
                     default_credit_rate_percent: creditValue,
                     default_credit_expiry_days: noExpiry ? null : expiryValue,
@@ -373,17 +361,6 @@ function GroupForm({
           />
           پرداخت با چک مجاز است
         </label>
-
-        {allowCheque && (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={shipBeforeClear}
-              onChange={(event) => setShipBeforeClear(event.target.checked)}
-            />
-            با تأیید دستی، پیش از پاس شدن چک هم می‌شود ارسال کرد
-          </label>
-        )}
 
         <label className="flex items-center gap-2 text-sm">
           <input

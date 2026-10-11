@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ChequeBaseFields, chequeBaseError } from "@/components/admin/cheque-base-fields";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { errorMessage, fieldError } from "@/lib/api/errors";
 import {
   useSavePricing,
   usePricing,
+  type ChequeTier,
   type DiscountType,
   type FestivalInput,
   type GroupPricing,
@@ -65,7 +67,10 @@ export function PricingForm({
 interface FormState {
   base_price_rial: number | null;
   credit_cap_per_unit_rial: number | null;
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
   tiers: Record<number, PriceTier[]>;
+  chequeTiers: Record<number, ChequeTier[]>;
   limits: Record<number, PurchaseLimit>;
   festival: FestivalInput | null;
 }
@@ -100,8 +105,13 @@ function PricingFormFields({
   const [state, setState] = useState<FormState>(() => ({
     base_price_rial: document.base_price_rial,
     credit_cap_per_unit_rial: document.credit_cap_per_unit_rial,
+    base_cheque_price_rial: document.base_cheque_price_rial ?? null,
+    base_cheque_max_days: document.base_cheque_max_days ?? null,
     tiers: Object.fromEntries(
       document.groups.map((group) => [group.group_id, group.rows]),
+    ),
+    chequeTiers: Object.fromEntries(
+      document.groups.map((group) => [group.group_id, group.cheque_rows ?? []]),
     ),
     limits: Object.fromEntries(
       document.groups.map((group) => [group.group_id, group.limit ?? EMPTY_LIMIT]),
@@ -143,19 +153,48 @@ function PricingFormFields({
     });
   }
 
+  // پله چکی: تعداد مثبت و یکتا، قیمت مثبت و مدت ۱ تا ۳۶۵ روز.
+  const chequeTierErrors: Record<number, Record<number, string>> = {};
+  let hasChequeTierError = false;
+  for (const group of document.groups) {
+    const rows = state.chequeTiers[group.group_id] ?? [];
+    rows.forEach((row, rowIndex) => {
+      let message: string | undefined;
+      if (!(row.min_qty > 0)) message = "تعداد پله باید بزرگ‌تر از صفر باشد.";
+      else if (rows.some((other, i) => i !== rowIndex && other.min_qty === row.min_qty))
+        message = "دو پله چکی نمی‌توانند «از تعداد» یکسان داشته باشند.";
+      else if (!(row.price_rial > 0)) message = "قیمت پله باید بزرگ‌تر از صفر باشد.";
+      else if (!(row.max_cheque_days >= 1 && row.max_cheque_days <= 365))
+        message = "حداکثر مدت چک باید بین ۱ تا ۳۶۵ روز باشد.";
+
+      if (message !== undefined) {
+        (chequeTierErrors[group.group_id] ??= {})[rowIndex] = message;
+        hasChequeTierError = true;
+      }
+    });
+  }
+
+  const chequeBaseProblem = chequeBaseError(
+    state.base_cheque_price_rial,
+    state.base_cheque_max_days,
+  );
+
   const submit = () => {
     setTried(true);
     // قیمت پایه خالی‌شده را به صفر تبدیل نمی‌کنیم؛ صفر یعنی کالای رایگان.
     if (state.base_price_rial === null || state.base_price_rial <= 0) return;
-    if (hasTierError) return;
+    if (hasTierError || hasChequeTierError || chequeBaseProblem !== undefined) return;
 
     save.mutate(
       {
         base_price_rial: state.base_price_rial,
+        base_cheque_price_rial: state.base_cheque_price_rial,
+        base_cheque_max_days: state.base_cheque_max_days,
         credit_cap_per_unit_rial: state.credit_cap_per_unit_rial,
         groups: document.groups.map((group) => ({
           group_id: group.group_id,
           rows: state.tiers[group.group_id] ?? [],
+          cheque_rows: state.chequeTiers[group.group_id] ?? [],
         })),
         festival: state.festival,
         limits: document.groups.map((group) => ({
@@ -188,12 +227,14 @@ function PricingFormFields({
       <div className="space-y-6">
         {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
 
-        {tried && hasTierError && (
-          <Alert tone="error">پله‌های قیمتی خطا دارند؛ ردیف‌های مشخص‌شده را اصلاح کنید.</Alert>
+        {tried && (hasTierError || hasChequeTierError) && (
+          <Alert tone="error">
+            پله‌های قیمتی خطا دارند؛ ردیف‌های مشخص‌شده را اصلاح کنید.
+          </Alert>
         )}
 
         <Field
-          label="قیمت پایه"
+          label="قیمت نقدی (پایه)"
           required
           hint="قیمت گروه «عمومی» برای تعداد ۱، شامل مالیات. همیشه سقف قیمت است: هیچ گروهی گران‌تر از این نمی‌خرد."
           error={
@@ -212,6 +253,22 @@ function PricingFormFields({
             />
           )}
         </Field>
+
+        <ChequeBaseFields
+          priceRial={state.base_cheque_price_rial}
+          days={state.base_cheque_max_days}
+          onPriceChange={(rial) =>
+            setState((old) => ({ ...old, base_cheque_price_rial: rial }))
+          }
+          onDaysChange={(days) =>
+            setState((old) => ({ ...old, base_cheque_max_days: days }))
+          }
+          priceError={
+            (tried ? chequeBaseProblem : undefined) ??
+            fieldError(save.error, "base_cheque_price_rial")
+          }
+          daysError={fieldError(save.error, "base_cheque_max_days")}
+        />
 
         <Field
           label="سقف اعتبار هر واحد"
@@ -252,6 +309,14 @@ function PricingFormFields({
             error={save.error}
             index={document.groups.indexOf(group)}
             tierErrors={tried ? (tierErrors[group.group_id] ?? {}) : {}}
+            chequeTiers={state.chequeTiers[group.group_id] ?? []}
+            chequeTierErrors={tried ? (chequeTierErrors[group.group_id] ?? {}) : {}}
+            onChequeTiersChange={(rows) =>
+              setState((old) => ({
+                ...old,
+                chequeTiers: { ...old.chequeTiers, [group.group_id]: rows },
+              }))
+            }
             onTiersChange={(rows) =>
               setState((old) => ({
                 ...old,
@@ -499,6 +564,9 @@ function GroupPanel({
   error,
   index,
   tierErrors,
+  chequeTiers,
+  chequeTierErrors,
+  onChequeTiersChange,
   onTiersChange,
   onLimitChange,
 }: {
@@ -508,6 +576,9 @@ function GroupPanel({
   error: unknown;
   index: number;
   tierErrors: Record<number, string>;
+  chequeTiers: ChequeTier[];
+  chequeTierErrors: Record<number, string>;
+  onChequeTiersChange: (rows: ChequeTier[]) => void;
   onTiersChange: (rows: PriceTier[]) => void;
   onLimitChange: (limit: PurchaseLimit) => void;
 }) {
@@ -529,7 +600,7 @@ function GroupPanel({
       {/* ─── پله‌ها ─── */}
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">پله‌های قیمتی</h3>
+          <h3 className="text-sm font-medium">پله‌های قیمت نقدی</h3>
           <Button
             variant="ghost"
             size="sm"
@@ -631,6 +702,149 @@ function GroupPanel({
         )}
       </div>
 
+      {/* ─── پله‌های چکی ─── */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-medium">پله‌های قیمت چکی</h3>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              onChequeTiersChange([
+                ...chequeTiers,
+                {
+                  min_qty:
+                    chequeTiers.length === 0
+                      ? 1
+                      : Math.max(...chequeTiers.map((row) => row.min_qty)) + 1,
+                  price_rial: 0,
+                  max_cheque_days: 30,
+                },
+              ])
+            }
+          >
+            افزودن پله چکی
+          </Button>
+        </div>
+
+        {fieldError(error, `groups.${index}.cheque_rows`) !== undefined && (
+          <Alert tone="error">{fieldError(error, `groups.${index}.cheque_rows`)}</Alert>
+        )}
+
+        {chequeTiers.length === 0 ? (
+          <p className="text-ink-muted text-xs">
+            پله چکی ندارد؛ قیمت چکی این گروه از قیمت پایه چکی (یا پله‌های گروه پیش‌فرض)
+            می‌آید.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {chequeTiers.map((row, rowIndex) => (
+              <li
+                key={rowIndex}
+                className="grid items-end gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_9rem_auto]"
+              >
+                <Field
+                  label="از تعداد"
+                  error={
+                    chequeTierErrors[rowIndex] ??
+                    fieldError(error, `groups.${index}.cheque_rows.${rowIndex}.min_qty`)
+                  }
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="number"
+                      min={1}
+                      dir="ltr"
+                      className={inputClass}
+                      value={row.min_qty}
+                      onChange={(event) =>
+                        onChequeTiersChange(
+                          chequeTiers.map((old, i) =>
+                            i === rowIndex
+                              ? {
+                                  ...old,
+                                  min_qty:
+                                    Number(toEnglishDigits(event.target.value)) || 1,
+                                }
+                              : old,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  label="قیمت چکی هر واحد"
+                  error={fieldError(
+                    error,
+                    `groups.${index}.cheque_rows.${rowIndex}.price_rial`,
+                  )}
+                >
+                  {(props) => (
+                    <MoneyInput
+                      {...props}
+                      valueRial={row.price_rial}
+                      onChangeRial={(rial) =>
+                        onChequeTiersChange(
+                          chequeTiers.map((old, i) =>
+                            i === rowIndex ? { ...old, price_rial: rial ?? 0 } : old,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  label="حداکثر مدت چک (روز)"
+                  error={fieldError(
+                    error,
+                    `groups.${index}.cheque_rows.${rowIndex}.max_cheque_days`,
+                  )}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="number"
+                      min={1}
+                      max={365}
+                      dir="ltr"
+                      className={inputClass}
+                      value={row.max_cheque_days}
+                      onChange={(event) =>
+                        onChequeTiersChange(
+                          chequeTiers.map((old, i) =>
+                            i === rowIndex
+                              ? {
+                                  ...old,
+                                  max_cheque_days:
+                                    Number(toEnglishDigits(event.target.value)) || 0,
+                                }
+                              : old,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    onChequeTiersChange(chequeTiers.filter((_, i) => i !== rowIndex))
+                  }
+                >
+                  حذف
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {/* ─── سقف خرید ─── */}
       <div className="space-y-2">
         <h3 className="text-sm font-medium">سقف خرید</h3>
@@ -667,7 +881,7 @@ function GroupPanel({
 
       {/* ─── پیش‌نمایش ─── */}
       <div className="space-y-2">
-        <h3 className="text-sm font-medium">قیمتی که این گروه می‌بیند</h3>
+        <h3 className="text-sm font-medium">قیمت نقدی که این گروه می‌بیند</h3>
         <p className="text-ink-muted text-xs">
           بر اساس داده ذخیره‌شده. پس از ذخیره تازه می‌شود.
         </p>
@@ -701,6 +915,47 @@ function GroupPanel({
                     <Badge tone={row.source === "festival" ? "warning" : "neutral"}>
                       {row.source_label}
                     </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 className="pt-2 text-sm font-medium">قیمت چکی که این گروه می‌بیند</h3>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-ink-muted">
+              <tr>
+                <th className="py-1 text-start font-medium">تعداد</th>
+                <th className="py-1 text-start font-medium">قیمت چکی هر واحد</th>
+                <th className="py-1 text-start font-medium">حداکثر مدت</th>
+                <th className="py-1 text-start font-medium">از کجا</th>
+              </tr>
+            </thead>
+            <tbody className="divide-line divide-y">
+              {(group.cheque_preview ?? []).map((row) => (
+                <tr key={row.qty}>
+                  <td className="py-1.5" data-numeric>
+                    {formatNumber(row.qty)}
+                  </td>
+                  <td className="py-1.5" data-numeric>
+                    {row.unit_price_rial === null ? (
+                      <span className="text-ink-muted">قیمت چکی ندارد</span>
+                    ) : (
+                      <span className="font-medium">
+                        {formatToman(row.unit_price_rial)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-1.5" data-numeric>
+                    {row.max_cheque_days === null
+                      ? "—"
+                      : `${formatNumber(row.max_cheque_days)} روز`}
+                  </td>
+                  <td className="py-1.5">
+                    {row.source_label === null ? "—" : <Badge>{row.source_label}</Badge>}
                   </td>
                 </tr>
               ))}
@@ -784,6 +1039,11 @@ function HistoryPanel({ document }: { document: PricingDocument }) {
                 </td>
                 <td className="py-1.5">{groupName(change.group_id)}</td>
                 <td className="py-1.5" data-numeric>
+                  {change.payment_type === "cheque" && (
+                    <Badge tone="brand" className="me-1">
+                      چکی
+                    </Badge>
+                  )}
                   {change.min_qty === null ? "—" : `از ${formatNumber(change.min_qty)}`}
                 </td>
                 <td className="py-1.5" data-numeric>

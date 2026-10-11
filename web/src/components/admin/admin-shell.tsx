@@ -138,6 +138,13 @@ const NAV: NavGroup[] = [
         ready: true,
       },
       {
+        href: "/admin/loyalty",
+        label: "سطح‌های مشتری",
+        icon: IconSpark,
+        permission: "loyalty.view",
+        ready: true,
+      },
+      {
         href: "/admin/reviews",
         label: "نظرات",
         icon: IconSpark,

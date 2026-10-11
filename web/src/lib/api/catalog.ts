@@ -81,6 +81,9 @@ export interface Product {
   unit_id: number | null;
   unit_name?: string;
   base_price_rial: number;
+  /** قیمت پایه چکی و مدتش؛ هر دو خالی یعنی قیمت چکی ندارد. */
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
   credit_cap_per_unit_rial: number | null;
   allocation_strategy: string;
   reserved_for_packages: number;
@@ -117,6 +120,8 @@ export interface Package {
   status_label: string;
   out_of_stock_behavior: OutOfStockBehavior;
   base_price_rial: number;
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
   credit_cap_per_unit_rial: number | null;
   share_mode: "auto" | "manual";
   share_mode_label: string;

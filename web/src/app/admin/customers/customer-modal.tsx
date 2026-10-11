@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { LoyaltyTab } from "./loyalty-tab";
+
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +33,8 @@ import {
 } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
-type Tab = "info" | "password" | "orders" | "credit" | "addresses" | "activity";
+type Tab =
+  "info" | "password" | "orders" | "credit" | "loyalty" | "addresses" | "activity";
 
 const EVENT_LABELS: Record<string, string> = {
   created: "ایجاد",
@@ -73,6 +76,7 @@ export function CustomerDetailModal({
     { key: "password", label: "رمز عبور", show: canEdit },
     { key: "orders", label: "سفارش‌ها", show: true },
     { key: "credit", label: "اعتبار", show: can("credit.view") },
+    { key: "loyalty", label: "سطح و امتیاز", show: can("loyalty.view") },
     { key: "addresses", label: "آدرس‌ها", show: true },
     { key: "activity", label: "فعالیت", show: can("activity_log.view") },
   ];
@@ -92,7 +96,10 @@ export function CustomerDetailModal({
         <LoadingBlock />
       ) : (
         <div className="space-y-5">
-          <nav className="bg-page-tint flex flex-wrap gap-1 rounded-xl p-1" role="tablist">
+          <nav
+            className="bg-page-tint flex flex-wrap gap-1 rounded-xl p-1"
+            role="tablist"
+          >
             {tabs
               .filter((item) => item.show)
               .map((item) => (
@@ -127,6 +134,7 @@ export function CustomerDetailModal({
             <OrdersTab customer={customer} orders={detail.data?.recent_orders ?? []} />
           )}
           {tab === "credit" && <CreditTab customerId={customerId} customer={customer} />}
+          {tab === "loyalty" && <LoyaltyTab customerId={customerId} />}
           {tab === "addresses" && <AddressesTab customer={customer} />}
           {tab === "activity" && <ActivityTab items={detail.data?.activity ?? []} />}
         </div>
@@ -160,7 +168,9 @@ function InfoTab({
   const [economicCode, setEconomicCode] = useState(customer.economic_code ?? "");
   const [note, setNote] = useState(customer.note ?? "");
   const [groupId, setGroupId] = useState(customer.group_id);
-  const [creditPercent, setCreditPercent] = useState(String(customer.credit_rate_bp / 100));
+  const [creditPercent, setCreditPercent] = useState(
+    String(customer.credit_rate_bp / 100),
+  );
   const [isActive, setIsActive] = useState(customer.is_active);
 
   const creditValue = parseNumberInput(creditPercent);
@@ -206,13 +216,15 @@ function InfoTab({
         <Info label="عضویت" value={formatJalaliDate(customer.created_at)} />
       </div>
 
-      {update.isError && (
-        <Alert tone="error">{errorMessage(update.error)}</Alert>
-      )}
+      {update.isError && <Alert tone="error">{errorMessage(update.error)}</Alert>}
       {saved && <Alert tone="success">تغییرات ذخیره شد.</Alert>}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="نام" error={err("name")} hint="اگر خالی باشد «بدون نام» نمایش داده می‌شود.">
+        <Field
+          label="نام"
+          error={err("name")}
+          hint="اگر خالی باشد «بدون نام» نمایش داده می‌شود."
+        >
           {(props) => (
             <input
               {...props}
@@ -403,7 +415,11 @@ function PasswordTab({
 
       {done && <Alert tone="success">رمز عبور ثبت شد.</Alert>}
 
-      <Field label="رمز عبور جدید" hint="حداقل ۸ کاراکتر" error={fieldError(setPassword.error, "password")}>
+      <Field
+        label="رمز عبور جدید"
+        hint="حداقل ۸ کاراکتر"
+        error={fieldError(setPassword.error, "password")}
+      >
         {(props) => (
           <input
             {...props}
@@ -420,7 +436,10 @@ function PasswordTab({
         )}
       </Field>
 
-      <Field label="تکرار رمز عبور" error={mismatch ? "تکرار رمز یکسان نیست." : undefined}>
+      <Field
+        label="تکرار رمز عبور"
+        error={mismatch ? "تکرار رمز یکسان نیست." : undefined}
+      >
         {(props) => (
           <input
             {...props}
@@ -488,7 +507,13 @@ function OrdersTab({
   orders,
 }: {
   customer: CustomerDetail;
-  orders: { id: number; number: string; stage_label: string; total_rial: number; placed_at: string | null }[];
+  orders: {
+    id: number;
+    number: string;
+    stage_label: string;
+    total_rial: number;
+    placed_at: string | null;
+  }[];
 }) {
   return (
     <div className="space-y-4">
@@ -507,7 +532,10 @@ function OrdersTab({
       ) : (
         <ul className="divide-line divide-y text-sm">
           {orders.map((order) => (
-            <li key={order.id} className="grid grid-cols-4 items-center gap-2 py-2 text-center">
+            <li
+              key={order.id}
+              className="grid grid-cols-4 items-center gap-2 py-2 text-center"
+            >
               <Link
                 href={`/admin/orders?q=${encodeURIComponent(order.number)}`}
                 className="text-brand hover:underline"
@@ -579,7 +607,10 @@ function CreditTab({
                 <tr key={entry.id}>
                   <td className="px-3 py-2">{entry.source_label}</td>
                   <td
-                    className={cn("px-3 py-2 font-medium", entry.amount_rial < 0 && "text-red-600")}
+                    className={cn(
+                      "px-3 py-2 font-medium",
+                      entry.amount_rial < 0 && "text-red-600",
+                    )}
                     data-numeric
                   >
                     {formatToman(entry.amount_rial)}
@@ -601,7 +632,9 @@ function CreditTab({
                     {entry.order_number ?? "—"}
                   </td>
                   <td className="text-ink-muted px-3 py-2 text-xs" data-numeric>
-                    {entry.expires_at === null ? "—" : formatJalaliShort(entry.expires_at)}
+                    {entry.expires_at === null
+                      ? "—"
+                      : formatJalaliShort(entry.expires_at)}
                   </td>
                 </tr>
               ))}
@@ -644,7 +677,13 @@ function AddressesTab({ customer }: { customer: CustomerDetail }) {
 function ActivityTab({
   items,
 }: {
-  items: { id: number; event: string | null; description: string; causer_name: string | null; created_at: string | null }[];
+  items: {
+    id: number;
+    event: string | null;
+    description: string;
+    causer_name: string | null;
+    created_at: string | null;
+  }[];
 }) {
   if (items.length === 0) {
     return <p className="text-ink-muted text-sm">فعالیتی ثبت نشده است.</p>;
@@ -653,7 +692,10 @@ function ActivityTab({
   return (
     <ul className="divide-line divide-y text-sm">
       {items.map((item) => (
-        <li key={item.id} className="grid grid-cols-3 items-center gap-2 py-2 text-center">
+        <li
+          key={item.id}
+          className="grid grid-cols-3 items-center gap-2 py-2 text-center"
+        >
           <span>{EVENT_LABELS[item.event ?? ""] ?? item.event ?? item.description}</span>
           <span className="text-ink-muted text-xs">{item.causer_name ?? "سیستم"}</span>
           <span className="text-ink-muted text-xs" data-numeric>

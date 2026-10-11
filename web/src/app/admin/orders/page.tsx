@@ -65,6 +65,9 @@ function OrdersList() {
   const [unclearedCheque, setUnclearedCheque] = useState(
     () => params.get("uncleared_cheque") === "1",
   );
+  const [awaitingSettlement, setAwaitingSettlement] = useState(
+    () => params.get("awaiting_cheque_settlement") === "1",
+  );
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
   const [view, setView] = useState<"list" | "board">(() => {
@@ -87,6 +90,7 @@ function OrdersList() {
     stage: stage || undefined,
     overdue,
     uncleared_cheque: unclearedCheque,
+    awaiting_cheque_settlement: awaitingSettlement,
     page,
   });
 
@@ -241,6 +245,18 @@ function OrdersList() {
               />
               چک نقد نشده
             </label>
+
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={awaitingSettlement}
+                onChange={(event) => {
+                  setAwaitingSettlement(event.target.checked);
+                  reset();
+                }}
+              />
+              در انتظار تسویه چک
+            </label>
           </>
         )}
       </div>
@@ -326,6 +342,9 @@ function OrderRowView({ row, onOpen }: { row: OrderRow; onOpen: () => void }) {
         <span className="mt-1 flex flex-wrap gap-1">
           {row.is_overdue && <Badge tone="danger">معوق</Badge>}
           {row.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
+          {row.awaiting_cheque_settlement && (
+            <Badge tone="warning">در انتظار تسویه چک</Badge>
+          )}
         </span>
       </td>
 

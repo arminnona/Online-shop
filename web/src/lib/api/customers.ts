@@ -8,7 +8,12 @@
  * @see api/app/Http/Controllers/Api/V1/Admin/CustomerGroupController.php
  */
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { api, type ApiMeta } from "@/lib/api/client";
 
@@ -19,7 +24,6 @@ export interface CustomerGroup {
   name: string;
   is_default: boolean;
   allow_cheque: boolean;
-  ship_before_cheque_clears: boolean;
   payment_deadline_hours: number;
   default_credit_rate_bp: number;
   default_credit_expiry_days: number | null;
@@ -31,7 +35,6 @@ export interface CustomerGroupInput {
   name: string;
   is_default?: boolean;
   allow_cheque?: boolean;
-  ship_before_cheque_clears?: boolean;
   payment_deadline_hours?: string;
   default_credit_rate_percent?: number;
   /** خالی یعنی «بدون انقضا». */
@@ -134,11 +137,7 @@ export interface CustomerOrderSummary {
 }
 
 export type CustomerSort =
-  | "name"
-  | "total_purchase"
-  | "orders_count"
-  | "last_order"
-  | "created_at";
+  "name" | "total_purchase" | "orders_count" | "last_order" | "created_at";
 
 export interface CustomerFilters {
   search?: string;
@@ -181,7 +180,11 @@ export function useCustomers(filters: CustomerFilters) {
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const result = await api.get<CustomerRow[]>("/admin/customers", {
-        query: { ...customerQuery(filters), page: filters.page, per_page: filters.perPage },
+        query: {
+          ...customerQuery(filters),
+          page: filters.page,
+          per_page: filters.perPage,
+        },
       });
 
       return {

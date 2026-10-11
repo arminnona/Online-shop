@@ -27,6 +27,11 @@ export interface PriceTier {
   price_rial: number;
 }
 
+/** پله چکی: همان پله نقدی به‌اضافه حداکثر مدت چک. */
+export interface ChequeTier extends PriceTier {
+  max_cheque_days: number;
+}
+
 export interface PurchaseLimit {
   min_qty: number | null;
   max_per_order: number | null;
@@ -42,13 +47,24 @@ export interface PricePreview {
   source_label: string;
 }
 
+/** قیمت چکی محاسبه‌شده؛ فیلدها null است اگر قیمت چکی در دسترس نباشد. */
+export interface ChequePricePreview {
+  qty: number;
+  unit_price_rial: number | null;
+  max_cheque_days: number | null;
+  source: PriceSource | null;
+  source_label: string | null;
+}
+
 export interface GroupPricing {
   group_id: number;
   group_name: string;
   is_default: boolean;
   rows: PriceTier[];
+  cheque_rows: ChequeTier[];
   limit: PurchaseLimit | null;
   preview: PricePreview[];
+  cheque_preview: ChequePricePreview[];
 }
 
 export interface Festival {
@@ -67,6 +83,8 @@ export interface Festival {
 export interface PriceChange {
   id: number;
   group_id: number | null;
+  /** `cash` یا `cheque`؛ سرور فیلد را همیشه می‌فرستد. */
+  payment_type?: "cash" | "cheque";
   min_qty: number | null;
   old_price_rial: number | null;
   new_price_rial: number | null;
@@ -80,6 +98,10 @@ export interface PricingDocument {
   name: string;
   sku: string;
   base_price_rial: number;
+
+  /** قیمت پایه چکی و مدتش؛ هر دو خالی یعنی قیمت چکی ندارد. */
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
 
   /** خالی یعنی این کالا اعتبار نمی‌دهد؛ یک عدد مشترک برای همه گروه‌هاست. */
   credit_cap_per_unit_rial: number | null;
@@ -118,8 +140,10 @@ export type PricingFilters = {
 
 export type PricingInput = {
   base_price_rial: number;
+  base_cheque_price_rial: number | null;
+  base_cheque_max_days: number | null;
   credit_cap_per_unit_rial: number | null;
-  groups: { group_id: number; rows: PriceTier[] }[];
+  groups: { group_id: number; rows: PriceTier[]; cheque_rows: ChequeTier[] }[];
   festival: FestivalInput | null;
   limits: ({ group_id: number } & PurchaseLimit)[];
 };
