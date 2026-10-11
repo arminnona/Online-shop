@@ -147,7 +147,7 @@ class PackageRequest extends FormRequest
 
             // قیمت پایه چکی و مدتش با هم می‌آیند یا هر دو خالی‌اند (در `after`).
             'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
-            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:365'],
 
             'share_mode' => ['nullable', Rule::enum(PackageShareMode::class)],
 

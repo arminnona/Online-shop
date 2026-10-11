@@ -155,6 +155,19 @@ describe('admin pricing API', function (): void {
             'base_cheque_max_days' => 0,
         ])->assertUnprocessable();
 
+        // سقف مدت چک ۳۶۵ روز است: ۳۶۵ مجاز، ۳۶۶ رد.
+        $this->putJson(adminPricingUrl($this->product), [
+            'base_price_rial' => 1_000_000,
+            'base_cheque_price_rial' => 1_200_000,
+            'base_cheque_max_days' => 366,
+        ])->assertUnprocessable();
+
+        $this->putJson(adminPricingUrl($this->product), [
+            'base_price_rial' => 1_000_000,
+            'base_cheque_price_rial' => 1_200_000,
+            'base_cheque_max_days' => 365,
+        ])->assertOk();
+
         $this->putJson(adminPricingUrl($this->product), [
             'base_price_rial' => 1_000_000,
             'groups' => [[

@@ -159,11 +159,11 @@ class PricingRequest extends FormRequest
              | با هم می‌آیند یا با هم خالی‌اند (در `withValidator`).
              */
             'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
-            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'groups.*.cheque_rows' => ['nullable', 'array', 'max:20'],
             'groups.*.cheque_rows.*.min_qty' => ['required', 'integer', 'min:1', 'max:999999'],
             'groups.*.cheque_rows.*.price_rial' => ['required', 'integer', 'min:0', 'max:999999999999'],
-            'groups.*.cheque_rows.*.max_cheque_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'groups.*.cheque_rows.*.max_cheque_days' => ['required', 'integer', 'min:1', 'max:365'],
 
             // جشنواره: null یعنی جشنواره‌ای نیست (یا حذف شود).
             'festival' => ['nullable', 'array'],

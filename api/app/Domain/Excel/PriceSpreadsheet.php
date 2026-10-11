@@ -144,8 +144,8 @@ final class PriceSpreadsheet
                 if ($isCheque) {
                     $days = SpreadsheetIO::parseInt($row['max_cheque_days'] ?? null, 'حداکثر مدت چک');
 
-                    if ($days < 1 || $days > 3650) {
-                        throw new \RuntimeException('حداکثر مدت چک باید بین ۱ و ۳۶۵۰ روز باشد.');
+                    if ($days < 1 || $days > 365) {
+                        throw new \RuntimeException('حداکثر مدت چک باید بین ۱ و ۳۶۵ روز باشد.');
                     }
                 }
 
