@@ -14,10 +14,18 @@ use Illuminate\Support\Facades\Http;
  * هر خطای تلگرام `TelegramException` می‌شود تا فراخوان بتواند «پیام
  * بی‌تغییر» و «پیام نیست» را از خطای واقعی جدا کند.
  *
+ * بله (`bale`) همین API را با همین نام متدها دارد و فقط آدرس پایه و
+ * قالب‌بندی متن فرق می‌کند: تلگرام HTML می‌گیرد و بله Markdown، و
+ * `parse_mode` را نمی‌شناسد. پس همین کلاس برای هر دو است و `$service`
+ * می‌گوید تنظیمش از کدام بخش `config/services.php` خوانده شود.
+ *
  * @see https://core.telegram.org/bots/api
+ * @see https://docs.bale.ai
  */
 class TelegramClient
 {
+    public function __construct(private readonly string $service = 'telegram') {}
+
     public function isConfigured(): bool
     {
         return $this->token() !== '' && $this->channel() !== '';
@@ -32,10 +40,8 @@ class TelegramClient
         $result = $this->call('sendMessage', [
             'chat_id' => $this->channel(),
             'text' => $html,
-            'parse_mode' => 'HTML',
-            'link_preview_options' => json_encode(['is_disabled' => true]),
             'reply_markup' => json_encode($keyboard),
-        ]);
+        ] + $this->formatting(withPreview: true));
 
         return (int) $result['message_id'];
     }
@@ -52,9 +58,8 @@ class TelegramClient
         $result = $this->call('sendPhoto', [
             'chat_id' => $this->channel(),
             'caption' => $captionHtml,
-            'parse_mode' => 'HTML',
             'reply_markup' => json_encode($keyboard),
-        ], ['photo' => $localPath]);
+        ] + $this->formatting(), ['photo' => $localPath]);
 
         return (int) $result['message_id'];
     }
@@ -68,9 +73,8 @@ class TelegramClient
             'chat_id' => $this->channel(),
             'message_id' => $messageId,
             'caption' => $captionHtml,
-            'parse_mode' => 'HTML',
             'reply_markup' => json_encode($keyboard),
-        ]);
+        ] + $this->formatting());
     }
 
     /**
@@ -82,10 +86,8 @@ class TelegramClient
             'chat_id' => $this->channel(),
             'message_id' => $messageId,
             'text' => $html,
-            'parse_mode' => 'HTML',
-            'link_preview_options' => json_encode(['is_disabled' => true]),
             'reply_markup' => json_encode($keyboard),
-        ]);
+        ] + $this->formatting(withPreview: true));
     }
 
     public function deleteMessage(int $messageId): void
@@ -138,24 +140,42 @@ class TelegramClient
         return is_array($body['result'] ?? null) ? $body['result'] : [];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function formatting(bool $withPreview = false): array
+    {
+        if ($this->service !== 'telegram') {
+            return [];
+        }
+
+        return ['parse_mode' => 'HTML']
+            + ($withPreview ? ['link_preview_options' => (string) json_encode(['is_disabled' => true])] : []);
+    }
+
     private function request(): PendingRequest
     {
-        $request = Http::baseUrl('https://api.telegram.org/bot'.$this->token().'/')
+        $request = Http::baseUrl(rtrim($this->setting('base_url', 'https://api.telegram.org'), '/').'/bot'.$this->token().'/')
             ->timeout(30)
             ->connectTimeout(10);
 
-        $proxy = (string) config('services.telegram.proxy');
+        $proxy = $this->setting('proxy');
 
         return $proxy !== '' ? $request->withOptions(['proxy' => $proxy]) : $request;
     }
 
     private function token(): string
     {
-        return (string) config('services.telegram.token');
+        return $this->setting('token');
     }
 
     private function channel(): string
     {
-        return (string) config('services.telegram.channel_id');
+        return $this->setting('channel_id');
+    }
+
+    private function setting(string $key, string $default = ''): string
+    {
+        return (string) (config('services.'.$this->service.'.'.$key) ?? $default) ?: $default;
     }
 }

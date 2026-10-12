@@ -4,59 +4,90 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Catalog\ShopCards;
 use App\Domain\Telegram\SyncChannel;
 use App\Domain\Telegram\TelegramClient;
 use App\Domain\Telegram\TelegramException;
 use Illuminate\Console\Command;
 
 /**
- * کانال تلگرام را با فروشگاه هم‌گام می‌کند.
+ * کانال‌های پیام‌رسان (تلگرام و بله) را با فروشگاه هم‌گام می‌کند.
  *
- * هر دقیقه از زمان‌بند اجرا می‌شود. بدون توکن یا شناسه کانال بی‌صدا
- * کاری نمی‌کند، تا محیطی که تلگرام ندارد خطا نسازد.
+ * هر دقیقه از زمان‌بند اجرا می‌شود. هر پیام‌رسانی که توکن یا شناسه کانال
+ * نداشته باشد بی‌صدا رد می‌شود، تا محیطی که آن را ندارد خطا نسازد.
  *
- * `--check` فقط بات و دسترسی به تلگرام را آزمایش می‌کند.
+ * `--check` فقط بات و دسترسی به پیام‌رسان را آزمایش می‌کند.
  */
 final class TelegramSyncCommand extends Command
 {
+    /** نام کلید `config/services.php` ← برچسب. */
+    private const SERVICES = ['telegram' => 'تلگرام', 'bale' => 'بله'];
+
     protected $signature = 'shop:telegram-sync
         {--check : فقط اتصال بات را آزمایش کن}
-        {--limit=0 : سقف تماس تلگرام در این اجرا (۰ = بی‌سقف)}';
+        {--only= : فقط یکی از پیام‌رسان‌ها: telegram | bale}
+        {--limit=0 : سقف تماس در هر پیام‌رسان (۰ = بی‌سقف)}';
 
-    protected $description = 'هم‌گام‌سازی محصولات موجود با کانال تلگرام';
+    protected $description = 'هم‌گام‌سازی محصولات موجود با کانال تلگرام و بله';
 
-    public function handle(TelegramClient $client, SyncChannel $sync): int
+    public function handle(ShopCards $cards): int
     {
-        if (! $client->isConfigured()) {
-            $this->components->warn('TELEGRAM_BOT_TOKEN یا TELEGRAM_CHANNEL_ID تنظیم نشده؛ تلگرام خاموش است.');
+        $only = (string) $this->option('only');
+        $failed = false;
+        $ran = false;
 
-            return self::SUCCESS;
-        }
-
-        if ($this->option('check')) {
-            try {
-                $me = $client->me();
-            } catch (TelegramException $e) {
-                $this->components->error('اتصال به تلگرام ناموفق: '.$e->getMessage());
-
-                return self::FAILURE;
+        foreach (self::SERVICES as $service => $label) {
+            if ($only !== '' && $only !== $service) {
+                continue;
             }
 
-            $this->components->info('بات وصل است: @'.($me['username'] ?? '?'));
+            $client = new TelegramClient($service);
 
-            return self::SUCCESS;
+            if (! $client->isConfigured()) {
+                continue;
+            }
+
+            $ran = true;
+
+            if ($this->option('check')) {
+                $failed = ! $this->check($client, $label) || $failed;
+
+                continue;
+            }
+
+            $stats = (new SyncChannel($client, $cards, $service))->run((int) $this->option('limit'));
+
+            $this->components->info(sprintf(
+                '%s: ساخته‌شده %d، ویرایش %d، حذف %d، خطا %d',
+                $label,
+                $stats['created'],
+                $stats['edited'],
+                $stats['deleted'],
+                $stats['failed'],
+            ));
+
+            $failed = $stats['failed'] > 0 || $failed;
         }
 
-        $stats = $sync->run((int) $this->option('limit'));
+        if (! $ran) {
+            $this->components->warn('هیچ پیام‌رسانی تنظیم نشده (TELEGRAM_* یا BALE_* در .env)؛ خاموش است.');
+        }
 
-        $this->components->info(sprintf(
-            'ساخته‌شده %d، ویرایش %d، حذف %d، خطا %d',
-            $stats['created'],
-            $stats['edited'],
-            $stats['deleted'],
-            $stats['failed'],
-        ));
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
 
-        return $stats['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    private function check(TelegramClient $client, string $label): bool
+    {
+        try {
+            $me = $client->me();
+        } catch (TelegramException $e) {
+            $this->components->error($label.': اتصال ناموفق: '.$e->getMessage());
+
+            return false;
+        }
+
+        $this->components->info($label.': بات وصل است: @'.($me['username'] ?? '?'));
+
+        return true;
     }
 }

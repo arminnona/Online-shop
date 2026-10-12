@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Domain\Catalog\ProductStatus;
+use App\Domain\Catalog\ShopCards;
 use App\Domain\Telegram\SyncChannel;
+use App\Domain\Telegram\TelegramClient;
 use App\Models\Owner;
 use App\Models\Product;
 use App\Models\StockLot;
@@ -193,4 +195,30 @@ it('does nothing when telegram is not configured', function (): void {
     $this->artisan('shop:telegram-sync')->assertSuccessful();
 
     Http::assertNothingSent();
+});
+
+it('posts to bale with markdown, no parse_mode, and keeps its posts apart from telegram', function (): void {
+    config([
+        'services.bale.token' => 'BALE',
+        'services.bale.channel_id' => '123',
+        'services.bale.base_url' => 'https://tapi.bale.ai',
+    ]);
+    stockedProduct(['name' => 'ست *تست*']);
+
+    app(SyncChannel::class)->run(throttle: false);
+    $bale = new SyncChannel(new TelegramClient('bale'), app(ShopCards::class), 'bale');
+
+    expect($bale->run(throttle: false)['created'])->toBe(1)
+        ->and(TelegramPost::query()->count())->toBe(2)
+        ->and(TelegramPost::query()->where('channel', 'bale')->count())->toBe(1);
+
+    Http::assertSent(fn (Request $r): bool => str_starts_with($r->url(), 'https://tapi.bale.ai/botBALE/sendMessage')
+        && ! isset($r['parse_mode'])
+        && str_contains((string) $r['text'], '*ست تست*')
+        && str_contains((string) $r['text'], '*۱۰۰٬۰۰۰ تومان*'));
+
+    // یک پیام‌رسان ناموجود شدن دیگری را دست نمی‌زند.
+    StockLot::query()->update(['qty_on_hand' => 0]);
+    expect($bale->run(throttle: false)['deleted'])->toBe(1)
+        ->and(TelegramPost::query()->where('channel', 'telegram')->count())->toBe(1);
 });

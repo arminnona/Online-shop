@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  * پستی که برای یک محصول یا پکیج در کانال تلگرام گذاشته شده.
  *
  * @property int $id
+ * @property string $channel پیام‌رسان: telegram | bale
  * @property string $postable_type نام چندریختی: product | package
  * @property int $postable_id
  * @property int $message_id
@@ -21,6 +22,7 @@ class TelegramPost extends Model
 {
     /** @var list<string> */
     protected $fillable = [
+        'channel',
         'postable_type',
         'postable_id',
         'message_id',

@@ -30,6 +30,7 @@ final class ChannelPost
         private readonly array $card,
         private readonly Product|Package $item,
         private readonly string $shopUrl,
+        private readonly bool $markdown = false,
     ) {}
 
     public function html(): string
@@ -37,7 +38,7 @@ final class ChannelPost
         $card = $this->card;
         $lines = [];
 
-        $lines[] = '<b>'.$this->e((string) $card['name']).'</b>';
+        $lines[] = $this->bold($this->e((string) $card['name']));
 
         $meta = [];
         if ($this->item instanceof Product) {
@@ -58,16 +59,16 @@ final class ChannelPost
         $unit = $card['unit_name'] ?? null;
         $per = is_string($unit) && $unit !== '' ? ' (هر '.$this->e($unit).')' : '';
 
-        $cash = '💵 قیمت نقدی'.$per.': <b>'.$this->toman((int) $card['unit_price_rial']).'</b>';
+        $cash = '💵 قیمت نقدی'.$per.': '.$this->bold($this->toman((int) $card['unit_price_rial']));
         $compare = $card['compare_at_rial'] ?? null;
         if (is_int($compare) && $compare > (int) $card['unit_price_rial']) {
-            $cash .= "\n    <s>".$this->toman($compare).'</s> 🔥 تخفیف';
+            $cash .= "\n    ".$this->strike($this->toman($compare)).' 🔥 تخفیف';
         }
         $lines[] = $cash;
 
         $cheque = $card['cheque_price'] ?? null;
         if (is_array($cheque)) {
-            $line = '🧾 قیمت چکی'.$per.': <b>'.$this->toman((int) $cheque['unit_price_rial']).'</b>';
+            $line = '🧾 قیمت چکی'.$per.': '.$this->bold($this->toman((int) $cheque['unit_price_rial']));
             if (isset($cheque['max_cheque_days'])) {
                 $line .= ' (تا '.$this->digits((string) $cheque['max_cheque_days']).' روز)';
             }
@@ -143,8 +144,23 @@ final class ChannelPost
         return strtr($value, ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹', ',' => '٬']);
     }
 
+    private function bold(string $text): string
+    {
+        return $this->markdown ? '*'.$text.'*' : '<b>'.$text.'</b>';
+    }
+
+    private function strike(string $text): string
+    {
+        return $this->markdown ? '~'.$text.'~' : '<s>'.$text.'</s>';
+    }
+
     private function e(string $value): string
     {
+        // Markdown بله: نویسه‌های قالب‌بندی از نام کالا حذف می‌شوند تا متن را به‌هم نزنند.
+        if ($this->markdown) {
+            return str_replace(['*', '_', '~', '`', '[', ']'], '', $value);
+        }
+
         return htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

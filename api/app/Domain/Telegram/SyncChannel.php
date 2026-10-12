@@ -44,6 +44,8 @@ class SyncChannel
     public function __construct(
         private readonly TelegramClient $client,
         private readonly ShopCards $cards,
+        /** کدام پیام‌رسان: کلید `config/services.php` (telegram | bale). */
+        private readonly string $service = 'telegram',
     ) {}
 
     /**
@@ -58,7 +60,7 @@ class SyncChannel
         $desired = $this->desired();
 
         /** @var Collection<int, TelegramPost> $posts */
-        $posts = TelegramPost::query()->get();
+        $posts = TelegramPost::query()->where('channel', $this->service)->get();
         $existing = $posts->keyBy(fn (TelegramPost $post): string => $post->key());
 
         // حذف‌ها اول: ناموجود شدن از پست تازه مهم‌تر است.
@@ -100,7 +102,7 @@ class SyncChannel
      */
     private function desired(): array
     {
-        $shopUrl = (string) config('services.telegram.shop_url');
+        $shopUrl = (string) (config('services.'.$this->service.'.shop_url') ?: config('services.telegram.shop_url'));
         $desired = [];
 
         // کل فهرست در یک بار: ShopCards خودش موجودی و قیمت را برای همه
@@ -145,7 +147,7 @@ class SyncChannel
                 continue;
             }
 
-            $desired[$card['type'].':'.$card['id']] = new ChannelPost($card, $item, $shopUrl);
+            $desired[$card['type'].':'.$card['id']] = new ChannelPost($card, $item, $shopUrl, markdown: $this->service !== 'telegram');
         }
     }
 
@@ -159,6 +161,7 @@ class SyncChannel
             : $this->client->sendMessage($post->html(), $post->keyboard());
 
         TelegramPost::query()->create([
+            'channel' => $this->service,
             'postable_type' => $type,
             'postable_id' => (int) $id,
             'message_id' => $messageId,

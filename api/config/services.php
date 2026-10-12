@@ -41,6 +41,17 @@ return [
         'proxy' => env('TELEGRAM_PROXY'),
     ],
 
+    /*
+     | کانال بله — API بله همان API تلگرام است (docs.bale.ai).
+     | خالی بودن توکن یا شناسه کانال = خاموش. `shop_url` خالی باشد از تلگرام می‌آید.
+     */
+    'bale' => [
+        'token' => env('BALE_BOT_TOKEN'),
+        'channel_id' => env('BALE_CHANNEL_ID'),
+        'shop_url' => env('BALE_SHOP_URL'),
+        'base_url' => 'https://tapi.bale.ai',
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
