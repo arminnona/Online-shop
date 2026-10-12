@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { OrderTimeline } from "@/components/shop/order-timeline";
 import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { Alert } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -68,9 +69,9 @@ export default function AccountOrderPage() {
         <Alert tone="error">
           {order.isError ? errorMessage(order.error) : "این سفارش پیدا نشد."}
         </Alert>
-        <Link href="/account/orders" className="text-brand text-sm underline">
-          بازگشت به سفارش‌ها
-        </Link>
+        <BackLink fallback="/account/orders" className="text-brand text-sm underline">
+          بازگشت
+        </BackLink>
       </div>
     );
   }

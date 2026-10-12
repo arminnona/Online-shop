@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { IconArrowRight } from "@/components/shop/icons";
+import { BackLink } from "@/components/ui/back-link";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { DownloadButton } from "@/components/ui/download-button";
@@ -41,13 +41,13 @@ export default function PartnerProfitDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/admin/reports"
+      <BackLink
+        fallback="/admin/reports"
         className="text-brand inline-flex items-center gap-1 text-sm hover:underline"
       >
         <IconArrowRight className="size-4" />
-        بازگشت به گزارش‌ها
-      </Link>
+        بازگشت
+      </BackLink>
 
       {detail.isError && <Alert tone="error">{errorMessage(detail.error)}</Alert>}
 

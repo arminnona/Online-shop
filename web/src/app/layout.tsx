@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 
 import { QueryProvider } from "@/lib/query-provider";
 import { vazirmatn } from "@/lib/fonts";
+import { NavTracker } from "@/components/nav-tracker";
 import { ThemeApplier } from "@/components/theme-applier";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -65,6 +66,7 @@ export default function RootLayout({
       <body className="flex min-h-full flex-col font-sans">
         <QueryProvider>
           <ThemeApplier />
+          <NavTracker />
           {children}
         </QueryProvider>
       </body>

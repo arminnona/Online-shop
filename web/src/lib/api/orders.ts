@@ -373,14 +373,6 @@ export function useOrderBoard(filters: BoardFilters, enabled = true) {
   });
 }
 
-/** شمارنده «منتظر پاس شدن چک»؛ همان درخواست تخته را به اشتراک می‌گذارد. */
-export function useAwaitingChequeTotal(filters: BoardFilters) {
-  return useQuery({
-    ...boardQuery(filters),
-    select: (data) => data.awaiting_cheque_total,
-  });
-}
-
 /** آرایه‌ها (`stages`) را به کلیدهای `stages[0]` تبدیل می‌کند تا query-string لاراول بفهمد. */
 function flattenQuery(
   values: Record<string, unknown>,

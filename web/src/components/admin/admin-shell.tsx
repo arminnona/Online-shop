@@ -24,6 +24,7 @@ import {
   IconWallet,
 } from "@/components/shop/icons";
 import { TicketBell } from "@/components/admin/ticket-bell";
+import { BackLink } from "@/components/ui/back-link";
 import { UserMenu } from "@/components/admin/user-menu";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -418,15 +419,15 @@ function AdminTopBar({ onToggleMenu }: { onToggleMenu: () => void }) {
 
       {/* برگشت فقط وقتی معنا دارد که جایی برای برگشتن باشد. */}
       {!atRoot && (
-        <Link
-          href="/admin"
+        <BackLink
+          fallback="/admin"
           className="flex items-center gap-2 text-sm text-white/75 transition hover:text-white"
         >
           <span className="grid size-8 place-items-center rounded-full border border-white/25">
             <IconArrowRight className="size-4" />
           </span>
-          <span className="hidden sm:inline">داشبورد</span>
-        </Link>
+          <span className="hidden sm:inline">بازگشت</span>
+        </BackLink>
       )}
 
       <div className="flex-1" />

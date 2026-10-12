@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 
 import { TicketThread } from "@/components/support/ticket-thread";
 import { Alert } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -37,9 +38,9 @@ export default function AccountTicketPage() {
         <Alert tone="error">
           {ticket.isError ? errorMessage(ticket.error) : "این تیکت پیدا نشد."}
         </Alert>
-        <Link href="/account/tickets" className="text-brand text-sm underline">
-          بازگشت به تیکت‌ها
-        </Link>
+        <BackLink fallback="/account/tickets" className="text-brand text-sm underline">
+          بازگشت
+        </BackLink>
       </div>
     );
   }

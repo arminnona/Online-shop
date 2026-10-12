@@ -54,8 +54,14 @@ export interface ChequesMeta extends ApiMeta {
 
 export const chequeKeys = { all: ["admin", "cheques"] as const };
 
-export function useCheques(bucket: ChequeBucket, search: string, page = 1) {
+export function useCheques(
+  bucket: ChequeBucket,
+  search: string,
+  page = 1,
+  enabled = true,
+) {
   return useQuery({
+    enabled,
     queryKey: [...chequeKeys.all, bucket, search, page],
     queryFn: async () => {
       const result = await api.get<ChequeRow[]>("/admin/cheques", {
