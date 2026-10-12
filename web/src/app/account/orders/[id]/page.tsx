@@ -88,11 +88,18 @@ export default function AccountOrderPage() {
           <Badge tone={stageTone(data.stage)}>{data.stage_label}</Badge>
           {data.is_overdue && <Badge tone="danger">معوق</Badge>}
 
+          <Link
+            href={`/account/tickets/new?order=${data.id}`}
+            className="text-ink-muted ms-auto text-sm hover:underline"
+          >
+            پشتیبانی
+          </Link>
+
           <a
             href={accountInvoiceUrl(data.id)}
             target="_blank"
             rel="noopener"
-            className="text-brand ms-auto text-sm hover:underline"
+            className="text-brand text-sm hover:underline"
           >
             {data.paid_rial > 0 ? "فاکتور PDF" : "پیش‌فاکتور PDF"}
           </a>

@@ -155,9 +155,14 @@ function AnnouncementBar({ phone }: { phone: string | null }) {
             <IconShield className="size-3.5" />
             اصالت کالا
           </li>
-          <li className="hidden shrink-0 items-center gap-1.5 sm:flex">
-            <IconHeadset className="size-3.5" />
-            پشتیبانی تخصصی
+          <li className="hidden shrink-0 sm:flex">
+            <Link
+              href="/account/tickets"
+              className="flex items-center gap-1.5 hover:text-white"
+            >
+              <IconHeadset className="size-3.5" />
+              پشتیبانی تخصصی
+            </Link>
           </li>
         </ul>
 
@@ -641,18 +646,36 @@ function ShopFooter({
               icon: IconHeadset,
               title: "پشتیبانی تخصصی",
               body: "راهنمایی پیش و پس از خرید",
+              href: "/account/tickets",
             },
-          ].map((one) => (
-            <li key={one.title} className="flex items-center gap-3">
-              <span className="bg-brand-tint-2 text-brand-fg grid size-11 shrink-0 place-items-center rounded-2xl">
-                <one.icon />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{one.title}</span>
-                <span className="text-ink-muted block text-xs">{one.body}</span>
-              </span>
-            </li>
-          ))}
+          ].map((one) => {
+            const inner = (
+              <>
+                <span className="bg-brand-tint-2 text-brand-fg grid size-11 shrink-0 place-items-center rounded-2xl">
+                  <one.icon />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{one.title}</span>
+                  <span className="text-ink-muted block text-xs">{one.body}</span>
+                </span>
+              </>
+            );
+
+            return (
+              <li key={one.title}>
+                {one.href !== undefined ? (
+                  <Link
+                    href={one.href}
+                    className="flex items-center gap-3 hover:opacity-80"
+                  >
+                    {inner}
+                  </Link>
+                ) : (
+                  <div className="flex items-center gap-3">{inner}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
 

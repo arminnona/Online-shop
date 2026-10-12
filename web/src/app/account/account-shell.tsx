@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import {
   IconArrowLeft,
+  IconHeadset,
   IconHeart,
   IconPin,
   IconReceipt,
@@ -51,6 +52,7 @@ const TABS = [
   { href: "/account/credit", label: "کیف اعتبار", icon: IconWallet },
   { href: "/account/addresses", label: "آدرس‌ها", icon: IconPin },
   { href: "/account/wishlist", label: "علاقه‌مندی‌ها", icon: IconHeart },
+  { href: "/account/tickets", label: "پشتیبانی", icon: IconHeadset },
   { href: "/account/profile", label: "پروفایل", icon: IconUser },
 ] as const;
 
