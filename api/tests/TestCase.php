@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -19,5 +20,12 @@ abstract class TestCase extends BaseTestCase
          | واقعی هیچ‌وقت از آن رد نمی‌شود.
          */
         $this->withHeader('Origin', (string) config('app.url'));
+
+        /*
+         | هیچ درخواست بیرونی بدون `Http::fake` اجازه ندارد. اگر روزی چیزی
+         | (تلگرام، پیامک، ...) در تستی واقعاً صدا زده شود، تست با خطای روشن
+         | می‌شکند، نه اینکه بی‌صدا به یک سرویس واقعی پیام بفرستد.
+         */
+        Http::preventStrayRequests();
     }
 }

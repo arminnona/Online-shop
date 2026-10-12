@@ -51,6 +51,20 @@
         <server name="MAIL_MAILER" value="array" force="true"/>
         <server name="FILESYSTEM_DISK" value="private" force="true"/>
         <server name="SMS_DRIVER" value="log" force="true"/>
+
+        <!-- تست هیچ‌وقت نباید با تلگرام یا بله حرف بزند. کانتینر توسعه توکن و
+             شناسه چت واقعی دارد و بدون این خطوط، هر تستی که پرداخت یا تیکت
+             می‌ساخت یک پیام واقعی برای مدیر می‌فرستاد (صدها پیام در یک اجرا).
+             تست‌های خودِ بات، تنظیم را با config() و Http::fake می‌گذارند. -->
+        <server name="TELEGRAM_BOT_TOKEN" value="" force="true"/>
+        <server name="TELEGRAM_CHANNEL_ID" value="" force="true"/>
+        <server name="TELEGRAM_SHOP_URL" value="" force="true"/>
+        <server name="TELEGRAM_PROXY" value="" force="true"/>
+        <server name="TELEGRAM_ADMIN_BOT_TOKEN" value="" force="true"/>
+        <server name="TELEGRAM_ADMIN_CHAT_ID" value="" force="true"/>
+        <server name="BALE_BOT_TOKEN" value="" force="true"/>
+        <server name="BALE_CHANNEL_ID" value="" force="true"/>
+        <server name="BALE_SHOP_URL" value="" force="true"/>
         <server name="PULSE_ENABLED" value="false" force="true"/>
         <server name="TELESCOPE_ENABLED" value="false" force="true"/>
         <server name="NIGHTWATCH_ENABLED" value="false" force="true"/>

@@ -228,30 +228,6 @@ export function OrderBoard({
         </Alert>
       )}
 
-      {/* سفارش تحویل‌شده‌ای که فقط منتظر پاس شدن چک است کار صف نیست و ماه‌ها
-          می‌ماند؛ جایش «میز چک» است. */}
-      {awaitingCheques > 0 && (
-        <Link
-          href="/admin/cheques"
-          className="plain-surface hover:bg-page-tint mb-3 flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm transition"
-        >
-          <IconClock className="text-ink-muted size-4.5" />
-          <span>
-            <span className="font-bold" data-numeric>
-              {toPersianDigits(awaitingCheques)}
-            </span>{" "}
-            سفارش تحویل‌شده منتظر پاس شدن چک است
-          </span>
-          <span className="text-ink-muted text-xs">
-            — با پاس شدن آخرین چک خودکار بسته می‌شود
-          </span>
-          <span className="text-brand ms-auto flex items-center gap-1 text-xs font-medium">
-            رفتن به میز چک
-            <IconArrowLeft className="size-3.5" />
-          </span>
-        </Link>
-      )}
-
       <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {LANES.map((lane) => (
           <LaneColumn
@@ -281,6 +257,30 @@ export function OrderBoard({
           />
         ))}
       </div>
+
+      {/* سفارش تحویل‌شده‌ای که فقط منتظر پاس شدن چک است کار صف نیست و ماه‌ها
+          می‌ماند؛ جایش «میز چک» است؛ زیر تخته و بالای بایگانی. */}
+      {awaitingCheques > 0 && (
+        <Link
+          href="/admin/cheques"
+          className="plain-surface hover:bg-page-tint my-3 flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm transition"
+        >
+          <IconClock className="text-ink-muted size-4.5" />
+          <span>
+            <span className="font-bold" data-numeric>
+              {toPersianDigits(awaitingCheques)}
+            </span>{" "}
+            سفارش تحویل‌شده منتظر پاس شدن چک است
+          </span>
+          <span className="text-ink-muted text-xs">
+            — با پاس شدن آخرین چک خودکار بسته می‌شود
+          </span>
+          <span className="text-brand ms-auto flex items-center gap-1 text-xs font-medium">
+            رفتن به میز چک
+            <IconArrowLeft className="size-3.5" />
+          </span>
+        </Link>
+      )}
 
       <ArchiveDrawer columns={columns} onOpen={onOpen} />
 
