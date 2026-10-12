@@ -200,6 +200,7 @@ export const shopKeys = {
   package: (slug: string) => ["shop", "package", slug] as const,
   search: (term: string) => ["shop", "search", term] as const,
   festival: ["shop", "festival"] as const,
+  cheque: (page: number, perPage: number) => ["shop", "cheque", page, perPage] as const,
 };
 
 /* ─── خواندن ─────────────────────────────────────────────────────────── */
@@ -327,6 +328,32 @@ export function useFestival() {
   return useQuery({
     queryKey: shopKeys.festival,
     queryFn: async () => (await api.get<FestivalSection>("/shop/festival")).data,
+  });
+}
+
+/**
+ * کالاهای قابل خرید چکی.
+ *
+ * `is_visible` برابر false یعنی یا مشتری اجازه‌اش را ندارد (مهمان، یا
+ * گروه بدون `allow_cheque`، یا چک برگشتیِ تسویه‌نشده) یا هیچ کالایی قیمت
+ * چکی ندارد. فرانت این دو را از هم تفکیک نمی‌کند و نباید هم بکند: در هر
+ * دو حالت، بخش ساخته نمی‌شود.
+ *
+ * همین یک هوک هم نوار صفحه اصلی را می‌دهد و هم صفحه فهرست کامل؛ فرقشان
+ * `perPage` است.
+ */
+export function useChequeItems(page = 1, perPage = 12) {
+  return useQuery({
+    queryKey: shopKeys.cheque(page, perPage),
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const result = await api.get<{ is_visible: boolean; items: ShopCard[] }>(
+        "/shop/cheque",
+        { query: { page, per_page: perPage } },
+      );
+
+      return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
   });
 }
 

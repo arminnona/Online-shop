@@ -38,6 +38,7 @@ use App\Http\Controllers\Api\V1\Shop\AuthController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CatalogController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
+use App\Http\Controllers\Api\V1\Shop\ChequeShopController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
 use Illuminate\Support\Facades\Route;
@@ -101,6 +102,18 @@ Route::prefix('v1')->group(function (): void {
          | اگر کاربر وارد باشد، کوکی Sanctum خودش گروهش را می‌رساند.
          */
         Route::get('festival', FestivalController::class)->name('festival');
+
+        /*
+         | بخش «خرید چکی» — هم نوار صفحه اصلی و هم فهرست کامل.
+         |
+         | بدون `auth` در مسیر، ولی خودِ کنترلر برای مهمان پاسخ خالی
+         | می‌دهد: مهمان قیمت چکی نمی‌بیند (LOYALTY_PLAN تصمیم ۴). دلیل
+         | باز بودن مسیر، همان دلیل بقیهٔ کاتالوگ است — کوکی Sanctum اگر
+         | باشد گروه مشتری را می‌رساند و اگر نباشد صفحه نباید بشکند.
+         */
+        Route::get('cheque', ChequeShopController::class)
+            ->middleware('throttle:120,1')
+            ->name('cheque');
 
         /*
          | ─── کاتالوگ عمومی ────────────────────────────────────────

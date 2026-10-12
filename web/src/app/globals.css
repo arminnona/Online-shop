@@ -747,13 +747,21 @@ body:has(.admin-root) {
  */
 @utility brand-wash {
   --wash-dim: 0;
+  /*
+   | فاصلهٔ حلقه‌های نور.
+   |
+   | متغیر است و نه عدد ثابت: سطح بزرگ (بنر) با حلقه‌های نزدیک بافت
+   | می‌گیرد، ولی روی نوار کم‌ارتفاع همان فاصله راه‌راهِ شلوغ می‌شود.
+   | هر جا لازم باشد با `[--wash-ring:88px]` بازش می‌کنند.
+   */
+  --wash-ring: 46px;
   position: relative;
   color: #fff;
   background:
     linear-gradient(rgb(0 0 0 / var(--wash-dim)), rgb(0 0 0 / var(--wash-dim))),
     radial-gradient(60% 90% at 92% -10%, color-mix(in oklab, var(--brand-soft) 45%, transparent) 0%, transparent 60%),
     radial-gradient(40% 60% at 0% 110%, rgb(214 180 120 / 0.16) 0%, transparent 70%),
-    repeating-radial-gradient(circle at 100% 0, transparent 0 46px, rgb(255 255 255 / 0.025) 46px 48px),
+    repeating-radial-gradient(circle at 100% 0, transparent 0 var(--wash-ring), rgb(255 255 255 / 0.025) var(--wash-ring) calc(var(--wash-ring) + 2px)),
     linear-gradient(135deg, var(--brand-deep) 0%, color-mix(in oklab, var(--brand) 88%, var(--brand-deep)) 100%);
   box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.45);
 }

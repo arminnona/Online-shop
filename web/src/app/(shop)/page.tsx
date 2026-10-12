@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { ChequeRail } from "@/components/shop/cheque-rail";
 import { Countdown } from "@/components/shop/countdown";
 import {
   IconArrowLeft,
@@ -24,6 +25,7 @@ import { errorMessage } from "@/lib/api/errors";
 import {
   itemHref,
   useBrand,
+  useChequeItems,
   useFestival,
   useHome,
   type ShopCategory,
@@ -140,6 +142,8 @@ export default function HomePage() {
         </section>
       )}
 
+      <ChequeSection />
+
       <section className="space-y-4">
         <SectionHeader
           title="جدیدترین‌ها"
@@ -174,6 +178,35 @@ export default function HomePage() {
 
       <HelpStrip phone={brand.data?.phone ?? null} signedIn={user !== null} />
     </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   خرید چکی
+   ══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * نوار «خرید چکی».
+ *
+ * **کل شرط نمایش را سرور می‌گوید.** مهمان، مشتریِ گروهِ بدون اجازه، و
+ * مشتری با چک برگشتیِ تسویه‌نشده همگی `is_visible: false` می‌گیرند و بخش
+ * اصلاً ساخته نمی‌شود. تکرار این شرط در فرانت یعنی روزی قیمتی را به کسی
+ * نشان بدهیم که نباید ببیند — و این یکی از آن بخش‌هاست که اشتباهش گران
+ * است.
+ *
+ * تا پیش از آمدن داده **هیچ جای خالی‌ای رزرو نمی‌شود**: برای بیشترِ
+ * بازدیدکننده‌ها (مهمان‌ها) این نوار هرگز ساخته نمی‌شود، و اسکلتِ
+ * نگه‌دارندهٔ جا یعنی همه یک پرشِ بی‌دلیل در چیدمان ببینند.
+ */
+function ChequeSection() {
+  const cheque = useChequeItems(1, 12);
+
+  if (cheque.data?.is_visible !== true) return null;
+
+  const items = cheque.data.items;
+
+  return (
+    <ChequeRail items={items} total={Number(cheque.data.meta.total ?? items.length)} />
   );
 }
 

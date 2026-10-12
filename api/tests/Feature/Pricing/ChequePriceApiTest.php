@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\Owner;
+use App\Models\Package;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\StockLot;
@@ -310,5 +311,106 @@ describe('shop read side', function (): void {
         $order = placeTestOrder()['order'];
 
         expect($order->lines->first()->price_type)->toBe(PaymentType::Cash);
+    });
+});
+
+/**
+ * بخش «خرید چکی» صفحه اصلی و فهرست کاملش.
+ *
+ * @see app/Http/Controllers/Api/V1/Shop/ChequeShopController.php
+ */
+describe('cheque shop section', function (): void {
+    beforeEach(function (): void {
+        $unit = Unit::query()->where('name', 'عدد')->firstOrFail();
+        $category = Category::factory()->create(['name' => 'مصرفی', 'slug' => 'masrafi-cheque']);
+        $owner = Owner::factory()->core(100)->create();
+
+        $this->chequeGroup = CustomerGroup::factory()->create(['allow_cheque' => true]);
+        $this->cashGroup = CustomerGroup::factory()->create(['allow_cheque' => false]);
+
+        // یکی چکی، یکی نه — تا معلوم شود فیلتر واقعاً کار می‌کند.
+        $this->chequeItem = Product::factory()->create([
+            'category_id' => $category->id,
+            'unit_id' => $unit->id,
+            'status' => ProductStatus::Active,
+            'slug' => 'cheque-item',
+            'base_price_rial' => 10_000_000,
+            'base_cheque_price_rial' => 11_000_000,
+            'base_cheque_max_days' => 45,
+        ]);
+        StockLot::factory()->of($this->chequeItem)->ownedBy($owner)->holding(20)->create();
+
+        $this->cashOnly = Product::factory()->create([
+            'category_id' => $category->id,
+            'unit_id' => $unit->id,
+            'status' => ProductStatus::Active,
+            'slug' => 'cash-only-item',
+            'base_price_rial' => 5_000_000,
+        ]);
+        StockLot::factory()->of($this->cashOnly)->ownedBy($owner)->holding(20)->create();
+    });
+
+    it('hides the section from guests', function (): void {
+        $response = $this->getJson('/api/v1/shop/cheque')->assertOk();
+
+        expect($response->json('data.is_visible'))->toBeFalse()
+            ->and($response->json('data.items'))->toBe([]);
+    });
+
+    it('hides the section from a group that may not pay by cheque', function (): void {
+        Sanctum::actingAs(Customer::factory()->create(['group_id' => $this->cashGroup->id])->user);
+
+        expect($this->getJson('/api/v1/shop/cheque')->json('data.is_visible'))->toBeFalse();
+    });
+
+    it('lists only items that have a cheque price, with that price attached', function (): void {
+        Sanctum::actingAs(Customer::factory()->create(['group_id' => $this->chequeGroup->id])->user);
+
+        $response = $this->getJson('/api/v1/shop/cheque')->assertOk();
+
+        expect($response->json('data.is_visible'))->toBeTrue();
+
+        $slugs = collect($response->json('data.items'))->pluck('slug');
+
+        expect($slugs)->toContain('cheque-item')
+            // کالای بدون قیمت چکی نامزد هم نبود.
+            ->and($slugs)->not->toContain('cash-only-item');
+
+        $card = collect($response->json('data.items'))->firstWhere('slug', 'cheque-item');
+
+        expect($card['cheque_price']['unit_price_rial'])->toBe(11_000_000)
+            ->and($card['cheque_price']['max_cheque_days'])->toBe(45)
+            // قیمت نقدی دست‌نخورده می‌ماند.
+            ->and($card['unit_price_rial'])->toBe(10_000_000);
+    });
+
+    it('includes packages next to products', function (): void {
+        $package = Package::factory()->create([
+            'status' => ProductStatus::Active,
+            'slug' => 'cheque-package',
+            'base_price_rial' => 20_000_000,
+            'base_cheque_price_rial' => 22_000_000,
+            'base_cheque_max_days' => 60,
+        ]);
+
+        // ظرفیت پکیج از اجزایش می‌آید، پس بدون جزء، ناموجود حساب می‌شد.
+        $package->items()->create(['product_id' => $this->chequeItem->id, 'qty' => 1]);
+
+        Sanctum::actingAs(Customer::factory()->create(['group_id' => $this->chequeGroup->id])->user);
+
+        $items = collect($this->getJson('/api/v1/shop/cheque')->json('data.items'));
+
+        expect($items->pluck('slug'))->toContain('cheque-package')
+            ->and($items->firstWhere('slug', 'cheque-package')['type'])->toBe('package');
+    });
+
+    it('paginates so the full list has its own page', function (): void {
+        Sanctum::actingAs(Customer::factory()->create(['group_id' => $this->chequeGroup->id])->user);
+
+        $response = $this->getJson('/api/v1/shop/cheque?per_page=1&page=1')->assertOk();
+
+        expect($response->json('meta.per_page'))->toBe(1)
+            ->and($response->json('meta.total'))->toBe(1)
+            ->and($response->json('data.items'))->toHaveCount(1);
     });
 });
