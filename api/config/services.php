@@ -30,6 +30,17 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+     | کانال تلگرام فروشگاه. خالی بودن توکن یا شناسه کانال = خاموش.
+     | `proxy`: اگر سرور مستقیم به api.telegram.org نمی‌رسد.
+     */
+    'telegram' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        'channel_id' => env('TELEGRAM_CHANNEL_ID'),
+        'shop_url' => env('TELEGRAM_SHOP_URL'),
+        'proxy' => env('TELEGRAM_PROXY'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -34,6 +34,10 @@ x-api-env: &api-env
   SESSION_DOMAIN: ${APP_DOMAIN}
   SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-}
   SMS_DRIVER: ${SMS_DRIVER:-log}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_CHANNEL_ID: ${TELEGRAM_CHANNEL_ID:-}
+  TELEGRAM_SHOP_URL: ${TELEGRAM_SHOP_URL:-}
+  TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1}
 
 x-api-base: &api-base
@@ -123,6 +127,10 @@ services:
     <<: *api-base
     container_name: ${COMPOSE_PROJECT_NAME:-medshop}-scheduler
     command: ["php", "artisan", "schedule:work"]
+    # تصویر کالاها را برای کانال تلگرام از روی دیسک می‌خواند (shop:telegram-sync)؛
+    # بدون این پوشه، پست‌ها بی‌عکس می‌رفتند.
+    volumes:
+      - api_public:/app/public/files:ro
     depends_on:
       api:
         condition: service_started

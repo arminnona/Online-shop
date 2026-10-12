@@ -106,3 +106,13 @@ Schedule::command('shop:prune-guest-carts --days=30')
 Schedule::command('activitylog:clean --force')
     ->weeklyOn(0, '03:45')
     ->withoutOverlapping();
+
+/*
+ | کانال تلگرام: کالای موجود، با قیمت روز، و حذف کالای ناموجود.
+ |
+ | هر دقیقه، با سقف ۱۵ تماس در هر اجرا تا از ۲۰ پیام در دقیقه‌ی تلگرام
+ | رد نشود (بین هر تماس ۳ ثانیه مکث می‌کند). بدون توکن کاری نمی‌کند.
+ */
+Schedule::command('shop:telegram-sync --limit=15')
+    ->everyMinute()
+    ->withoutOverlapping(10);
