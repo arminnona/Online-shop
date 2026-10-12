@@ -430,10 +430,12 @@ function PaySections({ order }: { order: OrderDetail }) {
       ? localError.message
       : fieldError(pay.error, isChequeOrder ? `${side}.document` : "document");
 
+  // همه‌ی بخش‌ها (چک، نقدی، توضیح و دکمه) در یک کارت‌اند تا مشتری
+  // دکمه‌ی «ثبت پرداخت» را در انتهای همان فرم ببیند و جا نیندازد.
   return (
-    <div className="space-y-4">
+    <section className="glass-card space-y-6 rounded-2xl p-4">
       {chequeOpen && (
-        <section className="glass-card space-y-4 rounded-2xl p-4">
+        <div className="space-y-4">
           <h3 className="font-bold">پرداخت با چک</h3>
 
           <Alert tone="info">
@@ -539,11 +541,11 @@ function PaySections({ order }: { order: OrderDetail }) {
               error={documentError("cheque")}
             />
           </div>
-        </section>
+        </div>
       )}
 
       {cashOpen && (
-        <section className="glass-card space-y-4 rounded-2xl p-4">
+        <div className={`space-y-4 ${chequeOpen ? "border-line border-t pt-6" : ""}`}>
           <h3 className="font-bold">{isChequeOrder ? "پرداخت نقدی" : "ثبت پرداخت"}</h3>
 
           {availableCredit > 0 && (
@@ -657,10 +659,10 @@ function PaySections({ order }: { order: OrderDetail }) {
               </div>
             </>
           )}
-        </section>
+        </div>
       )}
 
-      <section className="glass-card space-y-4 rounded-2xl p-4">
+      <div className="border-line space-y-4 border-t pt-6">
         <Field label="توضیح" error={fieldError(pay.error, "note")}>
           {(props) => (
             <textarea
@@ -687,8 +689,8 @@ function PaySections({ order }: { order: OrderDetail }) {
           پرداخت پس از بررسی تأیید می‌شود. تا آن موقع «در انتظار تأیید» می‌ماند و از مانده
           کم نمی‌شود.
         </p>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }
 
