@@ -1,17 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
-import { IconChevronDown, IconClock, IconFilter } from "@/components/shop/icons";
+import { IconChevronDown, IconFilter } from "@/components/shop/icons";
+import { ChequeDeskButton } from "@/components/admin/cheque-desk-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
-import { useCheques } from "@/lib/api/cheques";
 import { useCustomerGroups } from "@/lib/api/customers";
 import type { Option, OrderFilterValues } from "@/lib/api/orders";
-import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { toEnglishDigits, toPersianDigits } from "@/lib/format";
 
@@ -365,37 +363,5 @@ function hasQuick(filters: OrderFilterValues, view: "list" | "board"): boolean {
     filters.overdue === true ||
     filters.uncleared_cheque === true ||
     filters.awaiting_cheque_settlement === true
-  );
-}
-
-/**
- * میانبر «میز چک»، کنار «فیلترهای بیشتر».
- *
- * سفارش تحویل‌شده‌ای که فقط منتظر پاس شدن چک است از تخته کنار رفته و
- * اینجا (و در میز چک) دنبال می‌شود. عدد = چک‌های نقدنشده؛ نقطه قرمز =
- * معوق دارد.
- */
-function ChequeDeskButton() {
-  const { can } = useAuth();
-  const cheques = useCheques("all", "", 1, can("payments.view"));
-  const summary = cheques.data?.meta.summary;
-
-  if (!can("payments.view")) {
-    return null;
-  }
-
-  const total = summary?.all.count ?? 0;
-  const overdue = summary?.overdue.count ?? 0;
-
-  return (
-    <Button asChild variant="secondary" size="sm">
-      <Link href="/admin/cheques">
-        <IconClock className="size-4" />
-        میز چک
-        {total > 0 && (
-          <Badge tone={overdue > 0 ? "danger" : "brand"}>{toPersianDigits(total)}</Badge>
-        )}
-      </Link>
-    </Button>
   );
 }

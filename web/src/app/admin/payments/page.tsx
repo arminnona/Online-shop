@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ChequeDeskButton } from "@/components/admin/cheque-desk-button";
 import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -122,6 +123,8 @@ export default function PaymentsPage() {
           <option value="10">تا ۱۰ روز آینده</option>
           <option value="30">تا ۳۰ روز آینده</option>
         </select>
+
+        <ChequeDeskButton />
       </div>
 
       {payments.isError && <Alert tone="error">{errorMessage(payments.error)}</Alert>}
