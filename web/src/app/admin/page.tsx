@@ -7,7 +7,6 @@ import {
   IconBox,
   IconClock,
   IconGrid,
-  IconList,
   IconReceipt,
   IconTag,
   IconTruck,
@@ -102,7 +101,10 @@ export default function AdminDashboardPage() {
               <div>
                 <p className="text-xs text-[#10242b]/85">کار باز روی میز</p>
                 {openTotal === null ? (
-                  <span className="mt-1 block h-10 w-20 rounded-xl bg-white/20" aria-hidden />
+                  <span
+                    className="mt-1 block h-10 w-20 rounded-xl bg-white/20"
+                    aria-hidden
+                  />
                 ) : (
                   <p className="text-4xl leading-tight font-bold" data-numeric>
                     {toPersianDigits(openTotal)}
@@ -141,7 +143,10 @@ export default function AdminDashboardPage() {
                 {!seePayments ? (
                   <p className="text-4xl font-bold opacity-50">—</p>
                 ) : pendingPayments.isLoading ? (
-                  <span className="mt-1 block h-10 w-16 rounded-xl bg-black/10" aria-hidden />
+                  <span
+                    className="mt-1 block h-10 w-16 rounded-xl bg-black/10"
+                    aria-hidden
+                  />
                 ) : (
                   <p className="text-4xl leading-tight font-bold" data-numeric>
                     {toPersianDigits(pendingPayments.data?.meta.total ?? 0)}
@@ -326,27 +331,6 @@ export default function AdminDashboardPage() {
           />
         </ul>
       </section>
-
-      {/*
-        آنچه هنوز ساخته نشده، اینجا **صریح** نوشته می‌شود و نه در منو با
-        یک «به‌زودی» کوچک: ادمینی که دنبال گزارش می‌گردد باید یک‌جا
-        بفهمد کجا را بگردد و کجا را نه.
-      */}
-      <section className="admin-card p-5">
-        <h2 className="flex items-center gap-2 font-bold">
-          <IconList className="text-ink-muted size-4.5" />
-          در مرحله بعدی
-        </h2>
-
-        <ul className="text-ink-muted mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <li>مصرف اعتبار، اعتبار دستی و حساب جذب‌نشده</li>
-          <li>دفتر مالکیت، انتقال بین شرکا و تسویه</li>
-          <li>پنل شریک و مرجوعی</li>
-          <li>ورود و خروج اکسل</li>
-          <li>داشبورد و گزارش‌های فروش</li>
-          <li>اتصال به سرویس پیامک واقعی</li>
-        </ul>
-      </section>
     </div>
   );
 }
@@ -408,9 +392,7 @@ function Tile({
         {disabled ? (
           // بدون دسترسی، اسکلتِ همیشه‌درحال‌چرخش می‌گفت «دارد می‌آید» —
           // در حالی که هیچ‌وقت نمی‌آید.
-          <span className="text-ink-muted block text-2xl leading-8 font-bold">
-            —
-          </span>
+          <span className="text-ink-muted block text-2xl leading-8 font-bold">—</span>
         ) : value === null ? (
           <span className="skeleton mt-1 block h-7 w-10 rounded" aria-hidden />
         ) : (
@@ -430,9 +412,7 @@ function Tile({
 
   if (disabled) {
     return (
-      <div className="admin-card flex items-center gap-3 p-4 opacity-55">
-        {body}
-      </div>
+      <div className="admin-card flex items-center gap-3 p-4 opacity-55">{body}</div>
     );
   }
 
