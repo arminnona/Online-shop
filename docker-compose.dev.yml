@@ -66,6 +66,16 @@ services:
       - ./api:/app
       - api_vendor:/app/vendor
 
+  telegram-bot:
+    build:
+      target: dev
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+    volumes:
+      - ./api:/app
+      - api_vendor:/app/vendor
+
   postgres:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-58132}:5432"

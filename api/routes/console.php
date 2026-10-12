@@ -116,3 +116,12 @@ Schedule::command('activitylog:clean --force')
 Schedule::command('shop:telegram-sync --limit=15')
     ->everyMinute()
     ->withoutOverlapping(10);
+
+/*
+ | خلاصه صبح چک‌ها برای مدیر در تلگرام (معوق، امروز، فردا).
+ | چک نزدیک سررسیدی نیست = پیامی نیست.
+ */
+Schedule::command('shop:telegram-digest')
+    ->dailyAt('09:00')
+    ->timezone('Asia/Tehran')
+    ->withoutOverlapping();

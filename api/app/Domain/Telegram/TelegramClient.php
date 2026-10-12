@@ -26,6 +26,12 @@ class TelegramClient
 {
     public function __construct(private readonly string $service = 'telegram') {}
 
+    /** بات توکن دارد (برای گفت‌وگوی خصوصی کانال لازم نیست). */
+    public function hasToken(): bool
+    {
+        return $this->token() !== '';
+    }
+
     public function isConfigured(): bool
     {
         return $this->token() !== '' && $this->channel() !== '';
@@ -96,6 +102,118 @@ class TelegramClient
             'chat_id' => $this->channel(),
             'message_id' => $messageId,
         ]);
+    }
+
+    /*
+     | ─── گفت‌وگوی خصوصی (بات مدیریت) ─────────────────────────────────
+     |
+     | متدهای بالا همه به «کانال» می‌نویسند. این‌ها به یک چت مشخص می‌نویسند
+     | و متن ساده می‌فرستند (بدون قالب‌بندی، تا نام مشتری یا متن تیکت هیچ‌وقت
+     | ارسال را نشکند).
+     */
+
+    /**
+     * @param  array<int, list<array<string, string>>>  $keyboard  ردیف‌های دکمه شیشه‌ای
+     * @return int message_id
+     */
+    public function sendTo(string $chatId, string $text, array $keyboard = []): int
+    {
+        $result = $this->call('sendMessage', array_filter([
+            'chat_id' => $chatId,
+            'text' => $text,
+            'reply_markup' => $keyboard === [] ? null : json_encode(['inline_keyboard' => $keyboard]),
+        ], fn ($v) => $v !== null));
+
+        return (int) $result['message_id'];
+    }
+
+    /**
+     * @param  array<int, list<array<string, string>>>  $keyboard
+     * @return int message_id
+     */
+    public function sendPhotoTo(string $chatId, string $localPath, string $caption, array $keyboard = []): int
+    {
+        $result = $this->call('sendPhoto', array_filter([
+            'chat_id' => $chatId,
+            'caption' => $caption,
+            'reply_markup' => $keyboard === [] ? null : json_encode(['inline_keyboard' => $keyboard]),
+        ], fn ($v) => $v !== null), ['photo' => $localPath]);
+
+        return (int) $result['message_id'];
+    }
+
+    /**
+     * متن (یا کپشن) پیامی را عوض می‌کند و دکمه‌هایش را هم.
+     *
+     * @param  array<int, list<array<string, string>>>  $keyboard  خالی = دکمه‌ها برداشته شود
+     */
+    public function editTo(string $chatId, int $messageId, string $text, array $keyboard = [], bool $caption = false): void
+    {
+        $this->call($caption ? 'editMessageCaption' : 'editMessageText', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            $caption ? 'caption' : 'text' => $text,
+            'reply_markup' => json_encode(['inline_keyboard' => $keyboard]),
+        ]);
+    }
+
+    /**
+     * فقط دکمه‌های یک پیام را عوض می‌کند.
+     *
+     * @param  array<int, list<array<string, string>>>  $keyboard
+     */
+    public function editKeyboard(string $chatId, int $messageId, array $keyboard): void
+    {
+        $this->call('editMessageReplyMarkup', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'reply_markup' => json_encode(['inline_keyboard' => $keyboard]),
+        ]);
+    }
+
+    /** وب‌هوک فعال، getUpdates را رد می‌کند. */
+    public function deleteWebhook(): void
+    {
+        $this->call('deleteWebhook', []);
+    }
+
+    public function answerCallbackQuery(string $callbackId, string $text = ''): void
+    {
+        $this->call('answerCallbackQuery', array_filter([
+            'callback_query_id' => $callbackId,
+            'text' => $text === '' ? null : $text,
+        ], fn ($v) => $v !== null));
+    }
+
+    /**
+     * بروزرسانی‌های تازه بات، با long-polling.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getUpdates(int $offset, int $timeoutSeconds = 25): array
+    {
+        $response = $this->request()
+            ->timeout($timeoutSeconds + 15)
+            ->asForm()
+            ->post('getUpdates', [
+                'offset' => $offset,
+                'timeout' => $timeoutSeconds,
+                'allowed_updates' => json_encode(['message', 'callback_query']),
+            ]);
+
+        /** @var array<string, mixed> $body */
+        $body = $response->json() ?? [];
+
+        if (($body['ok'] ?? false) !== true) {
+            throw new TelegramException(
+                (string) ($body['description'] ?? 'getUpdates failed ('.$response->status().')'),
+                (int) ($body['error_code'] ?? $response->status()),
+                (int) ($body['parameters']['retry_after'] ?? 0),
+            );
+        }
+
+        /** @var list<array<string, mixed>> */
+        return is_array($body['result'] ?? null) ? $body['result'] : [];
     }
 
     /**

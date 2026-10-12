@@ -6,12 +6,16 @@ namespace App\Providers;
 
 use App\Domain\Identity\Roles;
 use App\Domain\Ordering\OrderMonthlyTally;
+use App\Domain\Payments\PaymentStatus;
 use App\Domain\Pricing\MonthlyPurchaseTally;
+use App\Domain\Support\TicketMessageAdded;
+use App\Domain\Telegram\Bot\NotifyAdminJob;
 use App\Models\Category;
 use App\Models\GoodsReceipt;
 use App\Models\Package;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\TicketMessage;
 use App\Models\User;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
@@ -19,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +61,30 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDates();
         $this->configureUrls();
         $this->configureAuthorization();
+        $this->configureAdminBotNotifications();
+    }
+
+    /**
+     * فیش یا چک در انتظار تأیید و پیام تازه مشتری در تیکت، به بات مدیریت
+     * خبر می‌دهند (در صف؛ بدون `TELEGRAM_ADMIN_CHAT_ID` کاری نمی‌کنند).
+     *
+     * فیش ۲۰ ثانیه دیرتر خبر می‌دهد: عکسش بعد از ساخته شدن پرداخت ضمیمه می‌شود.
+     */
+    private function configureAdminBotNotifications(): void
+    {
+        Payment::created(function (Payment $payment): void {
+            if ($payment->status === PaymentStatus::Pending) {
+                NotifyAdminJob::dispatch('payment', $payment->id)
+                    ->delay(now()->addSeconds(20))
+                    ->afterCommit();
+            }
+        });
+
+        Event::listen(function (TicketMessageAdded $event): void {
+            if ($event->message->fromCustomer()) {
+                NotifyAdminJob::dispatch('ticket', $event->message->id)->afterCommit();
+            }
+        });
     }
 
     /**
@@ -100,6 +129,7 @@ class AppServiceProvider extends ServiceProvider
             'category' => Category::class,
             'receipt' => GoodsReceipt::class,
             'payment' => Payment::class,
+            'ticket_message' => TicketMessage::class,
         ]);
     }
 

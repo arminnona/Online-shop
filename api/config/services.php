@@ -39,6 +39,8 @@ return [
         'channel_id' => env('TELEGRAM_CHANNEL_ID'),
         'shop_url' => env('TELEGRAM_SHOP_URL'),
         'proxy' => env('TELEGRAM_PROXY'),
+        // چت خصوصی مدیر برای بات مدیریت (فیش، چک، تیکت). خالی = بات مدیریت خاموش.
+        'admin_chat_id' => env('TELEGRAM_ADMIN_CHAT_ID'),
     ],
 
     /*

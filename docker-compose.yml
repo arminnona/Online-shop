@@ -38,6 +38,7 @@ x-api-env: &api-env
   TELEGRAM_CHANNEL_ID: ${TELEGRAM_CHANNEL_ID:-}
   TELEGRAM_SHOP_URL: ${TELEGRAM_SHOP_URL:-}
   TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
+  TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
   BALE_BOT_TOKEN: ${BALE_BOT_TOKEN:-}
   BALE_CHANNEL_ID: ${BALE_CHANNEL_ID:-}
   BALE_SHOP_URL: ${BALE_SHOP_URL:-}
@@ -132,6 +133,18 @@ services:
     command: ["php", "artisan", "schedule:work"]
     # تصویر کالاها را برای کانال تلگرام از روی دیسک می‌خواند (shop:telegram-sync)؛
     # بدون این پوشه، پست‌ها بی‌عکس می‌رفتند.
+    volumes:
+      - api_public:/app/public/files:ro
+    depends_on:
+      api:
+        condition: service_started
+
+  # ─── بات مدیریت تلگرام (فیش، چک، تیکت، گزارش) ──────────────────────
+  # long-polling؛ فقط یک نمونه. بدون TELEGRAM_ADMIN_CHAT_ID بیکار می‌ماند.
+  telegram-bot:
+    <<: *api-base
+    container_name: ${COMPOSE_PROJECT_NAME:-medshop}-telegram-bot
+    command: ["php", "artisan", "shop:telegram-bot"]
     volumes:
       - api_public:/app/public/files:ro
     depends_on:

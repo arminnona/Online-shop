@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Account\LoyaltyController as AccountLoyaltyContr
 use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Account\ReviewController as AccountReviewController;
+use App\Http\Controllers\Api\V1\Account\TicketController as AccountTicketController;
 use App\Http\Controllers\Api\V1\Account\WishlistController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Api\V1\Admin\RoleController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
 use App\Http\Controllers\Api\V1\Admin\SettlementController;
 use App\Http\Controllers\Api\V1\Admin\StockController;
+use App\Http\Controllers\Api\V1\Admin\TicketController as AdminTicketController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -245,6 +247,21 @@ Route::prefix('v1')->group(function (): void {
             Route::put('profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
 
             Route::post('reviews', [AccountReviewController::class, 'store'])->name('reviews.store');
+
+            // ─── پشتیبانی (تیکت) ───────────────────────────────────
+            Route::prefix('tickets')->name('tickets.')->group(function (): void {
+                Route::get('/', [AccountTicketController::class, 'index'])->name('index');
+                Route::post('/', [AccountTicketController::class, 'store'])
+                    ->middleware('throttle:10,1')
+                    ->name('store');
+                Route::get('{ticket}', [AccountTicketController::class, 'show'])->name('show');
+                Route::post('{ticket}/messages', [AccountTicketController::class, 'reply'])
+                    ->middleware('throttle:30,1')
+                    ->name('reply');
+                Route::post('{ticket}/close', [AccountTicketController::class, 'close'])->name('close');
+                Route::get('{ticket}/messages/{message}/attachment', [AccountTicketController::class, 'attachment'])
+                    ->name('attachment');
+            });
 
             Route::prefix('wishlist')->name('wishlist.')->group(function (): void {
                 Route::get('/', [WishlistController::class, 'index'])->name('index');
@@ -637,6 +654,22 @@ Route::prefix('v1')->group(function (): void {
             Route::get('activity-log', [ActivityLogController::class, 'index'])
                 ->middleware('permission:activity_log.view')
                 ->name('activity-log');
+
+            // ─── پشتیبانی (تیکت) ────────────────────────────────────
+            Route::prefix('tickets')->name('tickets.')->group(function (): void {
+                Route::middleware('permission:tickets.view')->group(function (): void {
+                    Route::get('/', [AdminTicketController::class, 'index'])->name('index');
+                    Route::get('{ticket}', [AdminTicketController::class, 'show'])->name('show');
+                    Route::get('{ticket}/messages/{message}/attachment', [AdminTicketController::class, 'attachment'])
+                        ->name('attachment');
+                });
+
+                Route::middleware('permission:tickets.reply')->group(function (): void {
+                    Route::post('{ticket}/messages', [AdminTicketController::class, 'reply'])->name('reply');
+                    Route::post('{ticket}/close', [AdminTicketController::class, 'close'])->name('close');
+                    Route::post('{ticket}/reopen', [AdminTicketController::class, 'reopen'])->name('reopen');
+                });
+            });
 
             // ─── نظرات ──────────────────────────────────────────────
             Route::prefix('reviews')->name('reviews.')

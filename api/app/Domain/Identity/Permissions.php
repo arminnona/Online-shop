@@ -113,6 +113,11 @@ final class Permissions
     // ─── نظرات ───────────────────────────────────────────────────────
     public const REVIEWS_MODERATE = 'reviews.moderate';
 
+    // ─── پشتیبانی ───────────────────────────────────────────────────
+    public const TICKETS_VIEW = 'tickets.view';
+
+    public const TICKETS_REPLY = 'tickets.reply';
+
     /**
      * همه دسترسی‌ها، همراه نام فارسی برای نمایش در پنل نقش‌ها.
      *
@@ -173,6 +178,9 @@ final class Permissions
             self::ACTIVITY_LOG_VIEW => 'دیدن لاگ تغییرات',
 
             self::REVIEWS_MODERATE => 'تأیید نظرات مشتری',
+
+            self::TICKETS_VIEW => 'دیدن تیکت‌های پشتیبانی',
+            self::TICKETS_REPLY => 'پاسخ به تیکت‌ها و بستن آن‌ها',
         ];
     }
 
@@ -199,6 +207,7 @@ final class Permissions
                 self::INVENTORY_VIEW, self::INVENTORY_VIEW_COSTS,
                 self::REPORTS_SALES,
                 self::REVIEWS_MODERATE,
+                self::TICKETS_VIEW, self::TICKETS_REPLY,
             ],
 
             Roles::ACCOUNTANT => [
