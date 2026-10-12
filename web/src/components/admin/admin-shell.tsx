@@ -11,7 +11,6 @@ import {
   IconChevronDown,
   IconClose,
   IconGrid,
-  IconHeadset,
   IconHome,
   IconList,
   IconLogout,
@@ -24,6 +23,7 @@ import {
   IconUser,
   IconWallet,
 } from "@/components/shop/icons";
+import { TicketBell } from "@/components/admin/ticket-bell";
 import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -150,13 +150,6 @@ const NAV: NavGroup[] = [
         label: "نظرات",
         icon: IconSpark,
         permission: "reviews.moderate",
-        ready: true,
-      },
-      {
-        href: "/admin/tickets",
-        label: "پشتیبانی (تیکت)",
-        icon: IconHeadset,
-        permission: "tickets.view",
         ready: true,
       },
     ],
@@ -444,6 +437,7 @@ function AdminUserCard() {
  */
 function AdminTopBar({ onToggleMenu }: { onToggleMenu: () => void }) {
   const pathname = usePathname();
+  const { can } = useAuth();
   const atRoot = pathname === "/admin";
 
   return (
@@ -472,6 +466,8 @@ function AdminTopBar({ onToggleMenu }: { onToggleMenu: () => void }) {
       )}
 
       <div className="flex-1" />
+
+      {can("tickets.view") && <TicketBell />}
 
       <Link
         href="/"

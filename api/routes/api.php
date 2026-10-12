@@ -659,6 +659,7 @@ Route::prefix('v1')->group(function (): void {
             Route::prefix('tickets')->name('tickets.')->group(function (): void {
                 Route::middleware('permission:tickets.view')->group(function (): void {
                     Route::get('/', [AdminTicketController::class, 'index'])->name('index');
+                    Route::get('summary', [AdminTicketController::class, 'summary'])->name('summary');
                     Route::get('{ticket}', [AdminTicketController::class, 'show'])->name('show');
                     Route::get('{ticket}/messages/{message}/attachment', [AdminTicketController::class, 'attachment'])
                         ->name('attachment');

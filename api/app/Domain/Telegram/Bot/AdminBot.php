@@ -331,7 +331,7 @@ class AdminBot
 
     private function closeTicket(string $chatId, int $messageId, int $id): void
     {
-        $this->tickets->close(Ticket::query()->findOrFail($id));
+        $this->tickets->close(Ticket::query()->findOrFail($id), $this->actor()?->id, 'telegram');
 
         $this->finish($chatId, $messageId, '✖ تیکت بسته شد.');
     }

@@ -171,6 +171,23 @@ export function useAdminTickets(status: TicketStatus | "all", search: string, pa
   });
 }
 
+export interface TicketSummary {
+  /** تیکت‌هایی که پیام خوانده‌نشده دارند. */
+  unread: number;
+  /** تیکت‌های منتظر پاسخ ما، خوانده یا نخوانده. */
+  awaiting_staff: number;
+}
+
+/** شمارنده ایکون بالای پنل؛ سبک و هر ۲۰ ثانیه تازه می‌شود. */
+export function useAdminTicketSummary() {
+  return useQuery({
+    queryKey: [...adminKey, "summary"],
+    refetchInterval: 20_000,
+    refetchIntervalInBackground: true,
+    queryFn: async () => (await api.get<TicketSummary>("/admin/tickets/summary")).data,
+  });
+}
+
 export function useAdminTicket(id: number | null) {
   const queryClient = useQueryClient();
 

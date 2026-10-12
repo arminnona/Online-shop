@@ -11,6 +11,7 @@ use App\Models\Media;
 use App\Models\Order;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
+use App\Models\User;
 use App\Support\ErrorCode;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,7 @@ final class TicketDesk
         });
     }
 
-    public function close(Ticket $ticket): Ticket
+    public function close(Ticket $ticket, ?int $userId = null, string $via = 'site'): Ticket
     {
         $ticket->update([
             'status' => TicketStatus::Closed,
@@ -105,15 +106,22 @@ final class TicketDesk
             'unread_by_staff' => false,
         ]);
 
+        // بستن توسط خود مشتری (userId خالی) لاگ نمی‌خواهد؛ فقط کار کارمند.
+        if ($userId !== null) {
+            $this->log($ticket, $userId, 'closed', ['via' => $via]);
+        }
+
         return $ticket;
     }
 
-    public function reopen(Ticket $ticket): Ticket
+    public function reopen(Ticket $ticket, ?int $userId = null, string $via = 'site'): Ticket
     {
         $ticket->update([
             'status' => TicketStatus::AwaitingCustomer,
             'closed_at' => null,
         ]);
+
+        $this->log($ticket, $userId, 'reopened', ['via' => $via]);
 
         return $ticket;
     }
@@ -162,9 +170,32 @@ final class TicketDesk
             'unread_by_customer' => ! $fromCustomer,
         ]);
 
+        // پاسخ کارمند در لاگ تغییرات می‌نشیند: چه کسی، از کجا (سایت یا تلگرام)
+        // و چه گفت. پیام مشتری لاگ نمی‌خواهد؛ خودش در تیکت هست.
+        if (! $fromCustomer) {
+            $this->log($ticket, $userId, 'replied', [
+                'message_id' => $message->id,
+                'via' => $via,
+                'excerpt' => mb_substr($body, 0, 200),
+            ]);
+        }
+
         TicketMessageAdded::dispatch($message);
 
         return $message;
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private function log(Ticket $ticket, ?int $userId, string $event, array $details): void
+    {
+        activity('ticket')
+            ->performedOn($ticket)
+            ->causedBy($userId !== null ? User::query()->find($userId) : null)
+            ->event($event)
+            ->withProperties(['attributes' => $details])
+            ->log('ticket.'.$event);
     }
 
     private function attach(TicketMessage $message, UploadedFile $image): void

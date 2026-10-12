@@ -79,6 +79,21 @@ class TicketController extends Controller
         );
     }
 
+    /**
+     * شمارنده‌ی ایکون بالای پنل: چند تیکت پیام خوانده‌نشده دارند و چند
+     * تیکت منتظر پاسخ ما هستند. سبک است و هر چند ثانیه صدا زده می‌شود.
+     */
+    public function summary(): JsonResponse
+    {
+        return ApiResponse::ok([
+            'unread' => Ticket::query()
+                ->where('unread_by_staff', true)
+                ->where('status', '!=', TicketStatus::Closed)
+                ->count(),
+            'awaiting_staff' => Ticket::query()->where('status', TicketStatus::AwaitingStaff)->count(),
+        ]);
+    }
+
     public function show(Ticket $ticket): JsonResponse
     {
         $this->desk->markReadByStaff($ticket);
@@ -108,16 +123,16 @@ class TicketController extends Controller
         return ApiResponse::created(['message' => $this->presenter->message($message->load('user'), false)]);
     }
 
-    public function close(Ticket $ticket): JsonResponse
+    public function close(Request $request, Ticket $ticket): JsonResponse
     {
-        $this->desk->close($ticket);
+        $this->desk->close($ticket, $request->user()?->id);
 
         return ApiResponse::ok(['status' => TicketStatus::Closed->value]);
     }
 
-    public function reopen(Ticket $ticket): JsonResponse
+    public function reopen(Request $request, Ticket $ticket): JsonResponse
     {
-        $this->desk->reopen($ticket);
+        $this->desk->reopen($ticket, $request->user()?->id);
 
         return ApiResponse::ok(['status' => TicketStatus::AwaitingCustomer->value]);
     }
