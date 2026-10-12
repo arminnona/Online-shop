@@ -13,7 +13,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { api, apiUrl, type ApiMeta } from "@/lib/api/client";
+import { api, apiBlob, apiUrl, type ApiMeta } from "@/lib/api/client";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -253,14 +253,45 @@ export interface PaymentRow {
   reject_reason: string | null;
 }
 
-export type OrderFilters = {
-  stage?: string;
+/** فیلترهای مشترک فهرست، کانبان و عملیات گروهی (همان `OrderFilters` بک‌اند). */
+export type OrderFilterValues = {
   q?: string;
+  stage?: string;
+  stages?: string[];
   overdue?: boolean;
   uncleared_cheque?: boolean;
   awaiting_cheque_settlement?: boolean;
-  page?: number;
+  payment_mode?: "cash" | "cheque";
+  payment_state?: "unpaid" | "partial" | "paid" | "outstanding";
+  group_id?: number;
+  province?: string;
+  city?: string;
+  /** تاریخ شمسی `YYYY-MM-DD`. */
+  from?: string;
+  to?: string;
+  min_total_rial?: number;
+  max_total_rial?: number;
+  has_note?: boolean;
+  sort?: "newest" | "oldest" | "total_desc" | "total_asc";
 };
+
+export type OrderFilters = OrderFilterValues & { page?: number };
+
+/** فیلترهای کانبان: مرحله را خود ستون‌ها تعیین می‌کنند. */
+export type BoardFilters = Omit<OrderFilterValues, "stage" | "stages" | "sort">;
+
+/** فیلتر → آبجکت تمیز (بدون مقدار خالی/false) برای query و بدنهٔ JSON. */
+export function cleanFilters<T extends OrderFilterValues>(filters: T): Partial<T> {
+  const out: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined || value === null || value === "" || value === false) continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    out[key] = value === true ? 1 : value;
+  }
+
+  return out as Partial<T>;
+}
 
 export type PaymentFilters = {
   status?: string;
@@ -275,7 +306,7 @@ export type PaymentFilters = {
 export const orderKeys = {
   all: ["orders"] as const,
   list: (filters: OrderFilters) => ["orders", "list", filters] as const,
-  board: (q: string) => ["orders", "board", q] as const,
+  board: (filters: BoardFilters) => ["orders", "board", cleanFilters(filters)] as const,
   detail: (id: number) => ["orders", "detail", id] as const,
   payments: (filters: PaymentFilters) => ["orders", "payments", filters] as const,
 };
@@ -287,16 +318,10 @@ export function useOrders(filters: OrderFilters, enabled = true) {
     queryKey: orderKeys.list(filters),
     enabled,
     queryFn: async () => {
+      const { page, ...rest } = filters;
+
       const result = await api.get<OrderRow[]>("/admin/orders", {
-        query: {
-          stage: filters.stage,
-          q: filters.q,
-          overdue: filters.overdue === true ? 1 : undefined,
-          uncleared_cheque: filters.uncleared_cheque === true ? 1 : undefined,
-          awaiting_cheque_settlement:
-            filters.awaiting_cheque_settlement === true ? 1 : undefined,
-          page: filters.page,
-        },
+        query: { ...flattenQuery(cleanFilters(rest)), page },
       });
 
       return {
@@ -321,17 +346,36 @@ export interface OrderBoardColumn {
  *
  * @see api/app/Http/Controllers/Api/V1/Admin/OrderController.php — docs/ROADMAP.md
  */
-export function useOrderBoard(q: string, enabled = true) {
+export function useOrderBoard(filters: BoardFilters, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: orderKeys.board(q),
+    queryKey: orderKeys.board(filters),
     queryFn: async () =>
       (
         await api.get<{ columns: OrderBoardColumn[] }>("/admin/orders/board", {
-          query: { q: q === "" ? undefined : q },
+          query: flattenQuery(cleanFilters(filters)),
         })
       ).data.columns,
   });
+}
+
+/** آرایه‌ها (`stages`) را به کلیدهای `stages[0]` تبدیل می‌کند تا query-string لاراول بفهمد. */
+function flattenQuery(
+  values: Record<string, unknown>,
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+
+  for (const [key, value] of Object.entries(values)) {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => {
+        out[`${key}[${index}]`] = String(item);
+      });
+    } else if (value !== undefined && value !== null) {
+      out[key] = value as string | number | boolean;
+    }
+  }
+
+  return out;
 }
 
 export function useOrder(id: number | null) {
@@ -494,4 +538,75 @@ export function stageTone(
 /** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
 export function invoiceUrl(orderId: number): string {
   return apiUrl(`/admin/orders/${orderId}/invoice`);
+}
+
+
+/* ─── خروجی و عملیات گروهی ───────────────────────────────────────────── */
+
+/** سفارش‌های یک عملیات گروهی: تیک‌زده‌ها، یا «همهٔ نتیجهٔ فیلتر». */
+export type OrderSelectionBody =
+  | { ids: number[] }
+  | { filters: Partial<OrderFilterValues> };
+
+export type OrderExportKind = "post" | "picking" | "invoices";
+
+export const ORDER_EXPORT_LABELS: Record<OrderExportKind, string> = {
+  post: "خروجی پست",
+  picking: "برگه انبار",
+  invoices: "فاکتورها",
+};
+
+/**
+ * PDF گروهی را می‌سازد و در تب تازه باز می‌کند.
+ *
+ * تب **پیش از** درخواست باز می‌شود: مرورگر بازکردن پنجره پس از یک
+ * await را مسدود می‌کند، ولی پنجره‌ای که همان لحظهٔ کلیک باز شده و
+ * بعد آدرسش عوض می‌شود، مشکلی ندارد.
+ */
+export async function openOrderPdf(
+  kind: OrderExportKind,
+  selection: OrderSelectionBody,
+): Promise<void> {
+  const tab = window.open("", "_blank");
+
+  try {
+    const blob = await apiBlob(`/admin/orders/export/${kind}`, selection);
+    const url = URL.createObjectURL(blob);
+
+    if (tab !== null) {
+      tab.location.href = url;
+    } else {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${kind}.pdf`;
+      link.click();
+    }
+
+    // آدرس بعد از مدتی آزاد می‌شود؛ تب تا آن موقع بارگذاری‌اش را کرده است.
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}
+
+export interface BulkStageResult {
+  moved: number;
+  failed: { number: string; message: string }[];
+}
+
+export function useBulkStage() {
+  return useOrderMutation<
+    { selection: OrderSelectionBody; stage: OrderStage; note?: string },
+    BulkStageResult
+  >(
+    async ({ selection, stage, note }) =>
+      (
+        await api.post<BulkStageResult>("/admin/orders/bulk-stage", {
+          ...selection,
+          stage,
+          note,
+        })
+      ).data,
+  );
 }

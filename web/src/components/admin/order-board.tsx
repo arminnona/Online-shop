@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { type OrderSelection } from "@/components/admin/order-selection";
 import { IconArrowLeft, IconChevronDown, IconClock } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import {
   orderKeys,
   useAdvanceStage,
   useOrderBoard,
+  type BoardFilters,
   type OrderBoardColumn,
   type OrderRow,
   type OrderStage,
@@ -80,14 +82,17 @@ const LANES: Lane[] = [
 const ARCHIVED: OrderStage[] = ["closed", "cancelled"];
 
 export function OrderBoard({
-  search,
+  filters,
   onOpen,
+  selection,
 }: {
-  search: string;
+  /** همان فیلترهای فهرست (بدون مرحله)؛ هر ستون خودش مرحله دارد. */
+  filters: BoardFilters;
+  selection: OrderSelection;
   /** باز کردن پنجرهٔ جزئیات — پنجره مال صفحه است، نه تخته. */
   onOpen: (orderId: number) => void;
 }) {
-  const board = useOrderBoard(search);
+  const board = useOrderBoard(filters);
   const { can } = useAuth();
   const advance = useAdvanceStage();
   const queryClient = useQueryClient();
@@ -151,7 +156,7 @@ export function OrderBoard({
    * سرور نپذیرفت، وضعیت قبلی برمی‌گردد و خطا نشان داده می‌شود.
    */
   function move(order: OrderRow, stage: OrderStage) {
-    const key = orderKeys.board(search);
+    const key = orderKeys.board(filters);
     const previous = queryClient.getQueryData<OrderBoardColumn[]>(key);
     const label = order.next_stages.find((next) => next.value === stage)?.label;
 
@@ -232,6 +237,8 @@ export function OrderBoard({
             onCancel={setCancelling}
             onMove={move}
             pendingId={pendingId}
+            selection={selection}
+            filters={filters}
             dragging={dragging !== null}
             canAccept={dragging !== null && dropTarget(dragging, lane) !== undefined}
             isOver={overLane === lane.key}
@@ -281,7 +288,11 @@ function LaneColumn({
   onDrop,
   onCardDragStart,
   onCardDragEnd,
+  selection,
+  filters,
 }: {
+  selection: OrderSelection;
+  filters: BoardFilters;
   lane: Lane;
   columns: OrderBoardColumn[];
   can: (permission: string) => boolean;
@@ -317,8 +328,32 @@ function LaneColumn({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center gap-2 px-1">
+        <input
+          type="checkbox"
+          aria-label={`انتخاب همهٔ ${lane.label}`}
+          disabled={orders.length === 0}
+          checked={orders.length > 0 && orders.every((one) => selection.isSelected(one.id))}
+          onChange={(event) => selection.setMany(orders, event.target.checked)}
+        />
         <h3 className="text-sm font-medium">{lane.label}</h3>
         <Badge tone="neutral">{toPersianDigits(total)}</Badge>
+
+        {/* ستون سقف نمایش دارد؛ «همه» با فیلتر سمت سرور انتخاب می‌شود. */}
+        {hidden > 0 && selection.all === null && orders.every((one) => selection.isSelected(one.id)) && (
+          <button
+            type="button"
+            className="text-brand text-xs"
+            onClick={() =>
+              selection.selectAllMatching(
+                { ...filters, stages: lane.stages },
+                total,
+                orders,
+              )
+            }
+          >
+            انتخاب هر {toPersianDigits(total)}
+          </button>
+        )}
       </div>
 
       <div
@@ -359,6 +394,8 @@ function LaneColumn({
               onCancel={onCancel}
               onMove={onMove}
               pending={pendingId === order.id}
+              selected={selection.isSelected(order.id)}
+              onToggle={() => selection.toggle(order, orders)}
               onDragStart={() => onCardDragStart(order)}
               onDragEnd={onCardDragEnd}
             />
@@ -497,9 +534,13 @@ function Card({
   onCancel,
   onMove,
   pending,
+  selected,
+  onToggle,
   onDragStart,
   onDragEnd,
 }: {
+  selected: boolean;
+  onToggle: () => void;
   order: OrderRow;
   can: (permission: string) => boolean;
   showStage: boolean;
@@ -529,9 +570,18 @@ function Card({
           ? "border-[color:var(--admin-amber)]"
           : "border-[color:var(--admin-line)]",
         canDrag && "cursor-grab active:cursor-grabbing",
+        selected && "ring-brand-ring ring-2",
       )}
     >
       <div className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          aria-label={`انتخاب سفارش ${order.number}`}
+          checked={selected}
+          onChange={onToggle}
+          className="shrink-0"
+        />
+
         {/*
           شماره، پنجرهٔ جزئیات را باز می‌کند و نه یک لینک جستجو: کاربر
           همین حالا در صفحهٔ سفارش‌هاست و فرستادنش به فهرستِ فیلترشدهٔ

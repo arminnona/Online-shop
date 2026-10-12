@@ -5,18 +5,19 @@ import { Suspense, useState } from "react";
 
 import { OrderBoard } from "@/components/admin/order-board";
 import { OrderDetailPanel } from "@/components/admin/order-detail";
+import { OrderFilterPanel } from "@/components/admin/order-filter-panel";
+import { OrderBulkBar, useOrderSelection } from "@/components/admin/order-selection";
 import { IconGrid, IconList } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { inputClass } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
-import { useOrders, type OrderRow } from "@/lib/api/orders";
+import { useOrders, type OrderFilterValues, type OrderRow } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatToman } from "@/lib/format";
+import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 /**
@@ -59,16 +60,20 @@ export default function OrdersPage() {
 function OrdersList() {
   const params = useSearchParams();
 
-  const [search, setSearch] = useState(() => params.get("q") ?? "");
-  const [stage, setStage] = useState(() => params.get("stage") ?? "");
-  const [overdue, setOverdue] = useState(() => params.get("overdue") === "1");
-  const [unclearedCheque, setUnclearedCheque] = useState(
-    () => params.get("uncleared_cheque") === "1",
-  );
-  const [awaitingSettlement, setAwaitingSettlement] = useState(
-    () => params.get("awaiting_cheque_settlement") === "1",
-  );
+  /*
+   | همهٔ فیلترها یک آبجکت‌اند و مقدار اولیه‌شان از آدرس می‌آید (لینک
+   | کارت‌های داشبورد). فیلتر تازه در آدرس نوشته نمی‌شود، همان دلیل بالا.
+   */
+  const [filters, setFilters] = useState<OrderFilterValues>(() => ({
+    q: params.get("q") ?? undefined,
+    stage: params.get("stage") ?? undefined,
+    overdue: params.get("overdue") === "1" || undefined,
+    uncleared_cheque: params.get("uncleared_cheque") === "1" || undefined,
+    awaiting_cheque_settlement:
+      params.get("awaiting_cheque_settlement") === "1" || undefined,
+  }));
   const [page, setPage] = useState(1);
+  const selection = useOrderSelection();
   const [openId, setOpenId] = useState<number | null>(null);
   const [view, setView] = useState<"list" | "board">(() => {
     if (typeof window === "undefined") return "list";
@@ -77,6 +82,7 @@ function OrdersList() {
 
   const setViewPersisted = (next: "list" | "board") => {
     setView(next);
+    selection.clear();
     try {
       window.localStorage.setItem(VIEW_KEY, next);
     } catch {
@@ -84,17 +90,16 @@ function OrdersList() {
     }
   };
 
+  const search = filters.q ?? "";
   const debouncedSearch = useDebouncedValue(search);
-  const orders = useOrders({
-    q: debouncedSearch || undefined,
-    stage: stage || undefined,
-    overdue,
-    uncleared_cheque: unclearedCheque,
-    awaiting_cheque_settlement: awaitingSettlement,
-    page,
-  });
+  const orders = useOrders({ ...filters, q: debouncedSearch || undefined, page });
 
-  const reset = () => setPage(1);
+  /** هر تغییر فیلتر: صفحهٔ اول و انتخاب کهنه برداشته می‌شود. */
+  const changeFilters = (next: OrderFilterValues) => {
+    setFilters(next);
+    setPage(1);
+    selection.clear();
+  };
 
   /*
    | آمدن با `?q=<شماره>` از بیرون، **خودِ سفارش را باز می‌کند**.
@@ -125,12 +130,23 @@ function OrdersList() {
   const [seenQuery, setSeenQuery] = useState(initialQuery);
   if (initialQuery !== seenQuery) {
     setSeenQuery(initialQuery);
-    setSearch(initialQuery ?? "");
+    setFilters((old) => ({ ...old, q: initialQuery ?? undefined }));
     setPage(1);
     setOpenId(null);
     setAutoDismissed(false);
   }
   const rows = orders.data?.rows ?? [];
+
+  /** فیلترهای کانبان: بدون مرحله و ترتیب، با جستجوی debounce‌شده. */
+  const boardFilters: OrderFilterValues = { ...filters, q: debouncedSearch || undefined };
+  delete boardFilters.stage;
+  delete boardFilters.stages;
+  delete boardFilters.sort;
+
+  const total = Number(orders.data?.meta.total ?? 0);
+  const pageAllSelected = rows.length > 0 && rows.every((row) => selection.isSelected(row.id));
+  const offerAll =
+    view === "list" && pageAllSelected && selection.all === null && total > rows.length;
 
   const autoOpenId =
     initialQuery !== null &&
@@ -191,87 +207,69 @@ function OrdersList() {
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          className={inputClass + " max-w-xs"}
-          placeholder="شماره سفارش، نام یا موبایل…"
-          aria-label="جستجوی سفارش"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            reset();
-          }}
-        />
+      <OrderFilterPanel
+        filters={filters}
+        onChange={changeFilters}
+        view={view}
+        stages={orders.data?.stages ?? []}
+      />
 
-        {view === "list" && (
-          <>
-            <select
-              className={inputClass + " max-w-[12rem]"}
-              aria-label="مرحله سفارش"
-              value={stage}
-              onChange={(event) => {
-                setStage(event.target.value);
-                reset();
-              }}
-            >
-              <option value="">همه مرحله‌ها</option>
-              {(orders.data?.stages ?? []).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={overdue}
-                onChange={(event) => {
-                  setOverdue(event.target.checked);
-                  reset();
-                }}
-              />
-              معوق
-            </label>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={unclearedCheque}
-                onChange={(event) => {
-                  setUnclearedCheque(event.target.checked);
-                  reset();
-                }}
-              />
-              چک نقد نشده
-            </label>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={awaitingSettlement}
-                onChange={(event) => {
-                  setAwaitingSettlement(event.target.checked);
-                  reset();
-                }}
-              />
-              در انتظار تسویه چک
-            </label>
-          </>
-        )}
-      </div>
+      {/* نوار عملیات گروهی بالای فهرست می‌چسبد تا هنگام اسکرول هم دم دست باشد. */}
+      <OrderBulkBar selection={selection} />
 
       {view === "board" ? (
-        <OrderBoard search={debouncedSearch} onOpen={setOpenId} />
+        <OrderBoard
+          filters={boardFilters}
+          onOpen={setOpenId}
+          selection={selection}
+        />
       ) : orders.isError ? (
         <Alert tone="error">{errorMessage(orders.error)}</Alert>
       ) : orders.isLoading ? (
         <LoadingBlock />
       ) : (
         <div className="plain-surface overflow-x-auto rounded-2xl">
+          {(offerAll || selection.all !== null) && (
+            <div className="bg-brand-tint-2 flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm">
+              {selection.all !== null ? (
+                <>
+                  همهٔ {toPersianDigits(selection.all.count)} سفارش مطابق فیلتر انتخاب شد.
+                  <button type="button" className="text-brand font-medium" onClick={selection.clear}>
+                    برداشتن انتخاب
+                  </button>
+                </>
+              ) : (
+                <>
+                  {toPersianDigits(rows.length)} سفارش این صفحه انتخاب شد.
+                  <button
+                    type="button"
+                    className="text-brand font-medium"
+                    onClick={() =>
+                      selection.selectAllMatching(
+                        { ...filters, q: debouncedSearch || undefined },
+                        total,
+                        rows,
+                      )
+                    }
+                  >
+                    انتخاب هر {toPersianDigits(total)} سفارش مطابق فیلتر
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           <table className="w-full text-sm">
             <thead className="bg-page-tint text-ink-muted text-xs">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="انتخاب همهٔ این صفحه"
+                    checked={pageAllSelected || selection.all !== null}
+                    onChange={(event) => selection.setMany(rows, event.target.checked)}
+                  />
+                </th>
                 <th className="px-4 py-3 text-start font-medium">شماره</th>
                 <th className="px-4 py-3 text-start font-medium">مشتری</th>
                 <th className="px-4 py-3 text-start font-medium">مرحله</th>
@@ -284,12 +282,18 @@ function OrdersList() {
 
             <tbody className="divide-line divide-y">
               {rows.map((row) => (
-                <OrderRowView key={row.id} row={row} onOpen={() => setOpenId(row.id)} />
+                <OrderRowView
+                  key={row.id}
+                  row={row}
+                  onOpen={() => setOpenId(row.id)}
+                  selected={selection.isSelected(row.id)}
+                  onToggle={() => selection.toggle(row, rows)}
+                />
               ))}
 
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="text-ink-muted px-4 py-8 text-center">
+                  <td colSpan={8} className="text-ink-muted px-4 py-8 text-center">
                     سفارشی با این فیلترها نیست.
                   </td>
                 </tr>
@@ -326,9 +330,28 @@ function OrdersList() {
   );
 }
 
-function OrderRowView({ row, onOpen }: { row: OrderRow; onOpen: () => void }) {
+function OrderRowView({
+  row,
+  onOpen,
+  selected,
+  onToggle,
+}: {
+  row: OrderRow;
+  onOpen: () => void;
+  selected: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <tr>
+    <tr className={selected ? "bg-brand-tint-2" : undefined}>
+      <td className="px-4 py-3">
+        <input
+          type="checkbox"
+          aria-label={`انتخاب سفارش ${row.number}`}
+          checked={selected}
+          onChange={onToggle}
+        />
+      </td>
+
       <td className="px-4 py-3">
         <button
           type="button"

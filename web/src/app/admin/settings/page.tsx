@@ -9,7 +9,12 @@ import { Field, inputClass } from "@/components/ui/field";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { formatCardNumber, PAYMENT_METHOD_LABELS } from "@/lib/api/payment-info";
-import { useSaveShopSettings, useShopSettings } from "@/lib/api/pricing";
+import {
+  useDeletePostLogo,
+  useSaveShopSettings,
+  useShopSettings,
+  useUploadPostLogo,
+} from "@/lib/api/pricing";
 import { HEX_RE } from "@/lib/theme";
 import { toEnglishDigits, toPersianDigits } from "@/lib/format";
 
@@ -103,6 +108,32 @@ const DESCRIPTIONS: Record<string, SettingMeta> = {
     label: "تلفن فروشگاه",
     help: "روی فاکتور چاپ می‌شود.",
   },
+  "post.sender_name": {
+    kind: "text",
+    label: "نام فرستنده روی برچسب پست",
+    help: "خالی یعنی نام فروشگاه.",
+  },
+  "post.sender_address": {
+    kind: "text",
+    long: true,
+    label: "آدرس فرستنده روی برچسب پست",
+    help: "خالی یعنی آدرس فروشگاه.",
+  },
+  "post.sender_phone": {
+    kind: "text",
+    label: "تلفن فرستنده روی برچسب پست",
+    help: "خالی یعنی تلفن فروشگاه.",
+  },
+  "post.sender_postal_code": {
+    kind: "text",
+    label: "کد پستی فرستنده",
+    help: "روی برچسب پست چاپ می‌شود.",
+  },
+  "post.sender_national_id": {
+    kind: "text",
+    label: "کد ملی فرستنده",
+    help: "روی برچسب پست چاپ می‌شود؛ خالی یعنی شناسه ملی شرکت.",
+  },
   "limits.count_package_components": {
     kind: "boolean",
     label: "اجزای پکیج در سقف خرید محصول شمرده شوند",
@@ -182,6 +213,8 @@ function SettingsFields({
     ([key]) =>
       !key.startsWith("payment.") &&
       !key.startsWith("theme.") &&
+      // لوگو با آپلود عوض می‌شود، نه با ذخیرهٔ فرم.
+      key !== "post.logo_path" &&
       // کلید قدیمی؛ تنها منبع رنگ فروشگاه حالا theme.shop_color است.
       key !== "brand.primary_color",
   );
@@ -240,6 +273,8 @@ function SettingsFields({
           onChange={(next) => set("theme.admin_color", next)}
         />
       </section>
+
+      <PostLogoSection path={String(initial["post.logo_path"] ?? "")} />
 
       <section className="plain-surface space-y-4 rounded-2xl p-4">
         <div>
@@ -351,7 +386,7 @@ function SettingsFields({
         <Button
           disabled={!dirty || cardInvalid || themeInvalid}
           loading={save.isPending}
-          onClick={() => save.mutate(values)}
+          onClick={() => save.mutate(withoutLogo(values))}
         >
           ذخیره
         </Button>
@@ -501,5 +536,63 @@ function NumberSetting({
       />
       {unit !== undefined && <span className="text-ink-muted text-xs">{unit}</span>}
     </div>
+  );
+}
+
+/** مسیر لوگو با ذخیرهٔ فرم نمی‌رود؛ مقدار کهنهٔ صفحه نباید روی فایل تازه بنشیند. */
+function withoutLogo(values: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...values };
+  delete rest["post.logo_path"];
+  return rest;
+}
+
+/** لوگوی «خروجی پست»؛ فایل همان لحظه آپلود می‌شود. */
+function PostLogoSection({ path }: { path: string }) {
+  const upload = useUploadPostLogo();
+  const remove = useDeletePostLogo();
+
+  return (
+    <section className="plain-surface space-y-3 rounded-2xl p-4">
+      <div>
+        <h2 className="font-bold">لوگوی برچسب پست</h2>
+        <p className="text-ink-muted mt-1 text-xs leading-5">
+          بالای هر برچسب «خروجی پست» چاپ می‌شود. تصویر سیاه‌وسفید یا با زمینهٔ روشن
+          بهتر چاپ می‌شود. مشخصات فرستنده در همین صفحه، بخش «post»، تنظیم می‌شود.
+        </p>
+      </div>
+
+      {(upload.isError || remove.isError) && (
+        <Alert tone="error">{errorMessage(upload.error ?? remove.error)}</Alert>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        {path !== "" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/files/${path}`} alt="لوگوی پست" className="h-16 rounded border p-1" />
+        ) : (
+          <span className="text-ink-muted text-sm">لوگویی انتخاب نشده.</span>
+        )}
+
+        <label className="border-line hover:bg-page-tint cursor-pointer rounded-xl border px-3 py-1.5 text-sm">
+          {upload.isPending ? "در حال آپلود…" : path !== "" ? "تعویض لوگو" : "انتخاب لوگو"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file !== undefined) upload.mutate(file);
+              event.target.value = "";
+            }}
+          />
+        </label>
+
+        {path !== "" && (
+          <Button variant="ghost" size="sm" loading={remove.isPending} onClick={() => remove.mutate()}>
+            حذف
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

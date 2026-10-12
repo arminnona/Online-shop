@@ -73,7 +73,7 @@ export function DashboardCharts() {
 
   const daily = useSalesReport(range, "day", seeSales);
   const products = useSalesReport(range, "product", seeSales);
-  const board = useOrderBoard("", seeOrders);
+  const board = useOrderBoard({}, seeOrders);
   const partners = usePartnerProfitReport(range, seeFinance);
   const cheques = useChequeReport(chequeRange, seeFinance);
   const outstanding = useOutstandingReport(seeFinance);

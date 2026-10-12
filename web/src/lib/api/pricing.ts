@@ -246,3 +246,30 @@ export function useSaveShopSettings() {
     [pricingKeys.settings, ["shop", "payment-info"], ["shop", "brand"]],
   );
 }
+
+/** آپلود و حذف لوگوی برچسب پست؛ جدا از ذخیرهٔ عادی تنظیم‌ها. */
+export function useUploadPostLogo() {
+  return useInvalidatingMutation<File, { settings: Record<string, unknown> }>(
+    async (file) => {
+      const form = new FormData();
+      form.append("file", file);
+
+      return (
+        await api.post<{ settings: Record<string, unknown> }>(
+          "/admin/settings/post-logo",
+          form,
+        )
+      ).data;
+    },
+    [pricingKeys.settings],
+  );
+}
+
+export function useDeletePostLogo() {
+  return useInvalidatingMutation<void, { settings: Record<string, unknown> }>(
+    async () =>
+      (await api.delete<{ settings: Record<string, unknown> }>("/admin/settings/post-logo"))
+        .data,
+    [pricingKeys.settings],
+  );
+}

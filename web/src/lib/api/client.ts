@@ -227,6 +227,58 @@ async function sendRequest<T>(
   return (payload ?? { data: undefined }) as ApiResult<T>;
 }
 
+/**
+ * درخواست POST که پاسخش فایل (مثلاً PDF) است.
+ *
+ * بدنه JSON است و پاسخ Blob؛ خطاها همان `ApiError` معمولی‌اند. برای
+ * خروجی‌هایی که انتخاب سفارش‌ها در بدنه می‌آید و در آدرس جا نمی‌شود.
+ */
+export async function apiBlob(path: string, body: unknown): Promise<Blob> {
+  const send = async (): Promise<Response> => {
+    const headers = new Headers({
+      Accept: "application/pdf, application/json",
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    });
+    const xsrfToken = readCookie("XSRF-TOKEN");
+    if (xsrfToken !== undefined) headers.set("X-XSRF-TOKEN", xsrfToken);
+
+    return fetch(buildUrl(path), {
+      method: "POST",
+      headers,
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+  };
+
+  let response = await send();
+
+  if (response.status === 419 && !isServer) {
+    await fetchCsrfCookie();
+    response = await send();
+  }
+
+  if (!response.ok) {
+    let error: ApiErrorBody = {} as ApiErrorBody;
+
+    try {
+      error = (await response.json()) as ApiErrorBody;
+    } catch {
+      // پاسخ JSON نبود؛ پیام کلی کافی است.
+    }
+
+    throw new ApiError(
+      response.status,
+      error.code ?? "SERVER_ERROR",
+      error.message ?? "ساخت فایل ممکن نشد.",
+      error.errors ?? {},
+      error.meta ?? {},
+    );
+  }
+
+  return response.blob();
+}
+
 /** کوتاه‌نویس‌های پرکاربرد. */
 export const api = {
   get: <T>(path: string, options?: Omit<RequestOptions, "method" | "body">) =>
