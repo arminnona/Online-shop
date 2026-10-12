@@ -38,7 +38,7 @@ final class TelegramBotCommand extends Command
         // بدون توکن کاری از دستمان برنمی‌آید. بدون شناسه مدیر ولی روشن می‌ماند:
         // اولین /start شناسه چت را برمی‌گرداند تا در .env گذاشته شود.
         if (! $client->hasToken()) {
-            $this->components->warn('TELEGRAM_BOT_TOKEN تنظیم نشده؛ بات مدیریت خاموش است.');
+            $this->components->warn('TELEGRAM_ADMIN_BOT_TOKEN تنظیم نشده؛ بات مدیریت خاموش است.');
 
             // اگر این‌جا بمیرد، داکر هر چند ثانیه دوباره بالایش می‌آورد و لاگ را پر می‌کند.
             if (! $this->option('once')) {

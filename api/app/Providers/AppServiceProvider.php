@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Console\Commands\TelegramBotCommand;
 use App\Domain\Identity\Roles;
 use App\Domain\Ordering\OrderMonthlyTally;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Pricing\MonthlyPurchaseTally;
 use App\Domain\Support\TicketMessageAdded;
+use App\Domain\Telegram\Bot\AdminBot;
+use App\Domain\Telegram\Bot\BotNotifier;
 use App\Domain\Telegram\Bot\NotifyAdminJob;
+use App\Domain\Telegram\TelegramClient;
 use App\Models\Category;
 use App\Models\GoodsReceipt;
 use App\Models\Package;
@@ -32,6 +36,16 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        /*
+         | بات مدیریت با **توکن جدا** کار می‌کند (`services.telegram_admin`).
+         | هر کلاسی که با مدیر حرف می‌زند همان کلاینت را می‌گیرد؛ بقیه
+         | (هم‌گام‌سازی کانال) کلاینت پیش‌فرض، یعنی بات کانال.
+         */
+        foreach ([AdminBot::class, BotNotifier::class, TelegramBotCommand::class] as $consumer) {
+            $this->app->when($consumer)->needs(TelegramClient::class)
+                ->give(fn (): TelegramClient => new TelegramClient('telegram_admin'));
+        }
+
         /*
          | یک نمونه در هر درخواست، نه یک نمونه در کل عمر برنامه.
          |

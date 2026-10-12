@@ -277,7 +277,8 @@ class TelegramClient
             ->timeout(30)
             ->connectTimeout(10);
 
-        $proxy = $this->setting('proxy');
+        // بات مدیریت پراکسی جدا ندارد؛ همان پراکسی تلگرام.
+        $proxy = $this->setting('proxy') ?: (string) config('services.telegram.proxy');
 
         return $proxy !== '' ? $request->withOptions(['proxy' => $proxy]) : $request;
     }

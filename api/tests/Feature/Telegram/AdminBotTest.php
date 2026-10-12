@@ -43,7 +43,8 @@ beforeEach(function (): void {
     $this->seed(WarehouseSeeder::class);
 
     config([
-        'services.telegram.token' => 'TEST',
+        'services.telegram.token' => 'CHANNEL',
+        'services.telegram_admin.token' => 'ADMIN',
         'services.telegram.admin_chat_id' => '555',
     ]);
 
@@ -318,4 +319,20 @@ it('can bounce and clear through the same rules as the panel (no skipping states
 
     expect($cheque->fresh()->cheque_status)->toBe(ChequeStatus::Bounced);
     Http::assertSent(fn (Request $r): bool => str_contains((string) ($r['text'] ?? ''), '⚠️'));
+});
+
+it('talks to the admin only through the admin bot token, never the channel bot', function (): void {
+    ($this->say)('/today');
+
+    Http::assertSent(fn (Request $r): bool => str_contains($r->url(), '/botADMIN/'));
+    Http::assertNotSent(fn (Request $r): bool => str_contains($r->url(), '/botCHANNEL/'));
+});
+
+it('is off without the admin bot token even if the channel bot has one', function (): void {
+    config(['services.telegram_admin.token' => '']);
+
+    pendingReceipt();
+
+    expect(app(BotNotifier::class)->isConfigured())->toBeFalse();
+    Http::assertNothingSent();
 });
