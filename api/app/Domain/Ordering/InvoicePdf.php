@@ -6,8 +6,8 @@ namespace App\Domain\Ordering;
 
 use App\Models\Order;
 use App\Support\Settings;
+use App\Support\PdfFactory;
 use Morilog\Jalali\Jalalian;
-use Mpdf\Mpdf;
 use Mpdf\MpdfException;
 use RuntimeException;
 
@@ -37,18 +37,12 @@ final class InvoicePdf
         $html = view('invoice', $this->data($order))->render();
 
         try {
-            $pdf = new Mpdf([
-                'mode' => 'utf-8',
+            $pdf = PdfFactory::make([
                 'format' => 'A4',
-                // راست‌به‌چپ در سطح سند: جدول‌ها و شماره صفحه هم باید
-                // برگردند، نه فقط متن.
-                'directionality' => 'rtl',
-                'default_font' => 'dejavusans',
                 'margin_top' => 12,
                 'margin_bottom' => 14,
                 'margin_left' => 12,
                 'margin_right' => 12,
-                'tempDir' => storage_path('app/mpdf'),
             ]);
 
             $pdf->SetTitle($this->title($order));
@@ -61,6 +55,84 @@ final class InvoicePdf
                 previous: $exception,
             );
         }
+    }
+
+    /**
+     * چند فاکتور در **یک** فایل، هر کدام از صفحهٔ تازه.
+     *
+     * همان قالب تک‌فاکتور است و هیچ قاعدهٔ دومی ندارد: هر سفارش
+     * پیش‌فاکتور یا فاکتور بودنش را از وضعیت پرداخت خودش می‌گیرد.
+     * سود و حساب شرکا در قالب فاکتور اصلاً نیست، پس خروجی گروهی هم
+     * چیزی از آن‌ها نشان نمی‌دهد.
+     *
+     * @param  iterable<Order>  $orders
+     */
+    public function renderMany(iterable $orders): string
+    {
+        try {
+            $pdf = PdfFactory::make([
+                'format' => 'A4',
+                'margin_top' => 12,
+                'margin_bottom' => 14,
+                'margin_left' => 12,
+                'margin_right' => 12,
+            ]);
+
+            $pdf->SetTitle('فاکتورها');
+
+            $pdf->WriteHTML(view('invoices', ['pages' => $this->pages($orders)])->render());
+
+            return (string) $pdf->Output('', 'S');
+        } catch (MpdfException $exception) {
+            throw new RuntimeException(
+                'ساخت فاکتورهای گروهی PDF ممکن نشد: '.$exception->getMessage(),
+                previous: $exception,
+            );
+        }
+    }
+
+    /** بیشترین «وزن» فاکتوری که با فاکتور دیگر یک برگه را شریک می‌شود. */
+    private const HALF_PAGE_MAX_WEIGHT = 6;
+
+    /**
+     * فاکتورها را به برگه می‌چیند: دو فاکتور کوتاه کنار هم، و فاکتور بلند
+     * تنها در یک برگهٔ کامل — وگرنه نیمهٔ صفحه سرریز می‌شد.
+     *
+     * @param  iterable<Order>  $orders
+     * @return list<array{full: bool, cards: list<array<string, mixed>>}>
+     */
+    private function pages(iterable $orders): array
+    {
+        $pages = [];
+        $pending = null;
+
+        foreach ($orders as $order) {
+            $data = $this->data($order);
+
+            // هر ردیف یک واحد؛ ردیف پکیج یک واحد اضافه برای فهرست اجزا.
+            $weight = $order->lines->sum(fn ($line): int => $line->shares->count() > 1 ? 2 : 1);
+
+            if ($weight > self::HALF_PAGE_MAX_WEIGHT) {
+                $pages[] = ['full' => true, 'cards' => [$data]];
+
+                continue;
+            }
+
+            if ($pending === null) {
+                $pending = $data;
+
+                continue;
+            }
+
+            $pages[] = ['full' => false, 'cards' => [$pending, $data]];
+            $pending = null;
+        }
+
+        if ($pending !== null) {
+            $pages[] = ['full' => false, 'cards' => [$pending]];
+        }
+
+        return $pages;
     }
 
     /** نام فایل پیشنهادی برای دانلود. */
