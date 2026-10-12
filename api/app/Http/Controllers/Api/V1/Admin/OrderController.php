@@ -116,6 +116,16 @@ class OrderController extends Controller
                 withSort: false,
             );
 
+            // سفارش تحویل‌شده‌ای که فقط منتظر پاس شدن چک است کار صف نیست؛
+            // دو ماه در ستون «تحویل‌شده» می‌ماند و آن را پر می‌کند. جایش
+            // «میز چک» است و اینجا فقط شمارنده‌اش می‌آید.
+            if ($stage === OrderStage::Delivered) {
+                $query->whereDoesntHave('payments', fn ($payment) => $payment
+                    ->where('method', 'cheque')
+                    ->where('status', 'approved')
+                    ->whereNot('cheque_status', 'cleared'));
+            }
+
             $total = (clone $query)->count();
 
             $orders = $query
@@ -132,7 +142,14 @@ class OrderController extends Controller
             ];
         }
 
-        return ApiResponse::ok(['columns' => $columns]);
+        return ApiResponse::ok([
+            'columns' => $columns,
+            // تحویل‌شده‌هایی که منتظر پاس شدن چک‌اند؛ از ستون بالا کنار رفته‌اند.
+            'awaiting_cheque_total' => Order::query()
+                ->where('stage', OrderStage::Delivered->value)
+                ->awaitingChequeSettlement()
+                ->count(),
+        ]);
     }
 
     /**

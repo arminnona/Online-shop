@@ -285,7 +285,8 @@ export function cleanFilters<T extends OrderFilterValues>(filters: T): Partial<T
   const out: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(filters)) {
-    if (value === undefined || value === null || value === "" || value === false) continue;
+    if (value === undefined || value === null || value === "" || value === false)
+      continue;
     if (Array.isArray(value) && value.length === 0) continue;
     out[key] = value === true ? 1 : value;
   }
@@ -346,16 +347,37 @@ export interface OrderBoardColumn {
  *
  * @see api/app/Http/Controllers/Api/V1/Admin/OrderController.php — docs/ROADMAP.md
  */
-export function useOrderBoard(filters: BoardFilters, enabled = true) {
-  return useQuery({
-    enabled,
+interface BoardResponse {
+  columns: OrderBoardColumn[];
+  /** تحویل‌شده‌هایی که فقط منتظر پاس شدن چک‌اند؛ از ستون «تحویل‌شده» کنار رفته‌اند. */
+  awaiting_cheque_total: number;
+}
+
+function boardQuery(filters: BoardFilters) {
+  return {
     queryKey: orderKeys.board(filters),
     queryFn: async () =>
       (
-        await api.get<{ columns: OrderBoardColumn[] }>("/admin/orders/board", {
+        await api.get<BoardResponse>("/admin/orders/board", {
           query: flattenQuery(cleanFilters(filters)),
         })
-      ).data.columns,
+      ).data,
+  };
+}
+
+export function useOrderBoard(filters: BoardFilters, enabled = true) {
+  return useQuery({
+    ...boardQuery(filters),
+    enabled,
+    select: (data) => data.columns,
+  });
+}
+
+/** شمارنده «منتظر پاس شدن چک»؛ همان درخواست تخته را به اشتراک می‌گذارد. */
+export function useAwaitingChequeTotal(filters: BoardFilters) {
+  return useQuery({
+    ...boardQuery(filters),
+    select: (data) => data.awaiting_cheque_total,
   });
 }
 
@@ -540,13 +562,11 @@ export function invoiceUrl(orderId: number): string {
   return apiUrl(`/admin/orders/${orderId}/invoice`);
 }
 
-
 /* ─── خروجی و عملیات گروهی ───────────────────────────────────────────── */
 
 /** سفارش‌های یک عملیات گروهی: تیک‌زده‌ها، یا «همهٔ نتیجهٔ فیلتر». */
 export type OrderSelectionBody =
-  | { ids: number[] }
-  | { filters: Partial<OrderFilterValues> };
+  { ids: number[] } | { filters: Partial<OrderFilterValues> };
 
 export type OrderExportKind = "post" | "picking" | "invoices";
 

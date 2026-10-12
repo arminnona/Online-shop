@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Payments;
 
 use App\Domain\Loyalty\SyncBouncePenalties;
+use App\Domain\Ordering\AdvanceStage;
+use App\Domain\Ordering\OrderStage;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\Payment;
@@ -31,7 +33,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateChequeStatus
 {
-    public function __construct(private readonly ReviewPayment $review) {}
+    public function __construct(
+        private readonly ReviewPayment $review,
+        private readonly AdvanceStage $advanceStage,
+    ) {}
 
     public function __invoke(
         Payment $payment,
@@ -126,7 +131,42 @@ final class UpdateChequeStatus
                 app(SyncBouncePenalties::class)($payment);
             }
 
+            if ($target === ChequeStatus::Cleared) {
+                $this->closeIfSettled($payment->order_id, $userId);
+            }
+
             return $payment;
         });
+    }
+
+    /**
+     * آخرین چک که پاس شد، سفارشِ تحویل‌شده را خودکار می‌بندد.
+     *
+     * «بسته‌شده» یعنی تحویل + تسویه کامل، و تنها چیزی که سفارشِ تحویل‌شده
+     * را منتظر نگه می‌داشت همین چک بود. شرط‌ها همان شرط‌های بستن دستی‌اند
+     * (`AdvanceStage`)؛ اگر یکی برقرار نباشد (چک دیگری هنوز نقد نشده،
+     * بدهی مانده) سفارش بسته نمی‌شود و بی‌صدا همان‌جا می‌ماند.
+     *
+     * سفارشِ هنوز ارسال‌شده بسته نمی‌شود: تحویلش کار انبار/ارسال است.
+     */
+    private function closeIfSettled(int $orderId, ?int $userId): void
+    {
+        $order = Order::query()->whereKey($orderId)->firstOrFail();
+
+        if ($order->stage !== OrderStage::Delivered || $order->outstandingRial() > 0) {
+            return;
+        }
+
+        try {
+            ($this->advanceStage)(
+                $order,
+                OrderStage::Closed,
+                'بسته‌شدن خودکار: چک پاس شد و سفارش تسویه کامل است.',
+                $userId,
+            );
+        } catch (ApiException) {
+            // شرطی از بستن دستی برقرار نیست (مثلاً چک دیگری نقد نشده)؛ سفارش
+            // تحویل‌شده می‌ماند و هر کس بخواهد دستی می‌بندد.
+        }
     }
 }

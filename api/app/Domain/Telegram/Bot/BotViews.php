@@ -424,7 +424,9 @@ final class BotViews
 
     private function relativeDay(CarbonImmutable $date): string
     {
-        $days = (int) CarbonImmutable::now(self::TZ)->startOfDay()->diffInDays($date->startOfDay(), false);
+        // سررسید «تاریخ» است؛ هر دو سر نیمه‌شبِ تهران، وگرنه روز یکی جابه‌جا می‌شود.
+        $days = (int) round(CarbonImmutable::now(self::TZ)->startOfDay()
+            ->diffInDays(CarbonImmutable::parse($date->toDateString(), self::TZ)->startOfDay(), false));
 
         return match (true) {
             $days === 0 => 'امروز',

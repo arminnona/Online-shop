@@ -100,7 +100,7 @@ describe('shipping on an uncleared cheque', function (): void {
         expect($this->order->fresh()->stage)->toBe(OrderStage::Packing);
     });
 
-    it('can close only after the cheque clears', function (): void {
+    it('cannot be closed by hand before the cheque clears, and closes itself when it does', function (): void {
         ($this->stageTo)($this->order, [OrderStage::Picking, OrderStage::Packing, OrderStage::Shipped, OrderStage::Delivered]);
 
         $this->postJson("/api/v1/admin/orders/{$this->order->id}/stage", ['stage' => 'closed', 'note' => 'بستن'])
@@ -109,8 +109,8 @@ describe('shipping on an uncleared cheque', function (): void {
         ($this->updateCheque)($this->cheque->fresh(), ChequeStatus::Deposited);
         ($this->updateCheque)($this->cheque->fresh(), ChequeStatus::Cleared);
 
-        $this->postJson("/api/v1/admin/orders/{$this->order->id}/stage", ['stage' => 'closed', 'note' => 'بستن'])
-            ->assertOk();
+        // آخرین چک پاس شد؛ سفارش تحویل‌شده خودکار بسته می‌شود.
+        expect($this->order->fresh()->stage)->toBe(OrderStage::Closed);
     });
 });
 

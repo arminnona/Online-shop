@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import {
   orderKeys,
   useAdvanceStage,
+  useAwaitingChequeTotal,
   useOrderBoard,
   type BoardFilters,
   type OrderBoardColumn,
@@ -93,6 +94,7 @@ export function OrderBoard({
   onOpen: (orderId: number) => void;
 }) {
   const board = useOrderBoard(filters);
+  const awaitingCheques = useAwaitingChequeTotal(filters).data ?? 0;
   const { can } = useAuth();
   const advance = useAdvanceStage();
   const queryClient = useQueryClient();
@@ -226,6 +228,30 @@ export function OrderBoard({
         </Alert>
       )}
 
+      {/* سفارش تحویل‌شده‌ای که فقط منتظر پاس شدن چک است کار صف نیست و ماه‌ها
+          می‌ماند؛ جایش «میز چک» است. */}
+      {awaitingCheques > 0 && (
+        <Link
+          href="/admin/cheques"
+          className="plain-surface hover:bg-page-tint mb-3 flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm transition"
+        >
+          <IconClock className="text-ink-muted size-4.5" />
+          <span>
+            <span className="font-bold" data-numeric>
+              {toPersianDigits(awaitingCheques)}
+            </span>{" "}
+            سفارش تحویل‌شده منتظر پاس شدن چک است
+          </span>
+          <span className="text-ink-muted text-xs">
+            — با پاس شدن آخرین چک خودکار بسته می‌شود
+          </span>
+          <span className="text-brand ms-auto flex items-center gap-1 text-xs font-medium">
+            رفتن به میز چک
+            <IconArrowLeft className="size-3.5" />
+          </span>
+        </Link>
+      )}
+
       <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {LANES.map((lane) => (
           <LaneColumn
@@ -332,28 +358,32 @@ function LaneColumn({
           type="checkbox"
           aria-label={`انتخاب همهٔ ${lane.label}`}
           disabled={orders.length === 0}
-          checked={orders.length > 0 && orders.every((one) => selection.isSelected(one.id))}
+          checked={
+            orders.length > 0 && orders.every((one) => selection.isSelected(one.id))
+          }
           onChange={(event) => selection.setMany(orders, event.target.checked)}
         />
         <h3 className="text-sm font-medium">{lane.label}</h3>
         <Badge tone="neutral">{toPersianDigits(total)}</Badge>
 
         {/* ستون سقف نمایش دارد؛ «همه» با فیلتر سمت سرور انتخاب می‌شود. */}
-        {hidden > 0 && selection.all === null && orders.every((one) => selection.isSelected(one.id)) && (
-          <button
-            type="button"
-            className="text-brand text-xs"
-            onClick={() =>
-              selection.selectAllMatching(
-                { ...filters, stages: lane.stages },
-                total,
-                orders,
-              )
-            }
-          >
-            انتخاب هر {toPersianDigits(total)}
-          </button>
-        )}
+        {hidden > 0 &&
+          selection.all === null &&
+          orders.every((one) => selection.isSelected(one.id)) && (
+            <button
+              type="button"
+              className="text-brand text-xs"
+              onClick={() =>
+                selection.selectAllMatching(
+                  { ...filters, stages: lane.stages },
+                  total,
+                  orders,
+                )
+              }
+            >
+              انتخاب هر {toPersianDigits(total)}
+            </button>
+          )}
       </div>
 
       <div

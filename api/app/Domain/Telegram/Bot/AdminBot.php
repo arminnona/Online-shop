@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Telegram\Bot;
 
 use App\Domain\Identity\Roles;
+use App\Domain\Ordering\OrderStage;
 use App\Domain\Payments\ChequeStatus;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Payments\ReviewPayment;
@@ -317,9 +318,12 @@ class AdminBot
             $payment = ($this->updateCheque)($payment, ChequeStatus::Deposited, $this->actor()?->id);
         }
 
-        ($this->updateCheque)($payment, ChequeStatus::Cleared, $this->actor()?->id);
+        $payment = ($this->updateCheque)($payment, ChequeStatus::Cleared, $this->actor()?->id);
 
-        $this->finish($chatId, $messageId, '✅ چک پاس شد.');
+        // آخرین چکِ پاس‌شده، سفارش تحویل‌شده را خودکار می‌بندد.
+        $closed = $payment->order()->first()?->stage === OrderStage::Closed;
+
+        $this->finish($chatId, $messageId, $closed ? '✅ چک پاس شد و سفارش بسته شد.' : '✅ چک پاس شد.');
     }
 
     private function bounceCheque(string $chatId, int $messageId, int $id): void

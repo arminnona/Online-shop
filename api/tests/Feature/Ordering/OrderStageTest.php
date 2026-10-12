@@ -660,11 +660,10 @@ it('blocks closing while a cheque is uncleared and gives no credit until it clea
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Deposited);
     ($this->updateCheque)($cheque->fresh(), ChequeStatus::Cleared);
 
-    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Pending);
-
-    ($this->advance)($this->order->fresh(), OrderStage::Closed, note: 'بستن');
-
-    expect(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Available);
+    // پاس شدن آخرین چک، سفارش تحویل‌شده را خودکار می‌بندد و همان لحظه
+    // اعتبار قابل‌خرج می‌شود.
+    expect($this->order->fresh()->stage)->toBe(OrderStage::Closed)
+        ->and(CreditEntry::query()->firstOrFail()->status)->toBe(CreditStatus::Available);
 });
 
 it('blocks closing when a cheque bounced after delivery', function (): void {

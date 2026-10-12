@@ -220,6 +220,9 @@ class PaymentController extends Controller
                 'id' => $payment->order->id,
                 'paid_rial' => $payment->order->paid_rial,
                 'outstanding_rial' => $payment->order->outstandingRial(),
+                // پاس شدن آخرین چک سفارشِ تحویل‌شده را خودکار می‌بندد.
+                'stage' => $payment->order->stage->value,
+                'stage_label' => $payment->order->stage->label(),
             ],
         ];
     }

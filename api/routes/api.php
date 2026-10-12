@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\Account\WishlistController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\ChequeController;
 use App\Http\Controllers\Api\V1\Admin\CreditController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\CustomerGroupController;
@@ -894,6 +895,11 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('permission:settlements.manage')
                     ->name('store');
             });
+
+            // ─── میز چک: چک‌های نقدنشده، به ترتیب سررسید ──────────────
+            Route::get('cheques', [ChequeController::class, 'index'])
+                ->middleware('permission:payments.view')
+                ->name('cheques.index');
 
             // ─── پرداخت‌ها و چک‌ها ─────────────────────────────────
             Route::prefix('payments')->name('payments.')->group(function (): void {
