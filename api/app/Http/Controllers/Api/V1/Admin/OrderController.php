@@ -6,7 +6,10 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Ordering\AdvanceStage;
 use App\Domain\Ordering\InvoicePdf;
+use App\Domain\Ordering\OrderFilters;
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Ordering\PickingListPdf;
+use App\Domain\Ordering\PostLabelPdf;
 use App\Domain\Ordering\ReturnOrderLine;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
@@ -15,6 +18,7 @@ use App\Models\Order;
 use App\Models\OrderLine;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -38,53 +42,30 @@ class OrderController extends Controller
     /** سقف نمایش هر ستون کانبان؛ بیشترش «دیدن همه» را می‌زند. */
     private const BOARD_COLUMN_CAP = 20;
 
+    /** سقف سفارش در یک خروجی PDF؛ بیشترش فیلتر را محدودتر کند. */
+    private const EXPORT_CAP = 300;
+
+    /** سقف سفارش در یک تغییر مرحلهٔ گروهی. */
+    private const BULK_STAGE_CAP = 200;
+
     public function __construct(
         private readonly AdvanceStage $advanceStage,
         private readonly InvoicePdf $invoicePdf,
+        private readonly PostLabelPdf $postLabelPdf,
+        private readonly PickingListPdf $pickingListPdf,
         private readonly ReturnOrderLine $returnOrderLine,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $query = Order::query()->with(['customer.user', 'group', 'payments']);
+        $filters = $request->validate(OrderFilters::rules());
 
-        if ($request->filled('stage')) {
-            $query->where('stage', $request->string('stage')->toString());
-        }
+        $query = OrderFilters::apply(
+            Order::query()->with(['customer.user', 'group', 'payments']),
+            $filters,
+        );
 
-        if ($request->filled('q')) {
-            $term = $request->string('q')->toString();
-
-            $query->where(function ($inner) use ($term): void {
-                $inner->where('number', 'ilike', "%{$term}%")
-                    ->orWhereHas('customer.user', fn ($user) => $user
-                        ->where('name', 'ilike', "%{$term}%")
-                        ->orWhere('mobile', 'ilike', "%{$term}%"));
-            });
-        }
-
-        // فیلتر «معوق» — همان قاعده `isOverdue`، در SQL.
-        if ($request->boolean('overdue')) {
-            $query->overdue();
-        }
-
-        // فیلتر «چک نقد نشده» (SPEC بخش ۱۳).
-        if ($request->boolean('uncleared_cheque')) {
-            $query->whereHas('payments', fn ($payment) => $payment
-                ->where('method', 'cheque')
-                ->where('status', 'approved')
-                ->whereNot('cheque_status', 'cleared'));
-        }
-
-        // فیلتر «در انتظار تسویه چک»: ارسال/تحویل‌شده با چک نقدنشده (مشتق، نه مرحله).
-        if ($request->boolean('awaiting_cheque_settlement')) {
-            $query->awaitingChequeSettlement();
-        }
-
-        $orders = $query
-            ->orderByDesc('placed_at')
-            ->orderByDesc('id')
-            ->paginate($this->perPage($request));
+        $orders = $query->paginate($this->perPage($request));
 
         return ApiResponse::paginated(
             $orders->setCollection(
@@ -119,23 +100,21 @@ class OrderController extends Controller
      */
     public function board(Request $request): JsonResponse
     {
-        $term = $request->filled('q') ? $request->string('q')->toString() : null;
+        $filters = $request->validate(OrderFilters::rules());
+
+        // هر ستون خودش مرحله دارد؛ فیلتر مرحله در تخته معنا ندارد.
+        unset($filters['stage'], $filters['stages']);
 
         $columns = [];
 
         foreach (OrderStage::cases() as $stage) {
-            $query = Order::query()
-                ->with(['customer.user', 'group', 'payments'])
-                ->where('stage', $stage->value);
-
-            if ($term !== null) {
-                $query->where(function ($inner) use ($term): void {
-                    $inner->where('number', 'ilike', "%{$term}%")
-                        ->orWhereHas('customer.user', fn ($user) => $user
-                            ->where('name', 'ilike', "%{$term}%")
-                            ->orWhere('mobile', 'ilike', "%{$term}%"));
-                });
-            }
+            $query = OrderFilters::apply(
+                Order::query()
+                    ->with(['customer.user', 'group', 'payments'])
+                    ->where('stage', $stage->value),
+                $filters,
+                withSort: false,
+            );
 
             $total = (clone $query)->count();
 
@@ -204,6 +183,134 @@ class OrderController extends Controller
                 ),
             ],
         );
+    }
+
+    /**
+     * خروجی گروهی PDF: پست، انبار یا فاکتور.
+     *
+     * سفارش‌ها یا با **شناسه** می‌آیند (تیک‌زده‌ها) یا با **فیلتر** («همهٔ
+     * نتیجهٔ فیلتر»، حتی صفحه‌های دیگر). مرجع فیلتر همان `OrderFilters`
+     * فهرست است، پس «همه» دقیقاً همان چیزی است که ادمین روی صفحه
+     * می‌بیند.
+     *
+     * فاکتور گروهی هم مثل تکی سود و حساب شرکا را ندارد؛ قالبش یکی است.
+     */
+    public function export(Request $request, string $kind): Response
+    {
+        abort_unless(in_array($kind, ['post', 'picking', 'invoices'], true), 404);
+
+        $orders = $this->selected($request, self::EXPORT_CAP);
+
+        [$content, $filename] = match ($kind) {
+            'post' => [$this->postLabelPdf->render($orders), $this->postLabelPdf->filename()],
+            'picking' => [$this->pickingListPdf->render($orders), $this->pickingListPdf->filename()],
+            default => [$this->invoicePdf->renderMany($orders), 'invoices.pdf'],
+        };
+
+        return response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('inline; filename="%s"', $filename),
+        ]);
+    }
+
+    /**
+     * تغییر مرحلهٔ گروهی.
+     *
+     * هر سفارش **جدا** و با همان `AdvanceStage` تک‌سفارشی می‌رود، پس همهٔ
+     * قاعده‌ها (گذار مجاز، بدهی مانع ارسال، دلیل لغو، اثر انبار و مالی)
+     * بدون هیچ استثنایی اعمال می‌شود. یکی که نشد، بقیه را نگه نمی‌دارد:
+     * پاسخ فهرست موفق‌ها و ناموفق‌ها (با دلیل) را می‌دهد تا ادمین بداند
+     * کدام سفارش‌ها دست نخورده ماندند.
+     */
+    public function bulkStage(Request $request): JsonResponse
+    {
+        $request->validate([
+            'stage' => ['required', Rule::enum(OrderStage::class)],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'stage.required' => 'مرحله مقصد را انتخاب کنید.',
+        ]);
+
+        $target = OrderStage::from($request->string('stage')->toString());
+        $note = $request->filled('note') ? $request->string('note')->toString() : null;
+
+        $this->authorizeStage($request, $target);
+
+        $orders = $this->selected($request, self::BULK_STAGE_CAP);
+
+        $moved = [];
+        $failed = [];
+
+        foreach ($orders as $order) {
+            try {
+                ($this->advanceStage)(
+                    order: $order,
+                    target: $target,
+                    note: $note,
+                    userId: $request->user()?->id,
+                );
+
+                $moved[] = $order->number;
+            } catch (ApiException $exception) {
+                $failed[] = ['number' => $order->number, 'message' => $exception->getMessage()];
+            }
+        }
+
+        return ApiResponse::ok([
+            'moved' => count($moved),
+            'failed' => $failed,
+        ]);
+    }
+
+    /**
+     * سفارش‌های انتخاب‌شدهٔ یک درخواست گروهی، قدیمی‌ترین اول.
+     *
+     * @return Collection<int, Order>
+     */
+    private function selected(Request $request, int $cap): Collection
+    {
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array', 'max:'.$cap],
+            'ids.*' => ['integer', 'min:1'],
+            'filters' => ['nullable', 'array'],
+            ...OrderFilters::rules('filters.'),
+        ], [
+            'ids.max' => "حداکثر {$cap} سفارش در هر بار.",
+        ]);
+
+        $query = Order::query()
+            ->with(['customer.user', 'group', 'payments'])
+            ->orderBy('placed_at')
+            ->orderBy('id');
+
+        if (isset($validated['ids']) && $validated['ids'] !== []) {
+            $query->whereIn('id', $validated['ids']);
+        } elseif (array_key_exists('filters', $validated)) {
+            OrderFilters::apply($query, $validated['filters'] ?? [], withSort: false);
+        } else {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'هیچ سفارشی انتخاب نشده است.',
+            );
+        }
+
+        if ($query->count() > $cap) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                "بیش از {$cap} سفارش انتخاب شده؛ فیلتر را محدودتر کنید.",
+            );
+        }
+
+        $orders = $query->get();
+
+        if ($orders->isEmpty()) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'سفارشی با این انتخاب پیدا نشد.',
+            );
+        }
+
+        return $orders;
     }
 
     /** مرجوعی کامل یا جزئی یک ردیف — SPEC بخش ۱۳. */

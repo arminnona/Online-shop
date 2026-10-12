@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Media\ImageStore;
 use App\Http\Controllers\Controller;
 use App\Support\ApiResponse;
 use App\Support\SettingRules;
@@ -24,7 +25,10 @@ use Illuminate\Support\Facades\Validator;
  */
 class SettingController extends Controller
 {
-    public function __construct(private readonly Settings $settings) {}
+    public function __construct(
+        private readonly Settings $settings,
+        private readonly ImageStore $images,
+    ) {}
 
     public function index(): JsonResponse
     {
@@ -56,6 +60,12 @@ class SettingController extends Controller
                     "تنظیم ناشناخته: {$key}",
                     422,
                 );
+            }
+
+            // مسیر لوگو فقط با آپلود عوض می‌شود؛ فرم تنظیم‌ها مقدار کهنه‌اش را
+            // نباید روی فایل تازه بنویسد.
+            if ($key === 'post.logo_path') {
+                continue;
             }
 
             $normalized = SettingRules::normalize($key, $defaults[$key], $value);
@@ -97,6 +107,46 @@ class SettingController extends Controller
                 ->event('updated')
                 ->withProperties(['key' => $key, 'old' => $old, 'new' => $value])
                 ->log('updated');
+        }
+
+        return ApiResponse::ok(['settings' => $this->settings->all()]);
+    }
+
+    /**
+     * لوگوی برچسب پست.
+     *
+     * آپلود جدا از ذخیرهٔ عادی تنظیم‌هاست: فایل است و نه متن، و ذخیرهٔ
+     * فرم نباید مسیر فایل را با مقدار کهنهٔ صفحه بازنویسی کند.
+     */
+    public function uploadPostLogo(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:2048'],
+        ], [
+            'file.required' => 'فایل لوگو را انتخاب کنید.',
+            'file.max' => 'حجم لوگو بیش از ۲ مگابایت است.',
+        ]);
+
+        $stored = $this->images->store($request->file('file'), 'settings');
+
+        $old = trim((string) $this->settings->get('post.logo_path'));
+        $this->settings->set('post.logo_path', $stored->path);
+
+        if ($old !== '') {
+            $this->images->forget($old);
+        }
+
+        return ApiResponse::ok(['settings' => $this->settings->all()]);
+    }
+
+    public function deletePostLogo(): JsonResponse
+    {
+        $old = trim((string) $this->settings->get('post.logo_path'));
+
+        $this->settings->set('post.logo_path', '');
+
+        if ($old !== '') {
+            $this->images->forget($old);
         }
 
         return ApiResponse::ok(['settings' => $this->settings->all()]);

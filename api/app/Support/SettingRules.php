@@ -42,6 +42,10 @@ final class SettingRules
             'brand.national_id', 'brand.economic_code' => ['nullable', 'string', 'max:20'],
             'brand.address' => ['nullable', 'string', 'max:500'],
             'brand.phone' => ['nullable', 'string', 'max:20'],
+            'post.sender_name' => ['nullable', 'string', 'max:80'],
+            'post.sender_address' => ['nullable', 'string', 'max:300'],
+            'post.sender_phone', 'post.sender_postal_code', 'post.sender_national_id' => ['nullable', 'string', 'max:20'],
+            'post.logo_path' => ['nullable', 'string', 'max:200'],
             'payment.card_number' => ['nullable', 'string', 'regex:/^\d{16}$/'],
             'payment.card_holder', 'payment.cheque_payee' => ['nullable', 'string', 'max:100'],
             'payment.cheque_note', 'payment.receipt_note' => ['nullable', 'string', 'max:500'],
@@ -75,7 +79,7 @@ final class SettingRules
 
         $value = trim($value);
 
-        if (in_array($key, ['payment.card_number', 'brand.phone', 'brand.national_id', 'brand.economic_code'], true)) {
+        if (in_array($key, ['payment.card_number', 'brand.phone', 'brand.national_id', 'brand.economic_code', 'post.sender_phone', 'post.sender_postal_code', 'post.sender_national_id'], true)) {
             $value = Digits::toLatin($value);
         }
 

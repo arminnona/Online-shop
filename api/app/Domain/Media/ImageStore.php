@@ -278,6 +278,12 @@ final class ImageStore
 
     private function write(GdImage $image, int $type, string $absolutePath): void
     {
+        // تصویر کوچک بدون بازنمونه‌گیری می‌آید و پرچم شفافیتش روشن نیست؛ بدون این
+        // خط، لوگوی PNG با زمینهٔ شفاف با پس‌زمینهٔ سیاه ذخیره می‌شد.
+        if ($type === IMAGETYPE_PNG || $type === IMAGETYPE_WEBP) {
+            imagesavealpha($image, true);
+        }
+
         $ok = match ($type) {
             // تصویر تدریجی: روی اینترنت کند، تصویر زودتر دیده می‌شود.
             IMAGETYPE_JPEG => imageinterlace($image, true) && imagejpeg($image, $absolutePath, 82),

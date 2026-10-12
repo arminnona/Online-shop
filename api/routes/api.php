@@ -480,6 +480,14 @@ Route::prefix('v1')->group(function (): void {
                 Route::put('/', [SettingController::class, 'update'])
                     ->middleware('permission:settings.manage')
                     ->name('update');
+
+                Route::post('post-logo', [SettingController::class, 'uploadPostLogo'])
+                    ->middleware('permission:settings.manage')
+                    ->name('post_logo.upload');
+
+                Route::delete('post-logo', [SettingController::class, 'deletePostLogo'])
+                    ->middleware('permission:settings.manage')
+                    ->name('post_logo.delete');
             });
 
             // ─── مشتری‌ها و گروه‌ها ──────────────────────────────────
@@ -773,6 +781,17 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('board', [OrderController::class, 'board'])
                     ->middleware('permission:orders.view')
                     ->name('board');
+
+                // خروجی و عملیات گروهی — پیش از `{order}` تا «export» و
+                // «bulk-stage» شناسه سفارش خوانده نشوند. دسترسی گذار
+                // مرحله مثل تک‌سفارش در کنترلر و از روی مقصد بسته می‌شود.
+                Route::post('export/{kind}', [OrderController::class, 'export'])
+                    ->middleware('permission:orders.view')
+                    ->name('export');
+
+                Route::post('bulk-stage', [OrderController::class, 'bulkStage'])
+                    ->middleware('permission:orders.view')
+                    ->name('bulk_stage');
 
                 Route::get('{order}', [OrderController::class, 'show'])
                     ->middleware('permission:orders.view')
