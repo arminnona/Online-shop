@@ -21,7 +21,6 @@ import {
   IconUser,
 } from "@/components/shop/icons";
 import { SearchBox } from "@/components/shop/search-box";
-import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { useCart } from "@/lib/api/cart";
 import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
@@ -776,8 +775,6 @@ function ShopFooter({
             <span className="flex-1">
               © {toPersianDigits(todayJalali().jy)} {name}
             </span>
-
-            <ThemeToggle />
           </div>
         </div>
       </div>

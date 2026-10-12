@@ -13,7 +13,6 @@ import {
   IconGrid,
   IconHome,
   IconList,
-  IconLogout,
   IconMenu,
   IconReceipt,
   IconShield,
@@ -24,7 +23,7 @@ import {
   IconWallet,
 } from "@/components/shop/icons";
 import { TicketBell } from "@/components/admin/ticket-bell";
-import { ThemeToggle } from "@/components/shop/theme-toggle";
+import { UserMenu } from "@/components/admin/user-menu";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
@@ -316,8 +315,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pt-6 pb-4">
           <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
         </div>
-
-        <AdminUserCard />
       </aside>
 
       {/* بوم سفید: محتوا. */}
@@ -363,8 +360,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pt-5">
               <AdminNav groups={groups} onNavigate={() => setMenuOpen(false)} />
             </div>
-
-            <AdminUserCard />
           </aside>
         </div>
       )}
@@ -387,45 +382,6 @@ function AdminBrand({ compact = false }: { compact?: boolean }) {
       </span>
       <span className="text-[15px] font-bold tracking-tight">پنل ادمین</span>
     </Link>
-  );
-}
-
-/**
- * کارت کاربر، پایین ریل.
- *
- * خروج اینجاست و نه در نوار بالا: نوار بالا جای **ناوبری** است، و
- * دکمه‌ای که کل جلسه را می‌بندد نباید کنار لینک‌های صفحه بنشیند.
- */
-function AdminUserCard() {
-  const { user } = useAuth();
-  const logout = useLogout();
-
-  return (
-    <div className="mt-auto mb-1 flex items-center gap-2.5 rounded-3xl bg-white/10 p-2.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-2xl bg-white/20 text-white">
-        <IconUser className="size-4.5" />
-      </span>
-
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-white">
-          {user?.name ?? user?.mobile}
-        </span>
-        <span className="block truncate text-[11px] text-white/55">
-          {user?.type_label}
-        </span>
-      </span>
-
-      <button
-        type="button"
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-        title="خروج از حساب"
-        aria-label="خروج از حساب"
-        className="rounded-xl p-2 text-white/60 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-      >
-        <IconLogout className="size-4.5" />
-      </button>
-    </div>
   );
 }
 
@@ -478,7 +434,7 @@ function AdminTopBar({ onToggleMenu }: { onToggleMenu: () => void }) {
         دیدن فروشگاه ↗
       </Link>
 
-      <ThemeToggle className="text-white/80" />
+      <UserMenu />
     </header>
   );
 }
