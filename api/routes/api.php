@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\Account\ChequeController as AccountChequeController;
 use App\Http\Controllers\Api\V1\Account\LoyaltyController as AccountLoyaltyController;
 use App\Http\Controllers\Api\V1\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
@@ -42,6 +43,7 @@ use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CatalogController;
 use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\ChequeShopController;
+use App\Http\Controllers\Api\V1\Shop\ChequeTermsController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
 use Illuminate\Support\Facades\Route;
@@ -119,6 +121,17 @@ Route::prefix('v1')->group(function (): void {
             ->name('cheque');
 
         /*
+         | شرایط خرید چکی — پله‌ها و سقف هرکدام.
+         |
+         | عمومی است و نه پشت `auth`: مهمانی که نمی‌داند خرید چکی چه
+         | شرایطی دارد، دلیلی برای ثبت‌نام هم ندارد. بخش مربوط به خودِ
+         | مشتری در پاسخ فقط وقتی پر می‌شود که نشستی باشد.
+         */
+        Route::get('cheque/terms', ChequeTermsController::class)
+            ->middleware('throttle:60,1')
+            ->name('cheque.terms');
+
+        /*
          | ─── کاتالوگ عمومی ────────────────────────────────────────
          |
          | بدون احراز هویت: مهمان باید فروشگاه را ببیند و فقط برای
@@ -141,6 +154,10 @@ Route::prefix('v1')->group(function (): void {
                 ->name('packages.reviews');
             Route::get('payment-info', [CatalogController::class, 'paymentInfo'])->name('payment-info');
         });
+
+        Route::get('search/suggest', [CatalogController::class, 'suggest'])
+            ->middleware(['throttle:90,1', 'search.limit'])
+            ->name('search.suggest');
 
         Route::get('search', [CatalogController::class, 'search'])
             ->middleware(['throttle:60,1', 'search.limit'])
@@ -228,6 +245,14 @@ Route::prefix('v1')->group(function (): void {
 
             // سطح، امتیاز و سقف چک (فقط خواندنی)
             Route::get('loyalty', [AccountLoyaltyController::class, 'show'])->name('loyalty');
+
+            /*
+             | چک‌های من و سررسیدشان.
+             |
+             | یادآوری پیامکی از قبل بود؛ این مسیر همان را در سایت هم
+             | در دسترس می‌گذارد، برای مشتری‌ای که پیامک را از دست داده.
+             */
+            Route::get('cheques', [AccountChequeController::class, 'index'])->name('cheques');
 
             /*
              | کیف اعتبار: مانده و دفتر.

@@ -174,7 +174,9 @@ describe('cheques', function (): void {
         $this->cheque = app(RecordPayment::class)($order->fresh(), PaymentMethod::Cheque, [
             'amount_rial' => $order->total_rial,
             'cheque_number' => '777',
-            'cheque_due_date' => now()->addDay()->toDateString(),
+            // «فردا» به وقت تهران است (ربات همان را می‌خواند)؛ `now()` به UTC است و
+            // بین ۲۰:۳۰ تا ۲۴ UTC یک روز عقب می‌افتد.
+            'cheque_due_date' => now('Asia/Tehran')->addDay()->toDateString(),
         ]);
         app(ReviewPayment::class)->approve($this->cheque);
     });

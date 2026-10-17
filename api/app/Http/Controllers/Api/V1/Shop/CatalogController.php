@@ -504,6 +504,51 @@ class CatalogController extends Controller
         ]);
     }
 
+    /**
+     * پیشنهاد هنگام تایپ در کادر جستجو.
+     *
+     * **عمداً سبک است**: فقط پنج محصول، فقط نام و نشانی و تصویر کوچک؛ نه
+     * قیمت، نه جشنواره، نه ردیف‌های قیمت. قیمت‌گذاری هر کارت پرسش‌های
+     * بیشتری می‌خواهد و پیشنهاد فقط باید مشتری را به کالا برساند.
+     * فهرست کامل و قیمت‌دار پس از Enter از `search` می‌آید.
+     *
+     * دسته‌ها اینجا نیستند: فهرستشان کوچک است و فرانت آن را همین‌طور هم
+     * دارد، پس فیلترشان بی‌درخواست انجام می‌شود.
+     */
+    public function suggest(Request $request): JsonResponse
+    {
+        $groupId = $this->groupId($request);
+        $term = mb_substr($request->string('q')->toString(), 0, 100);
+
+        if (mb_strlen(trim($term)) < 2) {
+            return ApiResponse::ok(['products' => []]);
+        }
+
+        $products = Product::query()
+            ->visibleInShop()
+            ->visibleToGroup($groupId)
+            ->with('primaryImage')
+            ->search($term)
+            ->limit(5)
+            ->get(['id', 'name', 'slug']);
+
+        return ApiResponse::ok([
+            'products' => $products->map(function (Product $product): array {
+                /** @var Media|null $image */
+                $image = $product->relationLoaded('primaryImage')
+                    ? $product->getRelation('primaryImage')
+                    : null;
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'slug' => $product->slug,
+                    'thumb_url' => $image?->thumbUrl(),
+                ];
+            })->all(),
+        ]);
+    }
+
     /* ─── پرسش‌های پایه ───────────────────────────────────────────── */
 
     /**

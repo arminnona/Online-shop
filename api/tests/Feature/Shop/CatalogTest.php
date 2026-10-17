@@ -544,3 +544,36 @@ it('keeps the price sort working across pages', function (): void {
     expect($first->json('meta.last_page'))->toBe(1)
         ->and($second->json('data.items'))->toBe([]);
 });
+
+it('suggests a few light products while typing', function (): void {
+    foreach (range(1, 7) as $number) {
+        ($this->sellable)(['name' => "ویلچر مدل {$number}", 'slug' => "wheelchair-{$number}"]);
+    }
+
+    $products = $this->getJson('/api/v1/shop/search/suggest?q=ویلچر')->json('data.products');
+
+    expect($products)->toHaveCount(5)
+        ->and(array_keys($products[0]))->toBe(['id', 'name', 'slug', 'thumb_url']);
+});
+
+it('suggests nothing for a single letter', function (): void {
+    ($this->sellable)(['name' => 'ویلچر']);
+
+    expect($this->getJson('/api/v1/shop/search/suggest?q=و')->json('data.products'))->toBe([]);
+});
+
+it('lists what is inside a package on its card', function (): void {
+    $inside = ($this->sellable)(['name' => 'گاز استریل'], stock: 40);
+
+    $package = Package::factory()->create([
+        'name' => 'بسته پانسمان',
+        'slug' => 'dressing',
+        'status' => ProductStatus::Active,
+        'base_price_rial' => 20_000_000,
+    ]);
+    $package->items()->create(['product_id' => $inside->id, 'qty' => 3]);
+
+    $items = $this->getJson('/api/v1/shop/search?q=پانسمان')->json('data.items');
+
+    expect($items[0]['contents'])->toBe([['name' => 'گاز استریل', 'qty' => 3]]);
+});

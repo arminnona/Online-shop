@@ -101,6 +101,11 @@ final class ShopCards
 
                 'image' => $this->image($item),
                 'unit_name' => $item instanceof Product ? $item->unit?->name : null,
+
+                // محتویات پکیج، برای نمایش روی کارت هنگام هاور. فقط پکیج و
+                // فقط وقتی فراخوان اجزا را بار کرده؛ خواندن تنبل در حلقه
+                // همان N+1 است.
+                'contents' => $item instanceof Package ? $this->contents($item) : null,
             ];
         }
 
@@ -157,6 +162,28 @@ final class ShopCards
             'max_cheque_days' => $price->maxChequeDays,
             'price_source' => $price->source->value,
         ];
+    }
+
+    /**
+     * @return list<array{name: string, qty: int}>|null
+     */
+    private function contents(Package $package): ?array
+    {
+        if (! $package->relationLoaded('items')) {
+            return null;
+        }
+
+        $lines = [];
+
+        foreach ($package->items as $line) {
+            $name = $line->relationLoaded('product') ? $line->product?->name : null;
+
+            if ($name !== null) {
+                $lines[] = ['name' => $name, 'qty' => $line->qty];
+            }
+        }
+
+        return $lines;
     }
 
     private function key(Product|Package $item): string

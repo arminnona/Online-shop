@@ -8,6 +8,7 @@ use App\Domain\Pricing\PaymentType;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\LoyaltyLevel;
 use App\Models\Owner;
 use App\Models\Package;
 use App\Models\PriceChange;
@@ -16,6 +17,7 @@ use App\Models\StockLot;
 use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\CustomerGroupSeeder;
+use Database\Seeders\LoyaltyLevelSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
@@ -350,17 +352,32 @@ describe('cheque shop section', function (): void {
         StockLot::factory()->of($this->cashOnly)->ownedBy($owner)->holding(20)->create();
     });
 
-    it('hides the section from guests', function (): void {
+    it('shows guests the list but not the prices', function (): void {
         $response = $this->getJson('/api/v1/shop/cheque')->assertOk();
 
-        expect($response->json('data.is_visible'))->toBeFalse()
-            ->and($response->json('data.items'))->toBe([]);
+        expect($response->json('data.is_visible'))->toBeTrue()
+            ->and($response->json('data.can_see_prices'))->toBeFalse()
+            ->and($response->json('data.signed_in'))->toBeFalse();
+
+        $card = collect($response->json('data.items'))->firstWhere('slug', 'cheque-item');
+
+        // عدد چکی از خودِ پاسخ بیرون کشیده می‌شود و نه در فرانت پنهان.
+        expect($card)->not->toBeNull()
+            ->and($card['cheque_price'])->toBeNull();
     });
 
-    it('hides the section from a group that may not pay by cheque', function (): void {
+    it('shows a group that may not pay by cheque the list without prices', function (): void {
         Sanctum::actingAs(Customer::factory()->create(['group_id' => $this->cashGroup->id])->user);
 
-        expect($this->getJson('/api/v1/shop/cheque')->json('data.is_visible'))->toBeFalse();
+        $response = $this->getJson('/api/v1/shop/cheque')->assertOk();
+
+        expect($response->json('data.is_visible'))->toBeTrue()
+            ->and($response->json('data.can_see_prices'))->toBeFalse()
+            ->and($response->json('data.signed_in'))->toBeTrue();
+
+        $card = collect($response->json('data.items'))->firstWhere('slug', 'cheque-item');
+
+        expect($card['cheque_price'])->toBeNull();
     });
 
     it('lists only items that have a cheque price, with that price attached', function (): void {
@@ -368,7 +385,8 @@ describe('cheque shop section', function (): void {
 
         $response = $this->getJson('/api/v1/shop/cheque')->assertOk();
 
-        expect($response->json('data.is_visible'))->toBeTrue();
+        expect($response->json('data.is_visible'))->toBeTrue()
+            ->and($response->json('data.can_see_prices'))->toBeTrue();
 
         $slugs = collect($response->json('data.items'))->pluck('slug');
 
@@ -412,5 +430,57 @@ describe('cheque shop section', function (): void {
         expect($response->json('meta.per_page'))->toBe(1)
             ->and($response->json('meta.total'))->toBe(1)
             ->and($response->json('data.items'))->toHaveCount(1);
+    });
+});
+
+/**
+ * صفحهٔ «شرایط خرید چکی».
+ *
+ * مسیر عمومی است چون نادانستنِ شرایط، خودش مانع ثبت‌نام است؛ ولی وضعیت
+ * شخصیِ مشتری فقط با نشست بیرون می‌آید.
+ *
+ * @see docs/LOYALTY_PLAN.md فاز ۳ و ۵
+ */
+describe('cheque terms', function (): void {
+    beforeEach(function (): void {
+        $this->seed(LoyaltyLevelSeeder::class);
+
+        LoyaltyLevel::factory()->atPoints(100)->withChequeLimit(500_000_000)->create([
+            'name' => 'پایه چکی',
+        ]);
+    });
+
+    it('tells a guest the ladder but nothing personal', function (): void {
+        $response = $this->getJson('/api/v1/shop/cheque/terms')->assertOk();
+
+        expect($response->json('data.me'))->toBeNull()
+            ->and($response->json('data.points_per_million_rial'))->toBeGreaterThan(0);
+
+        $names = collect($response->json('data.levels'))->pluck('name');
+
+        expect($names)->toContain('پایه چکی');
+    });
+
+    it('converts each level into the purchase it takes to reach it', function (): void {
+        // نرخ پیش‌فرض ۱۰ امتیاز در هر میلیون ریال، پس ۱۰۰ امتیاز = ۱۰ میلیون ریال.
+        $response = $this->getJson('/api/v1/shop/cheque/terms')->assertOk();
+
+        $level = collect($response->json('data.levels'))->firstWhere('name', 'پایه چکی');
+
+        expect($level['purchase_rial'])->toBe(10_000_000);
+    });
+
+    it('places the signed-in customer on the ladder', function (): void {
+        $customer = Customer::factory()->create(['group_id' => $this->group->id]);
+        Sanctum::actingAs($customer->user);
+
+        $response = $this->getJson('/api/v1/shop/cheque/terms')->assertOk();
+
+        expect($response->json('data.me.points'))->toBe(0)
+            ->and($response->json('data.me.level.name'))->toBe('پایه')
+            ->and($response->json('data.me.next_level.name'))->toBe('پایه چکی')
+            // بدون امتیاز، تمام راه تا پلهٔ بعد مانده است.
+            ->and($response->json('data.me.next_level.purchase_to_go_rial'))->toBe(10_000_000)
+            ->and($response->json('data.me.eligible'))->toBeFalse();
     });
 });

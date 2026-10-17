@@ -21,17 +21,20 @@ use Illuminate\Http\Request;
  * `per_page` است. دو مسیر جدا یعنی دو جا که باید هم‌زمان عوض شوند و دو
  * جا که می‌توانند شرط دیدن را متفاوت بفهمند.
  *
- * **شرط دیدن، دو لایه است و هر دو اینجا اعمال می‌شوند:**
+ * **فهرست را همه می‌بینند؛ قیمت را نه.** این بخش کار بازاریابی هم
+ * می‌کند: مهمانی که می‌بیند چه کالاهایی چکی هستند، دلیلی برای ثبت‌نام
+ * دارد. ولی خودِ عدد قیمت چکی پشت همان شرط همیشگی می‌ماند —
+ * `ChequeEligibility::canSeeChequePrices` — و برای بقیه از پاسخ **بیرون
+ * کشیده می‌شود**، نه اینکه فرانت پنهانش کند؛ چیزی که در پاسخ باشد،
+ * بالاخره یک جا دیده می‌شود.
  *
- *   ۱. **مشتری** باید اجازه دیدن قیمت چکی داشته باشد — گروهش
- *      `allow_cheque` باشد و چک برگشتیِ تسویه‌نشده نداشته باشد
- *      (`ChequeEligibility::canSeeChequePrices`). مهمان هرگز نمی‌بیند.
+ * سقف پر بودن قیمت را پنهان نمی‌کند: کسی که سقفش پر شده باید ببیند چه
+ * کالاهایی چکی هستند تا بداند پس از تسویه چه در انتظارش است؛ جلوی خرید
+ * را خودِ ثبت سفارش می‌گیرد.
  *
- *      سقف پر بودن اینجا **مانع نیست**: کسی که سقفش پر شده باید ببیند
- *      چه کالاهایی چکی هستند تا بداند پس از تسویه چه در انتظارش است؛
- *      جلوی خرید را خودِ ثبت سفارش می‌گیرد.
+ * **شرط دوم روی خودِ کالاست:**
  *
- *   ۲. **کالا** باید برای همین مشتری قیمت چکی داشته باشد. این را
+ *   کالا باید برای همین مشتری قیمت چکی داشته باشد. این را
  *      نمی‌شود کامل در SQL پرسید: قیمت چکی یا از `base_cheque_price_rial`
  *      می‌آید یا از پله‌های گروه، با برگشت به گروه پیش‌فرض وقتی گروه
  *      خودش پله چکی ندارد. پس SQL **نامزدها** را می‌آورد و تصمیم نهایی
@@ -61,19 +64,7 @@ class ChequeShopController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $customer = $request->user()?->customer;
-
-        /*
-         | مشتری نامجاز، پاسخ **خالی** می‌گیرد و نه ۴۰۳: این یک بخش
-         | اختیاری صفحه اصلی است و فرانت با همین پرچم تصمیم می‌گیرد
-         | بسازدش یا نه. خطای دسترسی، صفحه اصلی را می‌شکست.
-         */
-        if (! $this->eligibility->canSeeChequePrices($customer)) {
-            return ApiResponse::ok([
-                'is_visible' => false,
-                'items' => [],
-            ], ['page' => 1, 'per_page' => 0, 'total' => 0, 'last_page' => 1]);
-        }
-
+        $canSeePrices = $this->eligibility->canSeeChequePrices($customer);
         $groupId = $customer?->group_id;
 
         $perPage = min(
@@ -84,12 +75,25 @@ class ChequeShopController extends Controller
 
         $cards = $this->chequeCards($groupId);
 
+        if (! $canSeePrices) {
+            $cards = array_map(static function (array $card): array {
+                $card['cheque_price'] = null;
+
+                return $card;
+            }, $cards);
+        }
+
         $total = count($cards);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $slice = array_slice($cards, ($page - 1) * $perPage, $perPage);
 
         return ApiResponse::ok([
             'is_visible' => $total > 0,
+            // فرانت با این دو، سه حالتِ «مهمان»، «واردشدهٔ بدون اجازه» و
+            // «واردشدهٔ مجاز» را از هم جدا می‌کند؛ کار بعدیِ کاربر در هر
+            // سه فرق دارد.
+            'can_see_prices' => $canSeePrices,
+            'signed_in' => $customer !== null,
             'items' => $slice,
         ], [
             'page' => $page,
