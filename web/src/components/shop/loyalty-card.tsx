@@ -1,15 +1,27 @@
 "use client";
 
+import Link from "next/link";
+
+import { IconArrowLeft } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { errorMessage } from "@/lib/api/errors";
 import { useAccountLoyalty } from "@/lib/api/loyalty-account";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
- * سطح و امتیاز مشتری، پیشرفت تا سطح بعد و سقف چک.
+ * سطح و امتیاز مشتری، پیشرفت تا پلهٔ بعد و سقف چک.
  *
- * همه عددها از سرور می‌آیند؛ فقط درصد نوار پیشرفت اینجا از دو عدد
- * سرور درمی‌آید (نمایشی، ذخیره نمی‌شود).
+ * **فاصله تا پلهٔ بعد به ریالِ خرید نوشته می‌شود و نه فقط به امتیاز.**
+ * «۴۰ امتیاز مانده» عددی است که مشتری نمی‌تواند با آن کاری کند؛ «۴
+ * میلیون تومان خرید دیگر» همان حرف است به زبانی که تصمیم‌پذیر است.
+ * تبدیلش در سرور انجام می‌شود تا این صفحه و صفحهٔ شرایط دو عدد متفاوت
+ * نگویند.
+ *
+ * **متن «چرا نمی‌توانم» هم از سرور می‌آید.** سه دلیلِ متفاوت وجود دارد
+ * (گروه، چک برگشتی، سقف پر) و هر کدام راه‌حل خودش را دارد؛ نوشتنشان در
+ * فرانت یعنی هر صفحه‌ای یک جور بگوید و با اضافه شدن دلیل چهارم، یکی‌شان
+ * جا بماند.
  */
 export function LoyaltyCard() {
   const loyalty = useAccountLoyalty();
@@ -32,7 +44,6 @@ export function LoyaltyCard() {
     next === null || span <= 0
       ? 100
       : Math.min(100, Math.max(0, ((data.points - data.level.min_points) / span) * 100));
-  const remaining = next === null ? 0 : Math.max(0, next.min_points - data.points);
 
   // گروهی که چک ندارد، بخش چک برایش بی‌معناست.
   const showCheque = data.reason !== "group_not_allowed";
@@ -61,21 +72,50 @@ export function LoyaltyCard() {
           aria-valuenow={Math.round(percent)}
         >
           <div
-            className="bg-brand h-full rounded-full"
+            className="bg-brand h-full rounded-full transition-[width] duration-500"
             style={{ width: `${percent}%` }}
           />
         </div>
 
-        <p className="text-ink-muted text-xs">
-          {next === null
-            ? "شما در بالاترین سطح هستید."
-            : `${toPersianDigits(remaining)} امتیاز تا سطح «${next.name}» (${toPersianDigits(next.min_points)} امتیاز)`}
-        </p>
+        {next === null ? (
+          <p className="text-ink-muted text-xs">شما در بالاترین سطح هستید.</p>
+        ) : (
+          <p className="text-ink-muted text-xs leading-5">
+            {next.purchase_to_go_rial === null ? (
+              <>
+                {toPersianDigits(next.points_to_go)} امتیاز تا سطح «{next.name}»
+              </>
+            ) : (
+              <>
+                حدود{" "}
+                <b className="text-ink" data-numeric>
+                  <Money rial={next.purchase_to_go_rial} />
+                </b>{" "}
+                خرید دیگر تا سطح «{next.name}»
+                {next.cheque_limit_rial > 0 && (
+                  <>
+                    {" "}
+                    — سقف چک <Money rial={next.cheque_limit_rial} />
+                  </>
+                )}
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       {showCheque && (
         <div className="border-line space-y-3 border-t pt-4">
-          <h3 className="text-sm font-bold">سقف چک</h3>
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-bold">سقف چک</h3>
+            <Link
+              href="/cheque/terms"
+              className="text-brand-fg flex items-center gap-1 text-xs hover:gap-1.5"
+            >
+              شرایط و محاسبه
+              <IconArrowLeft className="size-3.5" />
+            </Link>
+          </div>
 
           <dl className="grid grid-cols-3 gap-2 text-center text-sm">
             <Cell label="کل سقف" rial={data.cheque_limit_rial} />
@@ -83,17 +123,32 @@ export function LoyaltyCard() {
             <Cell label="باقی‌مانده" rial={data.cheque_available_rial} strong />
           </dl>
 
-          {data.reason === "bounced_unsettled" && (
-            <Alert tone="warning">
-              به‌دلیل چک برگشتی تسویه‌نشده، خرید چکی برای شما غیرفعال است. پس از تسویه
-              بدهی فعال می‌شود.
-            </Alert>
-          )}
+          {data.reason !== null && (
+            <Alert tone={data.reason === "bounced_unsettled" ? "warning" : "info"}>
+              <p className="leading-7">
+                <b>{data.reason_label}</b>
+                {data.reason_hint !== null && <> {data.reason_hint}</>}
+              </p>
 
-          {data.reason === "no_limit" && (
-            <Alert tone="info">
-              {data.cheque_limit_rial > 0 ? "سقف چک شما تمام شده است." : "سقف چک ندارید."}{" "}
-              با آزاد شدن چک‌ها یا رسیدن به سطح بعد، سقف باقی‌مانده بیشتر می‌شود.
+              {data.reason === "bounced_unsettled" ? (
+                <Link
+                  href="/account/cheques"
+                  className="text-brand-fg mt-2 inline-flex items-center gap-1 text-sm font-medium hover:gap-1.5"
+                >
+                  دیدن چک‌های من
+                  <IconArrowLeft className="size-3.5" />
+                </Link>
+              ) : (
+                data.reason_terms_help && (
+                  <Link
+                    href="/cheque/terms"
+                    className="text-brand-fg mt-2 inline-flex items-center gap-1 text-sm font-medium hover:gap-1.5"
+                  >
+                    دیدن پله‌ها و محاسبه
+                    <IconArrowLeft className="size-3.5" />
+                  </Link>
+                )
+              )}
             </Alert>
           )}
         </div>
@@ -115,7 +170,7 @@ function Cell({
     <div className="bg-page-tint rounded-2xl px-2 py-2.5">
       <dt className="text-ink-muted text-xs">{label}</dt>
       <dd className={strong ? "text-brand-fg font-bold" : "font-medium"} data-numeric>
-        {formatToman(rial)}
+        <Money rial={rial} />
       </dd>
     </div>
   );

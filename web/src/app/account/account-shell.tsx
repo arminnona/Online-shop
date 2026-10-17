@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import {
   IconArrowLeft,
+  IconClock,
   IconHeadset,
   IconHeart,
   IconPin,
@@ -50,6 +51,7 @@ const TABS = [
   { href: "/account", label: "داشبورد", icon: IconGrid },
   { href: "/account/orders", label: "سفارش‌ها", icon: IconReceipt },
   { href: "/account/credit", label: "کیف اعتبار", icon: IconWallet },
+  { href: "/account/cheques", label: "چک‌های من", icon: IconClock },
   { href: "/account/addresses", label: "آدرس‌ها", icon: IconPin },
   { href: "/account/wishlist", label: "علاقه‌مندی‌ها", icon: IconHeart },
   { href: "/account/tickets", label: "پشتیبانی", icon: IconHeadset },

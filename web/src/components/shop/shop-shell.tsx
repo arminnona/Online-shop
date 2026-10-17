@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
+  IconArrowLeft,
   IconArrowUp,
   IconBasket,
   IconChevronDown,
@@ -12,6 +13,7 @@ import {
   IconGrid,
   IconHeadset,
   IconHome,
+  IconLogout,
   IconMenu,
   IconPhone,
   IconPin,
@@ -21,13 +23,14 @@ import {
   IconUser,
 } from "@/components/shop/icons";
 import { SearchBox } from "@/components/shop/search-box";
-import { useCart } from "@/lib/api/cart";
+import { useCart, type CartLine } from "@/lib/api/cart";
 import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useLogout, type AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatToman, toPersianDigits } from "@/lib/format";
 import { todayJalali } from "@/lib/jalali";
 
+import { Money } from "@/components/ui/money";
 /**
  * پوسته فروشگاه: نوار اعلان، هدر، منوی دسته‌ها، پابرگ و ناوبری پایین.
  *
@@ -64,7 +67,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
 
       <header className="glass-bar sticky top-0 z-40">
         <div aria-hidden className="brand-line-bar" />
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+        <div className="shop-wrap flex items-center gap-3 py-3">
           <button
             type="button"
             className="hover:bg-page-tint rounded-xl p-2 lg:hidden"
@@ -92,8 +95,8 @@ export function ShopShell({ children }: { children: ReactNode }) {
           <SearchBox className="mx-2 hidden flex-1 lg:block" />
 
           <div className="ms-auto flex items-center gap-1.5">
-            <AccountButton userName={user === null ? null : (user.name ?? user.mobile)} />
-            <CartButton lineCount={lines.length} totalRial={cartTotal} />
+            <AccountButton user={user} />
+            <CartButton lines={lines} totalRial={cartTotal} />
           </div>
         </div>
 
@@ -105,9 +108,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
         <MegaMenu categories={categories.data ?? []} />
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 lg:pb-10">
-        {children}
-      </main>
+      <main className="content-wrap flex-1 pt-6 pb-24 lg:pb-10">{children}</main>
 
       <ShopFooter
         name={name}
@@ -144,7 +145,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
 function AnnouncementBar({ phone }: { phone: string | null }) {
   return (
     <div className="bg-brand text-white/90">
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-1.5 text-[11px]">
+      <div className="shop-wrap flex items-center gap-4 py-1.5 text-[11px]">
         <ul className="no-scrollbar flex flex-1 items-center gap-4 overflow-x-auto">
           <li className="flex shrink-0 items-center gap-1.5">
             <IconTruck className="size-3.5" />
@@ -186,42 +187,190 @@ function AnnouncementBar({ phone }: { phone: string | null }) {
    ══════════════════════════════════════════════════════════════════════ */
 
 /**
+ * پنل کوچکی که با نشانگر زیر یک دکمهٔ هدر باز می‌شود.
+ *
+ * **فقط روی دسکتاپ.** روی لمسی `hover` وجود ندارد و باز شدن با ضربه،
+ * بین کاربر و مقصدِ خودِ دکمه می‌ایستاد؛ آنجا همان لینک کارش را می‌کند.
+ *
+ * **فاصلهٔ بین دکمه و پنل داخل خودِ ظرف است** (`pt-2`) و نه حاشیهٔ
+ * بیرونی: چند پیکسل فضای خالیِ بیرون از ظرف یعنی نشانگر در راه رسیدن
+ * به پنل از هر دو بیرون بزند و پنل زیر دست کاربر بسته شود.
+ *
+ * با فوکوس صفحه‌کلید هم باز می‌شود، وگرنه محتوایش فقط با ماوس در
+ * دسترس بود.
+ */
+function HeaderPopover({
+  label,
+  trigger,
+  children,
+}: {
+  label: string;
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocusCapture={() => setOpen(true)}
+      onBlurCapture={() => setOpen(false)}
+    >
+      {trigger}
+
+      {open && (
+        <div className="absolute end-0 top-full z-50 hidden pt-2 lg:block">
+          <div
+            role="dialog"
+            aria-label={label}
+            className="drop-in bar-solid border-line shadow-pop w-80 rounded-3xl border p-4"
+          >
+            {children}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * سبد خرید.
  *
  * **مبلغ کنار تعداد نوشته می‌شود** (روی دسکتاپ). در خرید عمده، «۳ قلم»
  * چیزی نمی‌گوید؛ عددی که مشتری در ذهن دارد مبلغ است و دیدنش نباید یک
  * کلیک لازم داشته باشد.
+ *
+ * با نشانگر، خودِ سبد هم باز می‌شود: «چه چیزی در سبدم هست» پرسشی است
+ * که مشتری وسط خرید چند بار از خودش می‌پرسد و تا امروز هر بار یک رفت و
+ * برگشت به صفحهٔ سبد لازم داشت.
  */
-function CartButton({ lineCount, totalRial }: { lineCount: number; totalRial: number }) {
-  return (
-    <Link
-      href="/cart"
-      aria-label={`سبد خرید، ${lineCount} قلم`}
-      className={cn(
-        "border-line hover:bg-brand-tint flex items-center gap-2 rounded-2xl border px-2.5 py-2 transition",
-        lineCount > 0 && "border-brand/40 bg-brand-tint",
-      )}
-    >
-      <span className="relative">
-        <IconBasket />
-        {lineCount > 0 && (
-          <span className="bg-brand absolute -end-1.5 -top-1.5 grid size-4.5 place-items-center rounded-full text-[10px] font-bold text-white">
-            {toPersianDigits(lineCount)}
-          </span>
-        )}
-      </span>
+function CartButton({ lines, totalRial }: { lines: CartLine[]; totalRial: number }) {
+  const lineCount = lines.length;
 
-      {lineCount > 0 && (
-        <span className="hidden text-xs font-medium lg:block" data-numeric>
-          {formatToman(totalRial, { withUnit: false })}
-        </span>
-      )}
-    </Link>
+  return (
+    <HeaderPopover
+      label="سبد خرید"
+      trigger={
+        <Link
+          href="/cart"
+          aria-label={`سبد خرید، ${lineCount} قلم`}
+          className={cn(
+            "border-line hover:bg-brand-tint flex items-center gap-2 rounded-2xl border px-2.5 py-2 transition",
+            lineCount > 0 && "border-brand/40 bg-brand-tint",
+          )}
+        >
+          <span className="relative">
+            <IconBasket />
+            {lineCount > 0 && (
+              <span className="bg-brand absolute -end-1.5 -top-1.5 grid size-4.5 place-items-center rounded-full text-[10px] font-bold text-white">
+                {toPersianDigits(lineCount)}
+              </span>
+            )}
+          </span>
+
+          {lineCount > 0 && (
+            <span className="hidden text-xs font-medium lg:block" data-numeric>
+              {formatToman(totalRial, { withUnit: false })}
+            </span>
+          )}
+        </Link>
+      }
+    >
+      <MiniCart lines={lines} totalRial={totalRial} />
+    </HeaderPopover>
   );
 }
 
-function AccountButton({ userName }: { userName: string | null }) {
-  if (userName === null) {
+/**
+ * محتوای سبد در پنل هدر.
+ *
+ * **سه ردیف اول و نه همه.** این پنل یک یادآوری است و نه صفحهٔ سبد؛
+ * فهرستی که داخلش اسکرول شود، هم کار صفحهٔ سبد را بد انجام می‌دهد و هم
+ * زیر نشانگر می‌لغزد.
+ *
+ * تعداد و واحد کنار نام می‌آید چون در خرید عمده «۳ کارتن» و «۳ عدد» دو
+ * چیز کاملاً متفاوت‌اند.
+ */
+function MiniCart({ lines, totalRial }: { lines: CartLine[]; totalRial: number }) {
+  if (lines.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-4 text-center">
+        <span className="bg-page-tint text-ink-muted/60 grid size-12 place-items-center rounded-full">
+          <IconBasket className="size-5" />
+        </span>
+        <p className="text-ink-muted text-sm">سبد خرید شما خالی است.</p>
+        <Link
+          href="/categories"
+          className="bg-brand inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold text-white transition hover:gap-3"
+        >
+          شروع خرید
+          <IconArrowLeft className="size-3.5" />
+        </Link>
+      </div>
+    );
+  }
+
+  const shown = lines.slice(0, 3);
+  const rest = lines.length - shown.length;
+
+  return (
+    <div className="space-y-3">
+      <ul className="space-y-2.5">
+        {shown.map((line) => (
+          <li key={line.id} className="flex items-start gap-2 text-sm">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{line.name}</span>
+              <span className="text-ink-muted text-xs" data-numeric>
+                {toPersianDigits(line.qty)} {line.unit_name ?? "عدد"}
+              </span>
+            </span>
+
+            <span className="shrink-0 text-xs font-bold" data-numeric>
+              {formatToman(line.net_rial, { withUnit: false })}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {rest > 0 && (
+        <p className="text-ink-muted text-xs">و {toPersianDigits(rest)} قلم دیگر</p>
+      )}
+
+      <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
+        <span className="text-ink-muted">جمع</span>
+        <span className="font-bold" data-numeric>
+          <Money rial={totalRial} />
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Link
+          href="/cart"
+          className="border-line hover:bg-page-tint rounded-2xl border px-3 py-2 text-center text-xs font-bold transition"
+        >
+          دیدن سبد
+        </Link>
+        <Link
+          href="/checkout"
+          className="bg-brand rounded-2xl px-3 py-2 text-center text-xs font-bold text-white transition hover:opacity-90"
+        >
+          ادامه خرید
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * حساب کاربری.
+ *
+ * مهمان دکمهٔ سادهٔ «ورود» می‌گیرد و پنلی ندارد: چیزی برای نشان دادن
+ * نیست و یک پنل خالی زیر دست کاربر فقط مزاحم است.
+ */
+function AccountButton({ user }: { user: AuthUser | null }) {
+  if (user === null) {
     return (
       <Link
         href="/login"
@@ -233,14 +382,85 @@ function AccountButton({ userName }: { userName: string | null }) {
     );
   }
 
+  const userName = user.name ?? user.mobile;
+
   return (
-    <Link
-      href="/account"
-      className="border-line hover:bg-brand-tint hover:border-brand-line flex max-w-40 items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
+    <HeaderPopover
+      label="حساب کاربری"
+      trigger={
+        <Link
+          href="/account"
+          className="border-line hover:bg-brand-tint hover:border-brand-line flex max-w-40 items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition"
+        >
+          <IconUser className="size-4.5 shrink-0" />
+          <span className="hidden truncate sm:block">{userName}</span>
+        </Link>
+      }
     >
-      <IconUser className="size-4.5 shrink-0" />
-      <span className="hidden truncate sm:block">{userName}</span>
-    </Link>
+      <AccountPanel user={user} userName={userName} />
+    </HeaderPopover>
+  );
+}
+
+/**
+ * خلاصهٔ حساب در پنل هدر.
+ *
+ * **خروج اینجا دکمه است و نه یک لینک در فهرست.** کاری است که اگر
+ * اشتباهی زده شود، کاربر را از وسط خرید بیرون می‌اندازد؛ پس از
+ * میان‌برهای ناوبری جدا و پایین‌تر می‌نشیند.
+ */
+function AccountPanel({ user, userName }: { user: AuthUser; userName: string }) {
+  const logout = useLogout();
+
+  const links = [
+    { href: "/account", label: "داشبورد" },
+    { href: "/account/orders", label: "سفارش‌ها" },
+    { href: "/account/cheques", label: "چک‌های من" },
+    { href: "/account/credit", label: "کیف اعتبار" },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="bg-brand-tint text-brand-fg grid size-10 shrink-0 place-items-center rounded-2xl">
+          <IconUser className="size-5" />
+        </span>
+
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-bold">{userName}</span>
+          <span className="text-ink-muted block text-xs" dir="ltr" data-numeric>
+            {toPersianDigits(user.mobile)}
+          </span>
+        </span>
+
+        <span className="pill bg-page-tint text-ink-muted ms-auto shrink-0 text-[10px]">
+          {user.type_label}
+        </span>
+      </div>
+
+      <ul className="border-line grid grid-cols-2 gap-1.5 border-t pt-3">
+        {links.map((link) => (
+          <li key={link.href}>
+            <Link
+              href={link.href}
+              className="hover:bg-page-tint block rounded-xl px-3 py-2 text-xs font-medium transition"
+            >
+              {link.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <button
+        type="button"
+        onClick={() => logout.mutate()}
+        disabled={logout.isPending}
+        className="border-line flex w-full items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold text-rose-600 transition hover:border-rose-300 hover:bg-rose-500/8 disabled:opacity-60 dark:text-rose-400"
+      >
+        <IconLogout className="size-4" />
+        {logout.isPending ? "در حال خروج…" : "خروج از حساب"}
+      </button>
+    </div>
   );
 }
 
@@ -249,115 +469,191 @@ function AccountButton({ userName }: { userName: string | null }) {
    ══════════════════════════════════════════════════════════════════════ */
 
 /**
- * نوار دسته‌ها با پنل بازشو.
+ * منوی دسته‌ها.
  *
- * فقط دسته‌های ریشه در نوار می‌آیند و زیردسته‌ها در پنل بازشو. درخت
- * کامل در یک نوار افقی جا نمی‌شود، ولی پنهان کردن کاملش هم یعنی مشتری
- * برای دیدن «دستکش جراحی» باید اول وارد «مصرفی» شود و بعد ببیند
- * زیردسته‌ها چه هستند.
+ * **در نوار فقط یک در هست و نه فهرست دسته‌ها.** تعداد دسته‌ها با هر
+ * فروشگاهی فرق می‌کند و از پنل ادمین زیاد می‌شود؛ نواری که آن‌ها را
+ * بچیند، با دهمین دسته از عرض صفحه بیرون می‌زند. پس کل درخت پشت یک
+ * گزینه است و نوار هرچقدر دسته اضافه شود، ثابت می‌ماند.
  *
- * پنل **با نشانگر** باز می‌شود و نه با کلیک، و با Escape و خروج نشانگر
- * بسته. تأخیر بسته شدن عمدی است: مسیر مورب موشواره از نام دسته به داخل
- * پنل، لحظه‌ای از هر دو بیرون می‌زند و بدون تأخیر، منو زیر دست کاربر
- * بسته می‌شود.
+ * پنل **دوستونی** است: ریشه‌ها در ستون راست و زیرمجموعه‌های همانی که
+ * نشانگر رویش است، در بخش چپ. اینطور دیدن کل درخت یک حرکت موشواره
+ * است، نه باز و بسته کردن پیاپی چند منو.
+ *
+ * **به هدر چسبیده است و فاصله ندارد.** یک پیکسل فاصله یعنی نشانگر در
+ * راه رسیدن به پنل از هر دو بیرون می‌زند و منو زیر دست کاربر بسته
+ * می‌شود.
+ *
+ * زمینه‌اش **توپر** است و نه شیشه‌ای: زیرش بنر و تصویر کالاست و زمینهٔ
+ * نیمه‌شفاف، فهرست را روی آن ناخوانا می‌کرد. رنگش همان رنگِ هدر است تا
+ * پنل، ادامهٔ همان سطح به نظر برسد.
+ *
+ * **با اسکرول جمع می‌شود.** نوار دسته‌ها فقط بالای صفحه به درد می‌خورد؛
+ * پایین‌تر، یک ردیف از ارتفاع محدودِ صفحه را می‌خورد بی‌آنکه کسی نگاهش
+ * کند. پس با پایین رفتن زیر هدر جمع می‌شود و با برگشتن به بالا باز
+ * می‌آید. آستانهٔ رفت و برگشت عمداً یکی نیست: با یک عدد، اسکرولِ لرزان
+ * روی همان نقطه نوار را به پِلک‌زدن می‌انداخت.
  */
 function MegaMenu({ categories }: { categories: ShopCategory[] }) {
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [compact, setCompact] = useState(false);
 
   const roots = categories.filter((one) => one.parent_id === null);
+  const childrenOf = (id: number) => categories.filter((one) => one.parent_id === id);
 
   useEffect(() => {
-    if (openId === null) return;
+    if (!open) return;
 
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenId(null);
+      if (event.key === "Escape") setOpen(false);
     };
 
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [openId]);
+  }, [open]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      // دو آستانه و نه یکی: نوار پس از جمع شدن تا برگشتن نزدیک بالای
+      // صفحه باز نمی‌شود، پس روی مرز نمی‌لرزد.
+      setCompact((old) => (old ? window.scrollY > 60 : window.scrollY > 140));
+      setOpen(false);
+    };
+
+    // مرورگر پس از رفرش، اسکرول را برمی‌گرداند؛ یک بار بعد از رنگ‌آمیزی
+    // خوانده می‌شود تا نوار در جای درست شروع کند.
+    const frame = requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   if (roots.length === 0) {
     return null;
   }
 
+  // تا پیش از اولین حرکت نشانگر، ستون چپ خالی نمی‌ماند.
+  const active = roots.find((one) => one.id === activeId) ?? roots[0];
+  const children = childrenOf(active.id);
+
+  const show = () => {
+    setOpen(true);
+    setActiveId((old) => old ?? roots[0].id);
+  };
+
   return (
-    <nav
-      className="border-line/60 hidden border-t lg:block"
-      aria-label="دسته‌ها"
-      onMouseLeave={() => setOpenId(null)}
-    >
-      <ul className="mx-auto flex max-w-7xl items-center gap-1 px-4">
-        <li>
-          <Link
-            href="/categories"
-            className="hover:bg-brand-tint hover:text-brand-fg flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap"
-          >
-            <IconGrid className="size-4" />
-            همه دسته‌ها
-          </Link>
-        </li>
-
-        {roots.map((root) => {
-          const children = categories.filter((one) => one.parent_id === root.id);
-          const open = openId === root.id;
-
-          return (
-            <li key={root.id} className="static">
-              <Link
-                href={`/categories/${encodeURIComponent(root.slug)}`}
-                onMouseEnter={() => setOpenId(root.id)}
-                onFocus={() => setOpenId(root.id)}
-                aria-expanded={children.length > 0 ? open : undefined}
-                className={cn(
-                  "flex items-center gap-1 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition",
-                  open
-                    ? "bg-brand-tint text-brand-fg font-medium"
-                    : "hover:bg-brand-tint hover:text-brand-fg",
-                )}
-              >
-                {root.name}
-                {children.length > 0 && (
+    <div className="hidden lg:block" onMouseLeave={() => setOpen(false)}>
+      {/*
+        جمع شدن با ردیفِ گریدی و نه با `height`: ارتفاع واقعی نوار از
+        محتوایش می‌آید و `1fr → 0fr` همان را انیمیت می‌کند، بی‌آنکه عددی
+        دستی اینجا نوشته شود که با عوض شدن اندازهٔ فونت غلط از آب دربیاید.
+      */}
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows] motion-reduce:transition-none",
+          compact ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+        )}
+      >
+        <nav className="overflow-hidden" aria-label="دسته‌ها">
+          {/* خط جداکننده داخل ناحیهٔ بریده‌شده است تا هنگام جمع شدن با
+              نوار برود؛ روی خودِ `nav` می‌ماند و یک خط معلق جا می‌گذاشت. */}
+          <div className="border-line/60 border-t">
+            <ul className="shop-wrap flex items-center gap-1">
+              <li>
+                <Link
+                  href="/categories"
+                  onMouseEnter={show}
+                  onFocus={show}
+                  aria-expanded={open}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition",
+                    open
+                      ? "bg-brand-tint text-brand-fg"
+                      : "hover:bg-brand-tint hover:text-brand-fg",
+                  )}
+                >
+                  <IconGrid className="size-4" />
+                  همه دسته‌ها
                   <IconChevronDown
                     className={cn("size-3.5 transition", open && "rotate-180")}
                   />
-                )}
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+
+      {open && !compact && (
+        <div className="drop-in bar-solid border-line shadow-pop absolute inset-x-0 top-full z-40 mx-4 overflow-hidden rounded-b-3xl border border-t-0 sm:mx-6 lg:mx-8">
+          <div className="mx-auto flex max-h-[32rem] w-full max-w-(--shop-max)">
+            <ul className="border-line w-60 shrink-0 overflow-y-auto border-e py-2">
+              {roots.map((root) => (
+                <li key={root.id}>
+                  <Link
+                    href={`/categories/${encodeURIComponent(root.slug)}`}
+                    onMouseEnter={() => setActiveId(root.id)}
+                    onFocus={() => setActiveId(root.id)}
+                    onClick={() => setOpen(false)}
+                    aria-current={root.id === active.id}
+                    className={cn(
+                      "flex items-center gap-2.5 px-4 py-2.5 text-sm transition",
+                      root.id === active.id
+                        ? "bg-brand-tint text-brand-fg font-medium"
+                        : "hover:bg-page-tint",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{root.name}</span>
+
+                    <IconArrowLeft
+                      className={cn(
+                        "size-3.5 shrink-0 transition",
+                        root.id === active.id ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+
+            <div className="min-w-0 flex-1 overflow-y-auto p-5">
+              <Link
+                href={`/categories/${encodeURIComponent(active.slug)}`}
+                onClick={() => setOpen(false)}
+                className="text-brand-fg mb-4 inline-flex items-center gap-1.5 text-sm font-bold transition hover:gap-2.5"
+              >
+                همه کالاهای {active.name}
+                <IconArrowLeft className="size-3.5" />
               </Link>
 
-              {open && children.length > 0 && (
-                <div className="glass-card shadow-pop absolute inset-x-0 top-full z-40 mx-4 mt-1 rounded-3xl p-5">
-                  <div className="mx-auto max-w-7xl">
-                    <div className="mb-3 flex items-baseline justify-between gap-3">
-                      <h3 className="text-sm font-bold">{root.name}</h3>
+              {children.length === 0 ? (
+                <p className="text-ink-muted text-sm">
+                  برای این دسته هنوز زیرمجموعه‌ای ثبت نشده است.
+                </p>
+              ) : (
+                <ul className="grid grid-cols-3 gap-x-6 gap-y-1 xl:grid-cols-4">
+                  {children.map((child) => (
+                    <li key={child.id}>
                       <Link
-                        href={`/categories/${encodeURIComponent(root.slug)}`}
-                        className="text-brand-fg text-xs hover:underline"
+                        href={`/categories/${encodeURIComponent(child.slug)}`}
+                        onClick={() => setOpen(false)}
+                        className="text-ink-muted hover:text-brand-fg block truncate rounded-lg py-1.5 text-sm transition"
                       >
-                        دیدن همه
+                        {child.name}
                       </Link>
-                    </div>
-
-                    <ul className="grid grid-cols-4 gap-x-6 gap-y-1 xl:grid-cols-5">
-                      {children.map((child) => (
-                        <li key={child.id}>
-                          <Link
-                            href={`/categories/${encodeURIComponent(child.slug)}`}
-                            onClick={() => setOpenId(null)}
-                            className="text-ink-muted hover:text-brand-fg block truncate rounded-lg py-1.5 text-sm transition"
-                          >
-                            {child.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -637,7 +933,7 @@ function ShopFooter({
       {/* سه قول فروشگاه، درست بالای پابرگ: آخرین چیزی که مشتری مردد
           می‌بیند پیش از بستن صفحه. */}
       <div className="border-line/60 border-b">
-        <ul className="mx-auto grid max-w-7xl gap-3 px-4 py-6 sm:grid-cols-3">
+        <ul className="shop-wrap grid gap-3 py-6 sm:grid-cols-3">
           {[
             { icon: IconTruck, title: "ارسال به سراسر کشور", body: "با باربری و پست" },
             { icon: IconShield, title: "اصالت کالا", body: "خرید مستقیم از واردکننده" },
@@ -679,7 +975,7 @@ function ShopFooter({
       </div>
 
       <div className="brand-footer">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="shop-wrap grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <span className="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white">
@@ -771,7 +1067,7 @@ function ShopFooter({
         </div>
 
         <div className="border-t border-white/12">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-white/70">
+          <div className="shop-wrap flex flex-wrap items-center gap-3 py-4 text-xs text-white/70">
             <span className="flex-1">
               © {toPersianDigits(todayJalali().jy)} {name}
             </span>

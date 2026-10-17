@@ -24,8 +24,8 @@ import {
   type ProductFilters,
 } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/auth";
-import { formatToman } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فهرست محصولات، با جستجو و فیلتر دسته و وضعیت.
  *
@@ -320,7 +320,7 @@ function ProductTable({
               </td>
               <td className="text-ink-muted px-4 py-3">{row.category_name ?? "—"}</td>
               <td className="px-4 py-3" data-numeric>
-                {formatToman(row.base_price_rial)}
+                <Money rial={row.base_price_rial} />
               </td>
               <td className="text-ink-muted px-4 py-3">{row.unit_name ?? "—"}</td>
               <td className="px-4 py-3">

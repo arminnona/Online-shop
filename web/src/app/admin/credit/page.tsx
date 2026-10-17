@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +18,11 @@ import { cn } from "@/lib/cn";
 import {
   formatBasisPoints,
   formatJalaliShort,
-  formatToman,
   toPersianDigits,
 } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
+import { Money } from "@/components/ui/money";
 /**
  * اعتبار مشتری‌ها.
  *
@@ -120,7 +120,7 @@ function CreditHoldersList({
                   </td>
                   <td className="px-4 py-3">{row.group_name}</td>
                   <td className="px-4 py-3 font-medium" data-numeric>
-                    {formatToman(row.available_rial)}
+                    <Money rial={row.available_rial} />
                   </td>
                   <td className="px-4 py-3">
                     <ExpiryBadge expiresAt={row.nearest_expiry_at} />
@@ -213,14 +213,14 @@ function CustomerLedger({ customerId }: { customerId: number }) {
         <Figure label="درصد اعتبار" value={formatBasisPoints(customer.credit_rate_bp)} />
         <Figure
           label="مانده قابل خرج"
-          value={formatToman(balance.available_rial)}
+          value=<Money rial={balance.available_rial} />
           emphasize
         />
       </div>
 
       {balance.pending_rial > 0 && (
         <p className="text-ink-muted text-xs">
-          {formatToman(balance.pending_rial)} دیگر هم «در انتظار» است — تا سفارش مربوطه
+          <Money rial={balance.pending_rial} /> دیگر هم «در انتظار» است — تا سفارش مربوطه
           بسته نشود قابل خرج نیست.
         </p>
       )}
@@ -249,7 +249,7 @@ function CustomerLedger({ customerId }: { customerId: number }) {
                   )}
                   data-numeric
                 >
-                  {formatToman(entry.amount_rial)}
+                  <Money rial={entry.amount_rial} />
                 </td>
                 <td className="px-4 py-3">
                   <Badge
@@ -296,7 +296,7 @@ function Figure({
   emphasize = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   emphasize?: boolean;
 }) {
   return (
@@ -381,7 +381,9 @@ function CustomerPicker({
                     <span>
                       {row.name} — <span dir="ltr">{toPersianDigits(row.mobile)}</span>
                     </span>
-                    <Badge tone="neutral">{formatToman(row.available_rial)}</Badge>
+                    <Badge tone="neutral">
+                      <Money rial={row.available_rial} />
+                    </Badge>
                   </button>
                 </li>
               ))}

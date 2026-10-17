@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { OrderTimeline } from "@/components/shop/order-timeline";
 import { PaymentInfoCard } from "@/components/shop/payment-info-card";
@@ -30,11 +30,11 @@ import { jalaliIsoToGregorianIso } from "@/lib/jalali";
 import {
   formatJalaliDate,
   formatJalaliDateTime,
-  formatToman,
   toEnglishDigits,
   toPersianDigits,
 } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /** سقف حجم عکس مدرک؛ همان ۵ مگابایتِ AccountPaymentRequest. */
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
@@ -107,11 +107,11 @@ export default function AccountOrderPage() {
         </div>
 
         <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
-          <Cell label="مبلغ کل" value={formatToman(data.total_rial)} />
-          <Cell label="پرداخت‌شده" value={formatToman(data.paid_rial)} />
+          <Cell label="مبلغ کل" value=<Money rial={data.total_rial} /> />
+          <Cell label="پرداخت‌شده" value=<Money rial={data.paid_rial} /> />
           <Cell
             label="مانده"
-            value={formatToman(data.outstanding_rial)}
+            value=<Money rial={data.outstanding_rial} />
             urgent={data.outstanding_rial > 0}
           />
           <Cell
@@ -131,9 +131,9 @@ export default function AccountOrderPage() {
           />
           {data.payment_mode === "cheque" && (
             <>
-              <Cell label="سهم چکی" value={formatToman(data.cheque_portion_rial)} />
+              <Cell label="سهم چکی" value=<Money rial={data.cheque_portion_rial} /> />
               {!data.cheque_only && (
-                <Cell label="سهم نقدی" value={formatToman(data.cash_portion_rial)} />
+                <Cell label="سهم نقدی" value=<Money rial={data.cash_portion_rial} /> />
               )}
               <Cell
                 label="مدت چک"
@@ -177,7 +177,7 @@ function Cell({
   urgent = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   urgent?: boolean;
 }) {
   return (
@@ -450,7 +450,7 @@ function PaySections({ order }: { order: OrderDetail }) {
             <p>
               مبلغ چک ثابت است و سیستم حساب کرده:{" "}
               <span className="font-bold" data-numeric>
-                {formatToman(chequeDue)}
+                <Money rial={chequeDue} />
               </span>
               .
             </p>
@@ -563,10 +563,10 @@ function PaySections({ order }: { order: OrderDetail }) {
                 checked={useCredit}
                 onChange={(event) => setUseCredit(event.target.checked)}
               />
-              استفاده از اعتبار ({formatToman(availableCredit)})
+              استفاده از اعتبار (<Money rial={availableCredit} />)
               {useCredit && (
                 <span className="text-brand ms-auto font-medium" data-numeric>
-                  {formatToman(creditToApply)} کسر می‌شود
+                  <Money rial={creditToApply} /> کسر می‌شود
                 </span>
               )}
             </label>
@@ -581,7 +581,7 @@ function PaySections({ order }: { order: OrderDetail }) {
               <p className="text-sm">
                 {isChequeOrder ? "مبلغ نقدی:" : "مبلغ باقیمانده برای پرداخت:"}{" "}
                 <span className="font-bold" data-numeric>
-                  {formatToman(cashRemaining)}
+                  <Money rial={cashRemaining} />
                 </span>
               </p>
 
@@ -786,7 +786,7 @@ function Payments({ order }: { order: OrderDetail }) {
             )}
 
             <span className="ms-auto font-bold" data-numeric>
-              {formatToman(payment.amount_rial)}
+              <Money rial={payment.amount_rial} />
             </span>
 
             {payment.reject_reason !== null && (
@@ -824,14 +824,16 @@ function Lines({ order }: { order: OrderDetail }) {
               </span>
 
               <span className="font-bold" data-numeric>
-                {formatToman(line.gross_rial)}
+                <Money rial={line.gross_rial} />
               </span>
             </div>
 
             {line.earned_credit_rial > 0 && (
               <p className="text-ink-muted text-xs">
                 اعتبار این ردیف:{" "}
-                <span data-numeric>{formatToman(line.earned_credit_rial)}</span>
+                <span data-numeric>
+                  <Money rial={line.earned_credit_rial} />
+                </span>
               </p>
             )}
           </li>

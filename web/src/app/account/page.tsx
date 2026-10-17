@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import Link from "next/link";
 
 import {
@@ -13,11 +15,13 @@ import { LoyaltyCard } from "@/components/shop/loyalty-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useAccountDashboard, useAccountOrders } from "@/lib/api/account";
+import { useMyCheques } from "@/lib/api/cheques-account";
 import { errorMessage } from "@/lib/api/errors";
 import { stageTone } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
+import { formatJalaliShort, toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * داشبورد مشتری.
  *
@@ -80,11 +84,19 @@ export default function AccountDashboard() {
         <Stat
           icon={<IconWallet />}
           label="اعتبار قابل استفاده"
-          value={formatToman(data?.credit_available_rial ?? 0)}
-          hint={pendingCredit > 0 ? `${formatToman(pendingCredit)} در انتظار` : undefined}
+          value=<Money rial={data?.credit_available_rial ?? 0} />
+          hint={
+            pendingCredit > 0 ? (
+              <>
+                <Money rial={pendingCredit} /> در انتظار
+              </>
+            ) : undefined
+          }
           href="/account/credit"
         />
       </div>
+
+      <ChequeDue />
 
       <LoyaltyCard />
 
@@ -148,7 +160,7 @@ export default function AccountDashboard() {
                   </span>
 
                   <span className="font-bold" data-numeric>
-                    {formatToman(order.total_rial)}
+                    <Money rial={order.total_rial} />
                   </span>
 
                   <IconArrowLeft className="text-ink-muted size-4" />
@@ -162,6 +174,41 @@ export default function AccountDashboard() {
   );
 }
 
+/**
+ * هشدار چک، **فقط وقتی کاری در پیش است**.
+ *
+ * چکی که یک ماه دیگر سررسید دارد هشدار نیست؛ اگر هر چکی اینجا هشدار
+ * می‌ساخت، مشتری یاد می‌گرفت این نوار را نبیند و آن روز که واقعاً فوری
+ * بود هم نمی‌دید.
+ *
+ * داده را خودش می‌گیرد و نه از صفحه: کوئری همان کوئریِ صفحهٔ «چک‌های
+ * من» است و React Query یک بار بیشتر نمی‌گیردش.
+ */
+function ChequeDue() {
+  const cheques = useMyCheques();
+  const info = cheques.data?.summary;
+
+  if (info === undefined || info.open_count === 0) return null;
+
+  const soon =
+    (cheques.data?.cheques ?? []).filter(
+      (one) => one.is_open && one.days_left !== null && one.days_left <= 7,
+    ).length - info.overdue_count;
+
+  if (info.overdue_count === 0 && soon <= 0) return null;
+
+  return (
+    <Alert tone={info.overdue_count > 0 ? "warning" : "info"}>
+      {info.overdue_count > 0
+        ? `${toPersianDigits(info.overdue_count)} چک از سررسیدش گذشته است.`
+        : `${toPersianDigits(soon)} چک تا یک هفته آینده سررسید می‌شود.`}{" "}
+      <Link href="/account/cheques" className="text-brand-fg font-medium underline">
+        دیدن چک‌های من
+      </Link>
+    </Alert>
+  );
+}
+
 function Stat({
   icon,
   label,
@@ -172,8 +219,8 @@ function Stat({
 }: {
   icon: React.ReactNode;
   label: string;
-  value: string;
-  hint?: string;
+  value: ReactNode;
+  hint?: ReactNode;
   href: string;
   urgent?: boolean;
 }) {
@@ -200,7 +247,7 @@ function Stat({
 
       <span
         className={cn(
-          "text-xl leading-7 font-bold",
+          "self-end text-xl leading-7 font-bold",
           urgent && "text-rose-600 dark:text-rose-400",
         )}
         data-numeric

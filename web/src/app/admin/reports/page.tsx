@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +23,9 @@ import {
 } from "@/lib/api/reports";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatNumber, formatToman } from "@/lib/format";
+import { formatJalaliShort, formatNumber } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 type ReportTab =
   "sales" | "partner-profit" | "vat" | "cheques" | "outstanding" | "credit";
 
@@ -170,8 +171,8 @@ function SalesReport({ range }: { range: DateRange }) {
             row.label,
             formatNumber(row.order_count),
             formatNumber(row.qty),
-            formatToman(row.gross_rial),
-            formatToman(row.vat_rial),
+            <Money key="gross_rial" rial={row.gross_rial} />,
+            <Money key="vat_rial" rial={row.vat_rial} />,
           ])}
         />
       )}
@@ -216,11 +217,11 @@ function PartnerProfitReport({ range }: { range: DateRange }) {
               {row.owner_type === "core" ? "اصلی" : "عادی"}
             </Badge>,
             formatNumber(row.qty),
-            formatToman(row.profit_rial),
-            formatToman(row.commission_paid_rial),
-            formatToman(row.commission_share_rial),
-            formatToman(row.credit_cost_rial),
-            formatToman(row.final_profit_rial),
+            <Money key="profit_rial" rial={row.profit_rial} />,
+            <Money key="commission_paid_rial" rial={row.commission_paid_rial} />,
+            <Money key="commission_share_rial" rial={row.commission_share_rial} />,
+            <Money key="credit_cost_rial" rial={row.credit_cost_rial} />,
+            <Money key="final_profit_rial" rial={row.final_profit_rial} />,
           ])}
         />
       )}
@@ -246,8 +247,8 @@ function VatReport({ range }: { range: DateRange }) {
           head={["روز", "جمع بدون مالیات", "مالیات"]}
           rows={(report.data ?? []).map((row) => [
             row.day,
-            formatToman(row.net_rial),
-            formatToman(row.vat_rial),
+            <Money key="net_rial" rial={row.net_rial} />,
+            <Money key="vat_rial" rial={row.vat_rial} />,
           ])}
         />
       )}
@@ -277,7 +278,7 @@ function ChequeReport({ range }: { range: DateRange }) {
             row.number,
             formatJalaliShort(row.due_date),
             row.status,
-            formatToman(row.amount_rial),
+            <Money key="amount_rial" rial={row.amount_rial} />,
           ])}
         />
       )}
@@ -304,9 +305,9 @@ function OutstandingReport() {
           rows={(report.data ?? []).map((row) => [
             row.number,
             row.customer_name,
-            formatToman(row.total_rial),
-            formatToman(row.paid_rial),
-            formatToman(row.outstanding_rial),
+            <Money key="total_rial" rial={row.total_rial} />,
+            <Money key="paid_rial" rial={row.paid_rial} />,
+            <Money key="outstanding_rial" rial={row.outstanding_rial} />,
           ])}
         />
       )}
@@ -328,19 +329,19 @@ function CreditReportView({ range }: { range: DateRange }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <Figure label="صادرشده" value={formatToman(report.data.issued_rial)} />
-        <Figure label="مصرف‌شده" value={formatToman(report.data.spent_rial)} />
-        <Figure label="مانده کل" value={formatToman(report.data.balance_rial)} />
+        <Figure label="صادرشده" value=<Money rial={report.data.issued_rial} /> />
+        <Figure label="مصرف‌شده" value=<Money rial={report.data.spent_rial} /> />
+        <Figure label="مانده کل" value=<Money rial={report.data.balance_rial} /> />
         <Figure
           label="برگشتی به مالکان (انقضا)"
-          value={formatToman(report.data.refunded_rial)}
+          value=<Money rial={report.data.refunded_rial} />
         />
       </div>
     </section>
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="plain-surface rounded-2xl p-4">
       <p className="text-ink-muted text-xs">{label}</p>

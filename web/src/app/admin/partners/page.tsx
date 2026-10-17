@@ -23,9 +23,10 @@ import {
   useRecordSettlement,
 } from "@/lib/api/ledger";
 import { useAuth } from "@/lib/auth";
-import { formatBasisPoints, formatToman } from "@/lib/format";
+import { formatBasisPoints } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
+import { Money } from "@/components/ui/money";
 /**
  * شرکا (مالک‌های کالا).
  *
@@ -114,7 +115,7 @@ export default function PartnersPage() {
                   </td>
 
                   <td className="px-4 py-3" data-numeric>
-                    {balanceOf(owner.id) !== null ? formatToman(balanceOf(owner.id) ?? 0) : "—"}
+                    {balanceOf(owner.id) !== null ? <Money rial={balanceOf(owner.id) ?? 0} /> : "—"}
                   </td>
 
                   <td className="px-4 py-3">
@@ -229,15 +230,15 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
             <div className="grid grid-cols-3 gap-3 text-center text-sm">
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">سود کسب‌شده</div>
-                <div className="mt-1 font-bold">{formatToman(detail.data.balance.earned_rial)}</div>
+                <div className="mt-1 font-bold"><Money rial={detail.data.balance.earned_rial} /></div>
               </div>
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">تسویه‌شده</div>
-                <div className="mt-1 font-bold">{formatToman(detail.data.balance.settled_rial)}</div>
+                <div className="mt-1 font-bold"><Money rial={detail.data.balance.settled_rial} /></div>
               </div>
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">مانده طلب</div>
-                <div className="mt-1 font-bold">{formatToman(detail.data.balance.balance_rial)}</div>
+                <div className="mt-1 font-bold"><Money rial={detail.data.balance.balance_rial} /></div>
               </div>
             </div>
           )
@@ -319,7 +320,7 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
               <div key={settlement.id} className="flex items-center justify-between px-3 py-2">
                 <span className="text-ink-muted text-xs">{settlement.reason ?? settlement.method ?? "—"}</span>
                 <span className={settlement.amount_rial < 0 ? "text-red-600" : ""} data-numeric>
-                  {formatToman(settlement.amount_rial)}
+                  <Money rial={settlement.amount_rial} />
                 </span>
               </div>
             ))}

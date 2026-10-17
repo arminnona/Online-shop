@@ -25,8 +25,9 @@ import {
   type Package,
   type SharePreviewRow,
 } from "@/lib/api/catalog";
-import { formatNumber, formatToman, toEnglishDigits } from "@/lib/format";
+import { formatNumber, toEnglishDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فرم پکیج: اجزا و قیمت.
  *
@@ -302,7 +303,7 @@ function PackageFormFields({
           <div>
             <p className="text-ink-muted text-xs">قیمت پکیج (شامل مالیات)</p>
             <p className="text-brand mt-1 text-xl font-bold" data-numeric>
-              {formatToman(totalPriceRial)}
+              <Money rial={totalPriceRial} />
             </p>
           </div>
           <p className="text-ink-muted max-w-[60%] text-xs">
@@ -515,7 +516,7 @@ function ItemsEditor({
                       {row.sku}
                     </span>
                     <span className="text-ink-muted text-xs" data-numeric>
-                      {formatToman(row.base_price_rial)}
+                      <Money rial={row.base_price_rial} />
                     </span>
                   </button>
                 </li>
@@ -572,15 +573,15 @@ function ItemProfitEstimate({
   return (
     <div className="text-ink-muted mt-2 flex flex-wrap gap-x-4 gap-y-1 ps-2 text-xs">
       <span>
-        سود تخمینی هر واحد ({formatToman(unitPriceRial)} × {formatNumber(qty)} عدد):
+        سود تخمینی هر واحد (<Money rial={unitPriceRial} /> × {formatNumber(qty)} عدد):
       </span>
       {rows.map((row) => (
         <span key={row.ownerName}>
-          {row.ownerName}: خرید {formatToman(row.avgCostRial)} →{" "}
+          {row.ownerName}: خرید <Money rial={row.avgCostRial} /> →{" "}
           <span
             className={row.profitPerUnitRial < 0 ? "text-red-600" : "text-emerald-600"}
           >
-            سود {formatToman(row.profitPerUnitRial)}
+            سود <Money rial={row.profitPerUnitRial} />
           </span>
         </span>
       ))}
@@ -636,13 +637,13 @@ function CapacityAndPreview({
               <tr key={row.product_id}>
                 <td className="py-2">{nameOf(row.product_id)}</td>
                 <td className="py-2" data-numeric>
-                  {formatToman(row.gross_rial)}
+                  <Money rial={row.gross_rial} />
                 </td>
                 <td className="py-2" data-numeric>
-                  {formatToman(row.net_rial)}
+                  <Money rial={row.net_rial} />
                 </td>
                 <td className="py-2" data-numeric>
-                  {formatToman(row.vat_rial)}
+                  <Money rial={row.vat_rial} />
                 </td>
               </tr>
             ))}

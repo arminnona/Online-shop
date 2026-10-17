@@ -10,8 +10,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { useAccountOrders } from "@/lib/api/account";
 import { errorMessage } from "@/lib/api/errors";
 import { stageTone } from "@/lib/api/orders";
-import { formatJalaliShort, formatToman } from "@/lib/format";
+import { formatJalaliShort } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فهرست سفارش‌های مشتری.
  *
@@ -94,12 +95,17 @@ export default function AccountOrdersPage() {
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
                 <span>
                   <span className="text-ink-muted">مبلغ: </span>
-                  <span data-numeric>{formatToman(order.total_rial)}</span>
+                  <span data-numeric>
+                    <Money rial={order.total_rial} />
+                  </span>
                 </span>
 
                 {order.outstanding_rial > 0 ? (
                   <span className="font-medium text-amber-700 dark:text-amber-400">
-                    مانده: <span data-numeric>{formatToman(order.outstanding_rial)}</span>
+                    مانده:{" "}
+                    <span data-numeric>
+                      <Money rial={order.outstanding_rial} />
+                    </span>
                   </span>
                 ) : (
                   <span className="text-emerald-700 dark:text-emerald-400">

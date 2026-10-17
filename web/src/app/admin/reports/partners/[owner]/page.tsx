@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { IconArrowRight } from "@/components/shop/icons";
@@ -19,9 +19,9 @@ import {
   formatBasisPoints,
   formatJalaliShort,
   formatNumber,
-  formatToman,
-} from "@/lib/format";
+  } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * جزئیات یک شریک: کدام فاکتورها از جنسش فروخته، سود و کارمزد هر کدام،
  * موجودی باقی‌مانده، و جمع‌های بازه — ریزتر از ردیف تجمیعی گزارش «سود
@@ -142,12 +142,12 @@ function PartnerProfitDetailView({
       <div className="grid gap-3 sm:grid-cols-3">
         <Figure
           label="سود ساخته‌شده (کل تاریخچه)"
-          value={formatToman(data.balance.earned_rial)}
+          value=<Money rial={data.balance.earned_rial} />
         />
-        <Figure label="تسویه‌شده" value={formatToman(data.balance.settled_rial)} />
+        <Figure label="تسویه‌شده" value=<Money rial={data.balance.settled_rial} /> />
         <Figure
           label="مانده طلب"
-          value={formatToman(data.balance.balance_rial)}
+          value=<Money rial={data.balance.balance_rial} />
           emphasize
         />
       </div>
@@ -162,20 +162,20 @@ function PartnerProfitDetailView({
             small
           />
           <Figure label="تعداد کالا" value={formatNumber(data.totals.qty)} small />
-          <Figure label="سود" value={formatToman(data.totals.profit_rial)} small />
+          <Figure label="سود" value=<Money rial={data.totals.profit_rial} /> small />
           <Figure
             label="کارمزد داده‌شده"
-            value={formatToman(data.totals.commission_paid_rial)}
+            value=<Money rial={data.totals.commission_paid_rial} />
             small
           />
           <Figure
             label="هزینه اعتبار"
-            value={formatToman(data.totals.credit_cost_rial)}
+            value=<Money rial={data.totals.credit_cost_rial} />
             small
           />
           <Figure
             label="سود نهایی"
-            value={formatToman(data.totals.final_profit_rial)}
+            value=<Money rial={data.totals.final_profit_rial} />
             small
             emphasize
           />
@@ -212,11 +212,11 @@ function PartnerProfitDetailView({
             row.placed_at === null ? "—" : formatJalaliShort(row.placed_at),
             row.product_name,
             formatNumber(row.qty),
-            formatToman(row.profit_rial),
-            formatToman(row.commission_paid_rial),
-            formatToman(row.commission_share_rial),
-            formatToman(row.credit_cost_rial),
-            formatToman(row.final_profit_rial),
+            <Money key="profit_rial" rial={row.profit_rial} />,
+            <Money key="commission_paid_rial" rial={row.commission_paid_rial} />,
+            <Money key="commission_share_rial" rial={row.commission_share_rial} />,
+            <Money key="credit_cost_rial" rial={row.credit_cost_rial} />,
+            <Money key="final_profit_rial" rial={row.final_profit_rial} />,
           ])}
           emptyMessage="در این بازه فاکتوری از جنس این شریک فروخته نشده."
         />
@@ -233,7 +233,7 @@ function PartnerProfitDetailView({
             row.product_name,
             formatNumber(row.on_hand),
             formatNumber(row.reserved),
-            formatToman(row.value_rial),
+            <Money key="value_rial" rial={row.value_rial} />,
           ])}
           emptyMessage="موجودی باقی‌مانده‌ای ندارد."
         />
@@ -249,7 +249,7 @@ function Figure({
   emphasize = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   small?: boolean;
   emphasize?: boolean;
 }) {

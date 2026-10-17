@@ -4,8 +4,9 @@ import { useState } from "react";
 
 import { usePaymentInfo, type PaymentInfoMethod } from "@/lib/api/payment-info";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /** دکمه کپی؛ اگر clipboard در دسترس نبود، بی‌صدا هیچ نمی‌کند. */
 export function CopyButton({ text, label = "کپی" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
@@ -110,7 +111,9 @@ export function PaymentInfoCard({
                 <>
                   {" — "}
                   {amounts[one.method].title}:{" "}
-                  <span data-numeric>{formatToman(amounts[one.method].rial)}</span>
+                  <span data-numeric>
+                    <Money rial={amounts[one.method].rial} />
+                  </span>
                 </>
               )}
             </p>

@@ -9,8 +9,9 @@ import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useAdjustLot, useStockLots, type StockLot } from "@/lib/api/inventory";
 import { useAuth } from "@/lib/auth";
-import { formatJalaliDate, formatNumber, formatToman } from "@/lib/format";
+import { formatJalaliDate, formatNumber } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * دسته‌های موجودی یک کالا، و اصلاح هر دسته.
  *
@@ -59,7 +60,7 @@ export function StockLots({ productId }: { productId: number }) {
               <tr key={lot.id}>
                 <td className="px-3 py-2 font-medium">{lot.owner_name}</td>
                 <td className="px-3 py-2" data-numeric>
-                  {formatToman(lot.unit_cost_rial)}
+                  <Money rial={lot.unit_cost_rial} />
                 </td>
                 <td className="px-3 py-2" data-numeric>
                   {formatNumber(lot.qty_on_hand)}

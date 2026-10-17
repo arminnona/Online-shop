@@ -11,8 +11,9 @@ import { useAddToCart } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import type { ChequePrice, ItemType, SalesUnitOption } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * جعبه خرید: واحد فروش، تعداد، و افزودن به سبد.
  *
@@ -84,7 +85,7 @@ export function BuyBox({
   return (
     <div className="glass-card border-t-brand space-y-5 rounded-3xl border-t-2 p-4 sm:p-5">
       <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Price
             rial={pricePerSelected}
             compareAtRial={comparePerSelected}
@@ -106,7 +107,7 @@ export function BuyBox({
           />
         )}
 
-        <p className="text-ink-muted text-xs">
+        <p className="text-ink-muted text-end text-xs">
           قیمت هر {chosen?.name ?? unitName ?? "واحد"}، شامل مالیات
         </p>
       </div>
@@ -203,13 +204,13 @@ export function BuyBox({
         <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
           <span className="text-ink-muted">جمع این کالا</span>
           <span className="font-bold" data-numeric>
-            {formatToman(pricePerSelected * qty)}
+            <Money rial={pricePerSelected * qty} />
           </span>
         </div>
 
         {saving > 0 && (
           <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-            {formatToman(saving)} کمتر از قیمت پایه
+            <Money rial={saving} /> کمتر از قیمت پایه
           </p>
         )}
 
@@ -240,7 +241,9 @@ export function BuyBox({
 
           <p className="text-xs leading-6">
             اعتباری که از این خرید می‌گیرید: حدود{" "}
-            <strong data-numeric>{formatToman(creditPerUnitRial * qty * factor)}</strong>
+            <strong data-numeric>
+              <Money rial={creditPerUnitRial * qty * factor} />
+            </strong>
             <br />
             {/* عدد دقیق لحظه ثبت سفارش معلوم می‌شود: اعتبار از سود شرکای
                 اصلی بریده می‌شود و نمی‌تواند از آن بیشتر شود. */}

@@ -28,11 +28,11 @@ import {
   formatJalaliDateTime,
   formatJalaliShort,
   formatNumber,
-  formatToman,
   toPersianDigits,
 } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
+import { Money } from "@/components/ui/money";
 type Tab =
   "info" | "password" | "orders" | "credit" | "loyalty" | "addresses" | "activity";
 
@@ -210,9 +210,9 @@ function InfoTab({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <Info label="مانده اعتبار" value={formatToman(customer.credit_balance_rial)} />
+        <Info label="مانده اعتبار" value=<Money rial={customer.credit_balance_rial} /> />
         <Info label="تعداد سفارش" value={formatNumber(customer.orders_count)} />
-        <Info label="مجموع خرید" value={formatToman(customer.total_purchase_rial)} />
+        <Info label="مجموع خرید" value=<Money rial={customer.total_purchase_rial} /> />
         <Info label="عضویت" value={formatJalaliDate(customer.created_at)} />
       </div>
 
@@ -519,8 +519,8 @@ function OrdersTab({
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Info label="تعداد سفارش" value={formatNumber(customer.orders_count)} />
-        <Info label="مجموع خرید" value={formatToman(customer.total_purchase_rial)} />
-        <Info label="مانده بدهی" value={formatToman(customer.outstanding_rial)} />
+        <Info label="مجموع خرید" value=<Money rial={customer.total_purchase_rial} /> />
+        <Info label="مانده بدهی" value=<Money rial={customer.outstanding_rial} /> />
         <Info
           label="آخرین سفارش"
           value={customer.last_order_at ? formatJalaliShort(customer.last_order_at) : "—"}
@@ -547,7 +547,9 @@ function OrdersTab({
               <span className="text-ink-muted text-xs" data-numeric>
                 {order.placed_at !== null ? formatJalaliDate(order.placed_at) : "—"}
               </span>
-              <span data-numeric>{formatToman(order.total_rial)}</span>
+              <span data-numeric>
+                <Money rial={order.total_rial} />
+              </span>
               <span>
                 <Badge>{order.stage_label}</Badge>
               </span>
@@ -573,14 +575,14 @@ function CreditTab({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-        <Info label="مانده اعتبار" value={formatToman(customer.credit_balance_rial)} />
+        <Info label="مانده اعتبار" value=<Money rial={customer.credit_balance_rial} /> />
         <Info
           label="قابل استفاده"
-          value={ledger.data ? formatToman(ledger.data.balance.available_rial) : "—"}
+          value={ledger.data ? <Money rial={ledger.data.balance.available_rial} /> : "—"}
         />
         <Info
           label="در انتظار فعال‌شدن"
-          value={ledger.data ? formatToman(ledger.data.balance.pending_rial) : "—"}
+          value={ledger.data ? <Money rial={ledger.data.balance.pending_rial} /> : "—"}
         />
       </div>
 
@@ -613,7 +615,7 @@ function CreditTab({
                     )}
                     data-numeric
                   >
-                    {formatToman(entry.amount_rial)}
+                    <Money rial={entry.amount_rial} />
                   </td>
                   <td className="px-3 py-2">
                     <Badge

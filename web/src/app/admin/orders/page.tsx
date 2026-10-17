@@ -17,9 +17,10 @@ import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { useOrders, type OrderFilterValues, type OrderRow } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
+import { formatJalaliShort, toPersianDigits } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
+import { Money } from "@/components/ui/money";
 /**
  * فهرست سفارش‌ها.
  *
@@ -383,14 +384,14 @@ function OrderRowView({
       </td>
 
       <td className="px-4 py-3" data-numeric>
-        {formatToman(row.total_rial)}
+        <Money rial={row.total_rial} />
       </td>
 
       <td className="px-4 py-3" data-numeric>
         {row.outstanding_rial === 0 ? (
           <span className="text-ink-muted text-xs">تسویه</span>
         ) : (
-          formatToman(row.outstanding_rial)
+          <Money rial={row.outstanding_rial} />
         )}
       </td>
 

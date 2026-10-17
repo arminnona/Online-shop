@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { IconClose, IconSearch } from "@/components/shop/icons";
+import { IconBox, IconClose, IconSearch } from "@/components/shop/icons";
+import { useSearchSuggest, useShopCategories } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
 
 /**
@@ -21,11 +23,30 @@ import { cn } from "@/lib/cn";
  * جستجوها **در مرورگر** می‌مانند و به سرور نمی‌روند: چیزی که مشتری
  * دنبالش گشته، اطلاعات خودش است و دلیلی برای ذخیره‌اش روی سرور نداریم.
  *
+ * **پیشنهاد هنگام تایپ دو بخش دارد و سبک است.** «دسته‌بندی‌ها» بی هیچ
+ * درخواستی می‌آید: فهرست دسته‌ها کوچک است و منو همین حالا آن را دارد،
+ * پس در مرورگر فیلتر می‌شود. «محصولات» یک درخواست کوچک است (پنج کالا،
+ * بدون قیمت) که ۳۰۰ میلی‌ثانیه پس از آخرین حرف می‌رود و از دو حرف
+ * به بالا. فهرست کامل پس از Enter در صفحهٔ جستجو است.
+ *
  * @see docs/SPEC.md بخش ۱۸
  */
 
 const STORE_KEY = "shop.recent-searches";
 const MAX_RECENT = 6;
+
+/** «ي/ك» عربی و فاصله‌ها را یکی می‌کند تا «كيف» با «کیف» یکی باشد. */
+function fold(value: string): string {
+  return value
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\s‌]+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+const MAX_CATEGORIES = 4;
+const DEBOUNCE_MS = 300;
 
 function readRecent(): string[] {
   if (typeof window === "undefined") return [];
@@ -78,6 +99,35 @@ export function SearchBox({
   const [recent, setRecent] = useState<string[]>(readRecent);
 
   const box = useRef<HTMLDivElement>(null);
+
+  // عبارتِ با تأخیر: درخواست محصول به آن وصل است، نه به هر حرف.
+  const [settled, setSettled] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(term), DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [term]);
+
+  const categories = useShopCategories();
+  const suggest = useSearchSuggest(settled);
+
+  // دسته‌های مرتبط: همان فهرست کشِ منو، فیلترشده در مرورگر.
+  const matchedCategories = useMemo(() => {
+    const needle = fold(term);
+
+    if (needle.length < 2 || categories.data === undefined) return [];
+
+    return categories.data
+      .filter((one) => fold(one.name).includes(needle))
+      .slice(0, MAX_CATEGORIES);
+  }, [term, categories.data]);
+
+  const typing = term.trim().length >= 2;
+  const products = typing && settled.trim() === term.trim() ? (suggest.data ?? []) : [];
+  const showSuggestions = typing && (matchedCategories.length > 0 || products.length > 0);
+  const showRecent = !typing && recent.length > 0;
+  const expanded = open && (showSuggestions || showRecent);
 
   // کلیک بیرون، فهرست را می‌بندد.
   useEffect(() => {
@@ -139,8 +189,8 @@ export function SearchBox({
             aria-autocomplete="list"
             placeholder="نام کالا، برند یا کد…"
             aria-label="جستجوی کالا"
-            aria-expanded={open && recent.length > 0}
-            aria-controls={open && recent.length > 0 ? listId : undefined}
+            aria-expanded={expanded}
+            aria-controls={expanded ? listId : undefined}
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
 
@@ -157,35 +207,115 @@ export function SearchBox({
         </div>
       </form>
 
-      {open && recent.length > 0 && (
+      {expanded && (
         <div
           id={listId}
-          className="glass-card shadow-pop absolute inset-x-0 top-full z-50 mt-2 rounded-2xl p-2"
+          className="bg-surface border-line shadow-pop absolute inset-x-0 top-full z-50 mt-2 rounded-2xl border p-2"
         >
-          <p className="text-ink-muted px-2 pb-1 text-[11px]">جستجوهای اخیر شما</p>
+          {showSuggestions ? (
+            <>
+              {matchedCategories.length > 0 && (
+                <section>
+                  <h3 className="text-brand-fg px-2 pt-1 pb-1 text-xs font-bold">
+                    دسته‌بندی‌ها
+                  </h3>
 
-          <ul>
-            {recent.map((one) => (
-              <li key={one} className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => go(one)}
-                  className="hover:bg-page-tint min-w-0 flex-1 truncate rounded-lg px-2 py-2 text-start text-sm"
-                >
-                  {one}
-                </button>
+                  <ul>
+                    {matchedCategories.map((one) => (
+                      <li key={one.id}>
+                        <Link
+                          href={`/categories/${encodeURIComponent(one.slug)}`}
+                          onClick={() => {
+                            setOpen(false);
+                            onDone?.();
+                          }}
+                          className="hover:bg-page-tint block truncate rounded-lg px-2 py-2 text-sm"
+                        >
+                          {one.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-                <button
-                  type="button"
-                  aria-label={`حذف «${one}» از تاریخچه`}
-                  onClick={() => forget(one)}
-                  className="text-ink-muted hover:text-ink rounded-lg p-2"
-                >
-                  <IconClose className="size-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
+              {products.length > 0 && (
+                <section className={cn(matchedCategories.length > 0 && "mt-1")}>
+                  <h3 className="text-brand-fg px-2 pt-1 pb-1 text-xs font-bold">
+                    محصولات
+                  </h3>
+
+                  <ul>
+                    {products.map((one) => (
+                      <li key={one.id}>
+                        <Link
+                          href={`/products/${encodeURIComponent(one.slug)}`}
+                          onClick={() => {
+                            setOpen(false);
+                            onDone?.();
+                          }}
+                          className="hover:bg-page-tint flex items-center gap-2.5 rounded-lg px-2 py-1.5"
+                        >
+                          <span className="bg-page-tint grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg">
+                            {one.thumb_url === null ? (
+                              <IconBox className="text-ink-muted/60 size-4" />
+                            ) : (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={one.thumb_url}
+                                alt=""
+                                loading="lazy"
+                                className="size-full object-cover"
+                              />
+                            )}
+                          </span>
+
+                          <span className="min-w-0 flex-1 truncate text-sm">
+                            {one.name}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              <button
+                type="button"
+                onClick={() => go(term)}
+                className="text-brand-fg hover:bg-page-tint mt-1 w-full rounded-lg px-2 py-2 text-start text-xs font-medium"
+              >
+                دیدن همهٔ نتایج «{term.trim()}»
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-ink-muted px-2 pb-1 text-[11px]">جستجوهای اخیر شما</p>
+
+              <ul>
+                {recent.map((one) => (
+                  <li key={one} className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => go(one)}
+                      className="hover:bg-page-tint min-w-0 flex-1 truncate rounded-lg px-2 py-2 text-start text-sm"
+                    >
+                      {one}
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`حذف «${one}» از تاریخچه`}
+                      onClick={() => forget(one)}
+                      className="text-ink-muted hover:text-ink rounded-lg p-2"
+                    >
+                      <IconClose className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -14,9 +14,10 @@ import { useOwners } from "@/lib/api/inventory";
 import { useStockLots } from "@/lib/api/inventory";
 import { useCreateOwnershipTransfer, useOwnershipTransfers } from "@/lib/api/ledger";
 import { useAuth } from "@/lib/auth";
-import { formatJalaliDateTime, formatNumber, formatToman } from "@/lib/format";
+import { formatJalaliDateTime, formatNumber } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
+import { Money } from "@/components/ui/money";
 /**
  * دفتر مالکیت — انتقال مستقیم موجودی بین دو شریک (SPEC بخش ۱۱).
  *
@@ -80,7 +81,7 @@ export default function OwnershipPage() {
                     {formatNumber(row.qty)}
                   </td>
                   <td className="px-4 py-3" data-numeric>
-                    {formatToman(row.unit_price_rial)}
+                    <Money rial={row.unit_price_rial} />
                   </td>
                   <td className="text-ink-muted px-4 py-3 text-xs">{row.reason}</td>
                 </tr>
@@ -222,7 +223,7 @@ function TransferForm({ onClose }: { onClose: () => void }) {
                 {(lots.data?.lots ?? []).map((lot) => (
                   <option key={lot.id} value={lot.id}>
                     {lot.owner_name} — آزاد {formatNumber(lot.free)} — خرید{" "}
-                    {formatToman(lot.unit_cost_rial)}
+                    <Money rial={lot.unit_cost_rial} />
                   </option>
                 ))}
               </select>

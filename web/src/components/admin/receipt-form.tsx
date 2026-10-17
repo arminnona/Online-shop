@@ -9,8 +9,9 @@ import { Field, inputClass } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useCreateReceipt, useReceiptOptions } from "@/lib/api/inventory";
-import { formatToman, toEnglishDigits } from "@/lib/format";
+import { toEnglishDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * رسید ورود — **یک صفحه، چهار ورودی در هر ردیف**.
  *
@@ -265,7 +266,10 @@ export function ReceiptForm({ onDone }: { onDone: () => void }) {
 
       <div className="border-line flex flex-wrap items-center gap-3 border-t pt-4">
         <p className="min-w-0 flex-1 text-sm">
-          ارزش رسید: <strong data-numeric>{formatToman(totalRial)}</strong>
+          ارزش رسید:{" "}
+          <strong data-numeric>
+            <Money rial={totalRial} />
+          </strong>
         </p>
 
         <Button variant="secondary" onClick={onDone}>

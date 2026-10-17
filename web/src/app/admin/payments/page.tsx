@@ -13,8 +13,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { usePayments, type PaymentRow } from "@/lib/api/orders";
-import { formatJalaliShort, formatToman } from "@/lib/format";
+import { formatJalaliShort } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * پرداخت‌ها و چک‌ها.
  *
@@ -210,7 +211,7 @@ function PaymentRowView({ row, onOpen }: { row: PaymentRow; onOpen: () => void }
       </td>
 
       <td className="px-4 py-3" data-numeric>
-        {formatToman(row.amount_rial)}
+        <Money rial={row.amount_rial} />
       </td>
 
       <td className="px-4 py-3">

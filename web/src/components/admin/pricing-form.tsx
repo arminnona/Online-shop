@@ -23,13 +23,9 @@ import {
   type PricingDocument,
   type PurchaseLimit,
 } from "@/lib/api/pricing";
-import {
-  formatJalaliDate,
-  formatNumber,
-  formatToman,
-  toEnglishDigits,
-} from "@/lib/format";
+import { formatJalaliDate, formatNumber, toEnglishDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فرم قیمت و سقف یک کالا — **یک صفحه**، نه مرحله‌ای.
  *
@@ -544,9 +540,12 @@ function FestivalPanel({
             <p className="text-ink-muted text-sm">
               قیمت جشنواره:{" "}
               <span data-numeric className="font-medium">
-                {formatToman(preview)}
+                <Money rial={preview} />
               </span>{" "}
-              به‌جای <span data-numeric>{formatToman(basePriceRial)}</span>
+              به‌جای{" "}
+              <span data-numeric>
+                <Money rial={basePriceRial} />
+              </span>
             </p>
           )}
         </>
@@ -903,11 +902,11 @@ function GroupPanel({
                   </td>
                   <td className="py-1.5" data-numeric>
                     <span className="font-medium">
-                      {formatToman(row.unit_price_rial)}
+                      <Money rial={row.unit_price_rial} />
                     </span>
                     {row.compare_at_rial !== null && (
                       <span className="text-ink-muted ms-2 line-through">
-                        {formatToman(row.compare_at_rial)}
+                        <Money rial={row.compare_at_rial} />
                       </span>
                     )}
                   </td>
@@ -945,7 +944,7 @@ function GroupPanel({
                       <span className="text-ink-muted">قیمت چکی ندارد</span>
                     ) : (
                       <span className="font-medium">
-                        {formatToman(row.unit_price_rial)}
+                        <Money rial={row.unit_price_rial} />
                       </span>
                     )}
                   </td>
@@ -1050,17 +1049,17 @@ function HistoryPanel({ document }: { document: PricingDocument }) {
                   {/* قیمت قبلی خالی یعنی ردیف تازه؛ قیمت جدید خالی یعنی حذف. */}
                   {change.old_price_rial === null ? (
                     <Badge tone="success">
-                      {formatToman(change.new_price_rial ?? 0)}
+                      <Money rial={change.new_price_rial ?? 0} />
                     </Badge>
                   ) : change.new_price_rial === null ? (
                     <Badge tone="danger">حذف شد</Badge>
                   ) : (
                     <>
                       <span className="text-ink-muted line-through">
-                        {formatToman(change.old_price_rial)}
+                        <Money rial={change.old_price_rial} />
                       </span>
                       <span className="ms-2 font-medium">
-                        {formatToman(change.new_price_rial)}
+                        <Money rial={change.new_price_rial} />
                       </span>
                     </>
                   )}

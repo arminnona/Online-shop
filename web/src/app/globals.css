@@ -50,8 +50,27 @@
   --radius-5xl: 2.25rem;
 
   /* ─── انیمیشن ────────────────────────────────────────────────────── */
+  /*
+   | دو سرعت و نه یکی.
+   |
+   | **واکنش** (هاور، باز شدن پنل) ۰٫۳ ثانیه است: چیزی که زیر دست کاربر
+   | تکان می‌خورد، اگر کندتر باشد سایت را کُند حس می‌کند نه نرم.
+   | **ورود** (بخش‌هایی که با اسکرول ظاهر می‌شوند) ۰٫۷ ثانیه است: آنجا
+   | کسی منتظر نیست و حرکتِ آرام همان حسِ نرمی را می‌دهد.
+   |
+   | منحنی هر دو یکی است — تند شروع و نرم فرود — تا کل سایت یک‌جور
+   | حرکت کند.
+   */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-hover: 300ms;
+  --motion-enter: 700ms;
+
+  /* هر `transition` بی‌مدت در کل سایت از همین دو می‌خواند. */
+  --default-transition-duration: var(--motion-hover);
+  --default-transition-timing-function: var(--ease-soft);
+
   --animate-float: float 7s ease-in-out infinite;
-  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-up: fade-up var(--motion-enter) var(--ease-soft) both;
   --animate-marquee: marquee 38s linear infinite;
   --animate-pulse-soft: pulse-soft 2.6s ease-in-out infinite;
 }
@@ -69,6 +88,23 @@
   --ink: #0b1f3a;
   --ink-muted: #56617a;
   --line: #d7deec;
+
+  /*
+   | بیشترین عرض محتوای فروشگاه.
+   |
+   | هدر، پابرگ و خود صفحه همه از همین یک عدد تغذیه می‌شوند تا لبهٔ
+   | لوگو، لبهٔ منو و لبهٔ اولین کارت روی یک خط بیفتند.
+   */
+  --shop-max: 125rem;
+
+  /*
+   | عرض ستونِ خودِ صفحه — باریک‌تر از هدر.
+   |
+   | هدر و پابرگ نوارهای تمام‌عرضند و بزرگ شدنشان ایرادی ندارد، ولی
+   | شبکهٔ کالا و ردیف دسته‌ها نباید تا لبهٔ نمایشگر کش بیایند: ردیفی
+   | از ده کارت که چشم باید برای دیدن آخرش سر بچرخاند، خوانده نمی‌شود.
+   */
+  --content-max: 90rem;
 
   /* شیشه: پس‌زمینه نیمه‌شفاف با blur */
   --glass-bg: rgb(255 255 255 / 0.55);
@@ -186,6 +222,15 @@
   html {
     color-scheme: light dark;
     -webkit-text-size-adjust: 100%;
+    /*
+     | نگهبانِ `full-bleed`.
+     |
+     | عرض `100vw` پهنای اسکرول‌بار را هم می‌شمارد، پس بنرِ تمام‌عرض روی
+     | ویندوز چند پیکسل از صفحه بیرون می‌زند و یک اسکرول افقیِ مزاحم
+     | می‌سازد. `clip` همان چند پیکسل را می‌برد — و برخلاف `hidden`
+     | ظرفِ اسکرول نمی‌سازد، پس هدرِ `sticky` سر جایش می‌ماند.
+     */
+    overflow-x: clip;
   }
 
   /*
@@ -828,6 +873,151 @@ body:has(.admin-root) {
     radial-gradient(60% 30rem at 0 28rem, color-mix(in oklab, var(--brand-soft) 2.5%, transparent), transparent 70%);
 }
 
+/*
+ | ستون محتوای فروشگاه.
+ |
+ | عرض و حاشیهٔ کناری در یک جا جمع شده‌اند و نه در هر فایل جداگانه؛ پیش
+ | از این هشت جا `max-w-7xl px-4` تکرار شده بود و هر تغییری باید هشت بار
+ | انجام می‌شد.
+ |
+ | حاشیه با بزرگ شدن صفحه بازتر می‌شود: روی گوشی هر پیکسل عرض ارزش دارد،
+ | ولی روی نمایشگر عریض، محتوایی که به لبه بچسبد ناتمام به نظر می‌رسد.
+ */
+@utility shop-wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--shop-max);
+  padding-inline: 1rem;
+
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+  }
+
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/*
+ | ستون خودِ صفحه.
+ |
+ | همان ریتم حاشیهٔ `shop-wrap` را دارد و فقط سقف عرضش کمتر است، تا
+ | محتوا زیر هدرِ پهن‌تر وسط بنشیند.
+ */
+@utility content-wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--content-max);
+  padding-inline: 1rem;
+
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+  }
+
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/*
+ | شکستن قابِ صفحه.
+ |
+ | محتوای فروشگاه در ستونی به عرض `--shop-max` می‌نشیند، ولی بنر اصلی
+ | باید از لبه تا لبهٔ نمایشگر برود. به‌جای بیرون کشیدن بنر از `main` (که
+ | یعنی دو ظرفِ موازی و چیدمانی شکننده) همان‌جا می‌ماند و فقط حاشیه‌اش
+ | منفی می‌شود.
+ |
+ | `50%` نصفِ ستون است و `50vw` نصفِ نمایشگر، پس اختلافشان دقیقاً همان
+ | چیزی است که باید از هر طرف پس زده شود — بدون دانستن عرض ستون.
+ */
+@utility full-bleed {
+  margin-inline: calc(50% - 50vw);
+}
+
+/*
+ | باز شدن پنل‌های کوچکِ هدر (سبد و حساب).
+ |
+ | کم‌دامنه است: این پنل‌ها با **نشانگر** باز می‌شوند و اگر حرکتشان
+ | بزرگ باشد، هر بار رد شدن ماوس از کنار دکمه یک تکان در صفحه می‌سازد.
+ | شش پیکسل فقط می‌گوید «این تازه آمد»؛ مدتش همان سرعتِ واکنشِ کل
+ | سایت است.
+ */
+@utility drop-in {
+  animation: drop-in var(--motion-hover) var(--ease-soft);
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-in {
+    animation: none;
+  }
+}
+
+/*
+ | نشان تومان (کامپوننت `TomanSign`).
+ |
+ | شکل از فایل SVG می‌آید و رنگ از متن: `mask` فقط شکل را می‌بُرد و
+ | `currentColor` آن را رنگ می‌کند. نسبت ابعاد همان نسبتِ فایل است تا با
+ | تغییر اندازهٔ متن، نشان کش نیاید.
+ */
+@utility toman-sign {
+  display: inline-block;
+  flex-shrink: 0;
+  height: 1em;
+  aspect-ratio: 112 / 100;
+  background-color: currentColor;
+  mask: url("/icons/toman.svg") center / contain no-repeat;
+  -webkit-mask: url("/icons/toman.svg") center / contain no-repeat;
+}
+
+/*
+ | ظاهر شدن با اسکرول (کامپوننت `Reveal`).
+ |
+ | **حالتِ پنهان فقط با جاوااسکریپت گذاشته می‌شود** و فقط روی چیزی که
+ | هنگام باز شدن صفحه پایین‌تر از دید است. پس اگر اسکریپت نرسد، همه‌چیز
+ | از اول دیده می‌شود، و چیزی که از اول در دید است هرگز چشمک نمی‌زند.
+ |
+ | `--reveal-delay` برای پشت‌سرهم آمدنِ اعضای یک ردیف است.
+ */
+.reveal {
+  transition:
+    opacity var(--motion-enter) var(--ease-soft) var(--reveal-delay, 0ms),
+    transform var(--motion-enter) var(--ease-soft) var(--reveal-delay, 0ms);
+}
+
+.reveal[data-reveal="hidden"] {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
+  }
+}
+
+/*
+ | زمینهٔ پنل بازشوی منو.
+ |
+ | **دقیقاً همان رنگی که هدر نشان می‌دهد** — لایهٔ شیشه‌ای روی رنگ صفحه —
+ | ولی توپر و نه نیمه‌شفاف. پنل زیر هدر می‌چسبد و باید ادامهٔ همان سطح به
+ | نظر برسد؛ اگر خودش هم شیشه‌ای می‌شد، بنر و تصویر کالایی که زیرش است از
+ | پشتش می‌زد بیرون و فهرست ناخوانا می‌شد.
+ */
+@utility bar-solid {
+  background: linear-gradient(var(--glass-bg), var(--glass-bg)), var(--page);
+}
+
 /* پابرگ برندی تیره. */
 @utility brand-footer {
   background: linear-gradient(160deg, var(--brand-deep) 0%, var(--brand) 100%);
@@ -865,9 +1055,9 @@ body:has(.admin-root) {
  */
 @utility hover-lift {
   transition:
-    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.25s;
+    transform var(--motion-hover) var(--ease-soft),
+    box-shadow var(--motion-hover) var(--ease-soft),
+    border-color var(--motion-hover) var(--ease-soft);
 }
 
 .hover-lift:hover,

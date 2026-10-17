@@ -1,6 +1,7 @@
 import { formatToman, toPersianDigits } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
+import { Money } from "@/components/ui/money";
 /**
  * قیمت، با قیمت پایه خط‌خورده در صورت وجود.
  *
@@ -34,10 +35,12 @@ export function Price({
   } as const;
 
   return (
-    <span className={cn("flex flex-wrap items-baseline gap-x-2", className)}>
+    // `justify-end`: قیمت سمتِ چپ می‌نشیند، مثل ستون اعداد در هر فاکتور؛
+    // متن راست‌چین است و عدد چپ‌چین، تا چشم قیمت‌ها را در یک خط عمودی بیابد.
+    <span className={cn("flex flex-wrap items-baseline justify-end gap-x-2", className)}>
       {labeled && <span className="text-ink-muted text-xs">نقدی:</span>}
       <span className={cn("text-brand-fg font-bold", sizes[size])} data-numeric>
-        {formatToman(rial)}
+        <Money rial={rial} />
       </span>
 
       {compareAtRial !== null && (
@@ -87,7 +90,7 @@ export function ChequePriceLine({
   return (
     <span
       className={cn(
-        "text-ink-muted flex flex-wrap items-baseline gap-x-1.5",
+        "text-ink-muted flex flex-wrap items-baseline justify-end gap-x-1.5",
         size === "sm" ? "text-xs" : "text-sm",
         className,
       )}
@@ -97,7 +100,7 @@ export function ChequePriceLine({
         {maxDays !== null && ` (تا ${toPersianDigits(maxDays)} روز)`}:
       </span>
       <span className="text-ink font-medium" data-numeric>
-        {formatToman(rial)}
+        <Money rial={rial} />
       </span>
     </span>
   );

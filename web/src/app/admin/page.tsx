@@ -19,8 +19,9 @@ import { Badge } from "@/components/ui/badge";
 import { useOrders, usePayments, stageTone } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
+import { formatJalaliShort, toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * داشبورد پنل ادمین.
  *
@@ -272,7 +273,7 @@ export default function AdminDashboardPage() {
                         {formatJalaliShort(order.placed_at)}
                       </td>
                       <td className="px-4 py-2.5 font-medium" data-numeric>
-                        {formatToman(order.total_rial)}
+                        <Money rial={order.total_rial} />
                       </td>
                     </tr>
                   ))}

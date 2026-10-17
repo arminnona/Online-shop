@@ -1,7 +1,7 @@
 "use client";
 
 import { OrderTimeline } from "@/components/shop/order-timeline";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   BounceDateField,
@@ -39,6 +39,7 @@ import { formatJalaliIso, gregorianToJalali } from "@/lib/jalali";
 import { parseNumberInput } from "@/lib/number-input";
 import { formatJalaliShort, formatNumber, formatToman } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * صفحه یک سفارش.
  *
@@ -103,14 +104,14 @@ function Header({ order }: { order: OrderDetail }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Figure label="مبلغ کل" value={formatToman(order.total_rial)} />
-        <Figure label="پرداخت‌شده" value={formatToman(order.paid_rial)} />
-        <Figure label="مانده" value={formatToman(order.outstanding_rial)} />
+        <Figure label="مبلغ کل" value=<Money rial={order.total_rial} /> />
+        <Figure label="پرداخت‌شده" value=<Money rial={order.paid_rial} /> />
+        <Figure label="مانده" value=<Money rial={order.outstanding_rial} /> />
         <Figure
           label="اعتبار این خرید"
           value={
             order.earnings_recognized
-              ? formatToman(order.earned_credit_rial)
+              ? <Money rial={order.earned_credit_rial} />
               : "پس از تأیید پرداخت"
           }
         />
@@ -118,7 +119,7 @@ function Header({ order }: { order: OrderDetail }) {
 
       {order.payment_mode === "cheque" && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Figure label="سهم چکی" value={formatToman(order.cheque_portion_rial)} />
+          <Figure label="سهم چکی" value=<Money rial={order.cheque_portion_rial} /> />
           <Figure
             label="مدت چک"
             value={
@@ -129,7 +130,7 @@ function Header({ order }: { order: OrderDetail }) {
           />
           <Figure
             label="اشغال سقف چک مشتری"
-            value={formatToman(order.cheque_exposure_rial)}
+            value=<Money rial={order.cheque_exposure_rial} />
           />
         </div>
       )}
@@ -188,7 +189,7 @@ function Header({ order }: { order: OrderDetail }) {
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="plain-surface rounded-2xl p-3">
       <p className="text-ink-muted text-xs">{label}</p>
@@ -245,15 +246,21 @@ function PaymentSides({ order }: { order: OrderDetail }) {
             <dl className="space-y-1 text-xs">
               <div className="flex justify-between gap-2">
                 <dt className="text-ink-muted">مبلغ لازم</dt>
-                <dd data-numeric>{formatToman(side.required)}</dd>
+                <dd data-numeric>
+                  <Money rial={side.required} />
+                </dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-ink-muted">تأییدشده</dt>
-                <dd data-numeric>{formatToman(side.approved)}</dd>
+                <dd data-numeric>
+                  <Money rial={side.approved} />
+                </dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-ink-muted">مانده برای ثبت (با احتساب در انتظار)</dt>
-                <dd data-numeric>{formatToman(side.due)}</dd>
+                <dd data-numeric>
+                  <Money rial={side.due} />
+                </dd>
               </div>
             </dl>
           </div>
@@ -381,19 +388,24 @@ function Lines({ order }: { order: OrderDetail }) {
               <span className="font-medium">{line.item_name}</span>
               <span className="text-ink-muted text-xs" data-numeric>
                 {formatNumber(line.qty)} {line.unit_name ?? ""} ×{" "}
-                {formatToman(line.unit_price_rial)}
+                <Money rial={line.unit_price_rial} />
               </span>
               <span className="flex-1" />
               <span className="font-semibold" data-numeric>
-                {formatToman(line.gross_rial)}
+                <Money rial={line.gross_rial} />
               </span>
             </div>
 
             <p className="text-ink-muted text-xs">
               منبع قیمت: {line.price_source_label} — نوع قیمت:{" "}
               {line.price_type === "cheque" ? "چکی" : "نقدی"} — بدون مالیات{" "}
-              <span data-numeric>{formatToman(line.net_rial)}</span> + مالیات{" "}
-              <span data-numeric>{formatToman(line.vat_rial)}</span>
+              <span data-numeric>
+                <Money rial={line.net_rial} />
+              </span>{" "}
+              + مالیات{" "}
+              <span data-numeric>
+                <Money rial={line.vat_rial} />
+              </span>
             </p>
 
             {/* سهم اجزا: برای پکیج چند ردیف، برای محصول یک ردیف. */}
@@ -405,7 +417,9 @@ function Lines({ order }: { order: OrderDetail }) {
                     <li key={share.product_id} className="flex gap-2">
                       <span className="min-w-0 flex-1">{share.product_name}</span>
                       <span data-numeric>×{formatNumber(share.qty)}</span>
-                      <span data-numeric>{formatToman(share.gross_rial)}</span>
+                      <span data-numeric>
+                        <Money rial={share.gross_rial} />
+                      </span>
                       {share.is_tax_exempt && <Badge>معاف</Badge>}
                     </li>
                   ))}
@@ -426,9 +440,11 @@ function Lines({ order }: { order: OrderDetail }) {
                       <span className="min-w-0 flex-1">{allocation.owner_name}</span>
                       <span data-numeric>×{formatNumber(allocation.qty)}</span>
                       <span className="text-ink-muted" data-numeric>
-                        خرید {formatToman(allocation.unit_cost_rial)}
+                        خرید <Money rial={allocation.unit_cost_rial} />
                       </span>
-                      <span data-numeric>سود {formatToman(allocation.profit_rial)}</span>
+                      <span data-numeric>
+                        سود <Money rial={allocation.profit_rial} />
+                      </span>
 
                       {can("ownership.transfer") && (
                         <Button
@@ -476,22 +492,22 @@ function Lines({ order }: { order: OrderDetail }) {
 
                       {share.commission_paid_rial > 0 && (
                         <span className="text-ink-muted" data-numeric>
-                          کارمزد −{formatToman(share.commission_paid_rial)}
+                          کارمزد −<Money rial={share.commission_paid_rial} />
                         </span>
                       )}
                       {share.commission_share_rial > 0 && (
                         <span className="text-ink-muted" data-numeric>
-                          سهم کارمزد +{formatToman(share.commission_share_rial)}
+                          سهم کارمزد +<Money rial={share.commission_share_rial} />
                         </span>
                       )}
                       {share.credit_cost_rial > 0 && (
                         <span className="text-ink-muted" data-numeric>
-                          اعتبار −{formatToman(share.credit_cost_rial)}
+                          اعتبار −<Money rial={share.credit_cost_rial} />
                         </span>
                       )}
 
                       <span className="font-medium" data-numeric>
-                        {formatToman(share.final_profit_rial)}
+                        <Money rial={share.final_profit_rial} />
                       </span>
                     </li>
                   ))}
@@ -863,7 +879,9 @@ function PaymentCard({
     <li className="plain-surface space-y-2 rounded-2xl p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{payment.method_label}</span>
-        <span data-numeric>{formatToman(payment.amount_rial)}</span>
+        <span data-numeric>
+          <Money rial={payment.amount_rial} />
+        </span>
 
         <Badge
           tone={
@@ -1074,7 +1092,10 @@ function PaymentCard({
       {rejecting && (
         <div className="space-y-2">
           <p className="text-xs">
-            رد پرداخت <span data-numeric>{formatToman(payment.amount_rial)}</span>
+            رد پرداخت{" "}
+            <span data-numeric>
+              <Money rial={payment.amount_rial} />
+            </span>
           </p>
 
           <Field label="دلیل رد" required>

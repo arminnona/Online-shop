@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { useAddToCart } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useRemoveFromWishlist, useWishlist } from "@/lib/api/wishlist";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * علاقه‌مندی‌های مشتری (محصول‌هایی که لایک کرده).
  *
@@ -116,7 +117,7 @@ function WishlistCard({
       </Link>
 
       <p className="text-brand text-sm font-bold" data-numeric>
-        {formatToman(item.unit_price_rial ?? item.base_price_rial)}
+        <Money rial={item.unit_price_rial ?? item.base_price_rial} />
       </p>
 
       <p

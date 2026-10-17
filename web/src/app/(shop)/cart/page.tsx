@@ -31,8 +31,9 @@ import { errorMessage } from "@/lib/api/errors";
 import { itemHref } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatToman, toEnglishDigits, toPersianDigits } from "@/lib/format";
+import { toEnglishDigits, toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * سبد خرید.
  *
@@ -263,7 +264,7 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
         )}
 
         <span className="ms-auto text-sm font-bold" data-numeric>
-          {formatToman(line.gross_rial)}
+          <Money rial={line.gross_rial} />
         </span>
 
         <Button
@@ -331,7 +332,7 @@ function Summary({
               )}
               data-numeric
             >
-              {formatToman(totals.total_rial)}
+              <Money rial={totals.total_rial} />
             </dd>
           </div>
 
@@ -339,7 +340,7 @@ function Summary({
             <div className="flex items-baseline justify-between">
               <dt className="font-medium">جمع با قیمت چکی</dt>
               <dd className="text-brand-fg text-lg font-bold" data-numeric>
-                {formatToman(chequeTotal)}
+                <Money rial={chequeTotal} />
               </dd>
             </div>
           )}
@@ -354,7 +355,7 @@ function Summary({
 
         {totals.below_minimum && (
           <Alert tone="warning">
-            حداقل مبلغ سفارش {formatToman(totals.min_total_rial)} است.
+            حداقل مبلغ سفارش <Money rial={totals.min_total_rial} /> است.
           </Alert>
         )}
 
@@ -403,7 +404,9 @@ function Line({ label, rial }: { label: string; rial: number }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <dt className="text-ink-muted">{label}</dt>
-      <dd data-numeric>{formatToman(rial)}</dd>
+      <dd data-numeric>
+        <Money rial={rial} />
+      </dd>
     </div>
   );
 }

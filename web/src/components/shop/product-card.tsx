@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-import { IconArrowLeft, IconBox } from "@/components/shop/icons";
+import { IconBox } from "@/components/shop/icons";
 import { discountPercent, Price } from "@/components/shop/price";
 import { itemHref, type ShopCard } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 
 /**
  * کارت کالا — جایی که تم شیشه‌ای واقعاً دیده می‌شود.
@@ -56,6 +57,8 @@ export function ProductCard({ item }: { item: ShopCard }) {
           />
         )}
 
+        {item.type === "package" && <PackageContents contents={item.contents ?? []} />}
+
         {/* برچسب‌ها روی تصویر زمینه شیشه‌ای تیره دارند تا روی هر عکسی
             خوانا بمانند. */}
         <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1.5">
@@ -71,15 +74,6 @@ export function ProductCard({ item }: { item: ShopCard }) {
             </span>
           )}
         </div>
-
-        {/*
-          نشانه «رفتن به صفحه کالا».
-          روی دسکتاپ با نشانگر ظاهر می‌شود و روی لمسی هرگز — چون آنجا
-          hover وجود ندارد و کل کارت خودش لمس‌شدنی است.
-        */}
-        <span className="glass-soft pointer-events-none absolute end-2.5 bottom-2.5 hidden size-9 place-items-center rounded-full opacity-0 transition group-hover:opacity-100 lg:grid">
-          <IconArrowLeft className="size-4" />
-        </span>
 
         {!item.is_available && (
           <div className="absolute inset-x-0 bottom-0 bg-slate-900/70 py-1.5 text-center text-xs font-medium text-white backdrop-blur-sm">
@@ -97,20 +91,65 @@ export function ProductCard({ item }: { item: ShopCard }) {
           {/* قیمت چکی فقط در صفحه کالا و پکیج نشان داده می‌شود، نه در کارت‌ها. */}
           <Price rial={item.unit_price_rial} compareAtRial={item.compare_at_rial} />
 
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
             {item.unit_name !== null && (
               <span className="text-ink-muted text-xs">هر {item.unit_name}</span>
             )}
 
             {saving > 0 && (
               <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                {formatToman(saving, { withUnit: false })} تومان کمتر
+                <Money rial={saving} /> کمتر
               </span>
             )}
           </div>
         </div>
       </div>
     </Link>
+  );
+}
+
+const CONTENTS_SHOWN = 6;
+
+/**
+ * محتویات پکیج روی تصویر، هنگام هاور.
+ *
+ * لایه‌ای از رنگ برند روی عکس می‌نشیند (نه کامل: عکس کم‌رنگ دیده
+ * می‌شود) و کالاهای داخل پکیج را با تعداد می‌نویسد. فقط روی دستگاهی
+ * که هاور دارد کار می‌کند؛ روی لمس، مشتری صفحهٔ پکیج را باز می‌کند و
+ * همان‌جا همه‌چیز را می‌بیند. `pointer-events-none` تا کلیک به لینک
+ * کارت برسد.
+ */
+function PackageContents({ contents }: { contents: { name: string; qty: number }[] }) {
+  if (contents.length === 0) return null;
+
+  const shown = contents.slice(0, CONTENTS_SHOWN);
+  const rest = contents.length - shown.length;
+
+  return (
+    <div
+      aria-hidden
+      className="bg-brand/85 pointer-events-none absolute inset-0 flex flex-col justify-center gap-1.5 p-3.5 text-white opacity-0 backdrop-blur-[1px] transition duration-300 [@media(hover:hover)]:group-hover:opacity-100"
+    >
+      <p className="text-xs font-bold opacity-80">محصولات داخل این پکیج</p>
+
+      <ul className="space-y-1">
+        {shown.map((line) => (
+          <li
+            key={line.name}
+            className="flex items-baseline justify-between gap-2 text-sm"
+          >
+            <span className="truncate">{line.name}</span>
+            <span className="shrink-0 font-bold" data-numeric>
+              {toPersianDigits(line.qty)}×
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {rest > 0 && (
+        <p className="text-xs opacity-80">و {toPersianDigits(rest)} کالای دیگر</p>
+      )}
+    </div>
   );
 }
 
@@ -122,7 +161,7 @@ export function ProductCard({ item }: { item: ShopCard }) {
  */
 export function CardGrid({ items }: { items: ShopCard[] }) {
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {items.map((item) => (
         <li key={`${item.type}-${item.id}`} className="flex">
           <ProductCard item={item} />
@@ -158,7 +197,7 @@ export function CardRail({ items }: { items: ShopCard[] }) {
 export function CardGridSkeleton({ count = 10 }: { count?: number }) {
   return (
     <div
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
       aria-hidden
     >
       {Array.from({ length: count }, (_, index) => (

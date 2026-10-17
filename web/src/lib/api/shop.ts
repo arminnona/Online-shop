@@ -55,6 +55,8 @@ export interface ShopCard {
   is_available: boolean;
   image: ShopImage | null;
   unit_name: string | null;
+  /** محتویات پکیج؛ برای کالای تکی null. */
+  contents?: { name: string; qty: number }[] | null;
 }
 
 export interface ShopCategory {
@@ -199,7 +201,9 @@ export const shopKeys = {
   product: (slug: string) => ["shop", "product", slug] as const,
   package: (slug: string) => ["shop", "package", slug] as const,
   search: (term: string) => ["shop", "search", term] as const,
+  suggest: (term: string) => ["shop", "suggest", term] as const,
   festival: ["shop", "festival"] as const,
+  chequeTerms: ["shop", "cheque", "terms"] as const,
   cheque: (page: number, perPage: number) => ["shop", "cheque", page, perPage] as const,
 };
 
@@ -324,6 +328,36 @@ export function useShopSearch(term: string) {
   });
 }
 
+export type SearchSuggestion = {
+  id: number;
+  name: string;
+  slug: string;
+  thumb_url: string | null;
+};
+
+/**
+ * پیشنهاد محصول هنگام تایپ. فقط پنج کالای سبک؛ بدون قیمت.
+ *
+ * عبارت باید از بیرون **با تأخیر** (debounce) بیاید تا به ازای هر حرف
+ * درخواستی نرود، و زیر دو حرف اصلاً درخواستی نیست.
+ */
+export function useSearchSuggest(term: string) {
+  const clean = term.trim();
+
+  return useQuery({
+    queryKey: shopKeys.suggest(clean),
+    enabled: clean.length >= 2,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<{ products: SearchSuggestion[] }>("/shop/search/suggest", {
+          query: { q: clean },
+          signal,
+        })
+      ).data.products,
+  });
+}
+
 export function useFestival() {
   return useQuery({
     queryKey: shopKeys.festival,
@@ -334,10 +368,13 @@ export function useFestival() {
 /**
  * کالاهای قابل خرید چکی.
  *
- * `is_visible` برابر false یعنی یا مشتری اجازه‌اش را ندارد (مهمان، یا
- * گروه بدون `allow_cheque`، یا چک برگشتیِ تسویه‌نشده) یا هیچ کالایی قیمت
- * چکی ندارد. فرانت این دو را از هم تفکیک نمی‌کند و نباید هم بکند: در هر
- * دو حالت، بخش ساخته نمی‌شود.
+ * **فهرست را همه می‌گیرند؛ قیمت را نه.** `can_see_prices` می‌گوید
+ * عددهای چکی در پاسخ هست یا نه، و `signed_in` سه حالت را از هم جدا
+ * می‌کند: مهمان باید وارد شود، واردشدهٔ بدون اجازه باید شرایط را
+ * بخواند، و واردشدهٔ مجاز قیمت می‌بیند. کار بعدیِ کاربر در هر سه فرق
+ * دارد، پس یک پرچم برای هر سه کافی نبود.
+ *
+ * `is_visible` فقط یعنی اصلاً کالای چکی‌ای وجود دارد.
  *
  * همین یک هوک هم نوار صفحه اصلی را می‌دهد و هم صفحه فهرست کامل؛ فرقشان
  * `perPage` است.
@@ -347,13 +384,63 @@ export function useChequeItems(page = 1, perPage = 12) {
     queryKey: shopKeys.cheque(page, perPage),
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const result = await api.get<{ is_visible: boolean; items: ShopCard[] }>(
-        "/shop/cheque",
-        { query: { page, per_page: perPage } },
-      );
+      const result = await api.get<{
+        is_visible: boolean;
+        can_see_prices: boolean;
+        signed_in: boolean;
+        items: ShopCard[];
+      }>("/shop/cheque", { query: { page, per_page: perPage } });
 
       return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
     },
+  });
+}
+
+/** یک پلهٔ وفاداری، همان‌طور که صفحهٔ شرایط چک می‌خواهدش. */
+export interface ChequeLevel {
+  id: number;
+  name: string;
+  min_points: number;
+  cheque_limit_rial: number;
+  /** کمترین خریدی که به این پله می‌رساند؛ null یعنی امتیازدهی خاموش است. */
+  purchase_rial: number | null;
+}
+
+export interface ChequeTerms {
+  points_per_million_rial: number;
+  levels: ChequeLevel[];
+  me: {
+    points: number;
+    level: { name: string; min_points: number };
+    next_level: {
+      name: string;
+      min_points: number;
+      cheque_limit_rial: number;
+      points_to_go: number;
+      purchase_to_go_rial: number | null;
+    } | null;
+    cheque_limit_rial: number;
+    cheque_used_rial: number;
+    cheque_available_rial: number;
+    eligible: boolean;
+    reason: string | null;
+    reason_label: string | null;
+    group_allows_cheque: boolean;
+    has_override: boolean;
+  } | null;
+}
+
+/**
+ * شرایط خرید چکی.
+ *
+ * برای مهمان هم جواب می‌دهد (با `me: null`)، چون صفحهٔ شرایط دقیقاً
+ * همان جایی است که مهمان باید بفهمد ثبت‌نام به چه دردش می‌خورد.
+ */
+export function useChequeTerms() {
+  return useQuery({
+    queryKey: shopKeys.chequeTerms,
+    staleTime: 60_000,
+    queryFn: async () => (await api.get<ChequeTerms>("/shop/cheque/terms")).data,
   });
 }
 

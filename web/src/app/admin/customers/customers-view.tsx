@@ -25,13 +25,13 @@ import {
   formatBasisPoints,
   formatJalaliShort,
   formatNumber,
-  formatToman,
   toPersianDigits,
 } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 import { CustomerDetailModal } from "./customer-modal";
 
+import { Money } from "@/components/ui/money";
 const th = "px-3 py-3 text-center font-medium whitespace-nowrap";
 const td = "px-3 py-3 text-center";
 
@@ -157,7 +157,7 @@ export function CustomersView() {
         />
         <Stat
           label="مجموع خرید همه"
-          value={summary ? formatToman(summary.total_purchase_rial) : "—"}
+          value={summary ? <Money rial={summary.total_purchase_rial} /> : "—"}
         />
         <Stat
           label="بدهکاران"
@@ -321,10 +321,10 @@ export function CustomersView() {
                     {formatNumber(customer.orders_count)}
                   </td>
                   <td className={td} data-numeric>
-                    {formatToman(customer.total_purchase_rial)}
+                    <Money rial={customer.total_purchase_rial} />
                     {customer.outstanding_rial > 0 && (
                       <span className="block text-xs text-red-600">
-                        بدهی: {formatToman(customer.outstanding_rial)}
+                        بدهی: <Money rial={customer.outstanding_rial} />
                       </span>
                     )}
                   </td>

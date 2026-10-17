@@ -23,8 +23,9 @@ import {
 } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
+import { formatJalaliShort, toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * نمای کانبان سفارش‌ها.
  *
@@ -496,7 +497,7 @@ function ArchiveDrawer({
                   </span>
 
                   <span className="w-28 shrink-0 text-end font-medium" data-numeric>
-                    {formatToman(order.total_rial)}
+                    <Money rial={order.total_rial} />
                   </span>
                 </button>
               ))}
@@ -604,7 +605,7 @@ function Card({
         <span className="flex-1" />
 
         <span className="shrink-0 text-xs font-bold" data-numeric>
-          {formatToman(order.total_rial)}
+          <Money rial={order.total_rial} />
         </span>
       </div>
 

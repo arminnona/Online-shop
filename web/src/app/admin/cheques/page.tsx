@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { formatJalaliShort, formatToman, toPersianDigits } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
+import { Money } from "@/components/ui/money";
 const BUCKETS: { key: ChequeBucket; label: string; tone: string }[] = [
   { key: "all", label: "همه نقدنشده", tone: "" },
   { key: "overdue", label: "معوق", tone: "text-red-700 dark:text-red-300" },
@@ -104,7 +105,7 @@ export default function AdminChequesPage() {
                 {stats === undefined ? "…" : toPersianDigits(stats.count)}
               </span>
               <span className="text-ink-muted block truncate text-xs" data-numeric>
-                {stats === undefined ? "" : formatToman(stats.total_rial)}
+                {stats === undefined ? "" : <Money rial={stats.total_rial} />}
               </span>
             </button>
           );
@@ -270,10 +271,10 @@ function ChequeRowView({
       </td>
 
       <td className="px-4 py-3" data-numeric>
-        {formatToman(row.amount_rial)}
+        <Money rial={row.amount_rial} />
         {bounced && (
           <span className="block text-xs text-red-700 dark:text-red-300">
-            مانده سفارش: {formatToman(row.order_outstanding_rial)}
+            مانده سفارش: <Money rial={row.order_outstanding_rial} />
           </span>
         )}
       </td>

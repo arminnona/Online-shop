@@ -4,65 +4,74 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
-import { ChequeTile } from "@/components/shop/cheque-rail";
+import { ChequeTile, chequeView } from "@/components/shop/cheque-rail";
 import { IconArrowLeft, IconWallet } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Pagination } from "@/components/ui/pagination";
 import { errorMessage } from "@/lib/api/errors";
 import { useChequeItems } from "@/lib/api/shop";
-import { useAuth } from "@/lib/auth";
 
 /**
  * فهرست کامل کالاهای قابل خرید چکی.
  *
- * **مسیرِ عمومی است ولی محتوایش نیست.** هر کسی می‌تواند آدرس را باز کند
- * — ولی سرور برای کسی که اجازه ندارد فهرست خالی و `is_visible: false`
- * می‌فرستد، و اینجا به‌جای فهرست، توضیح داده می‌شود چرا. بستن خودِ مسیر
- * بدتر بود: مشتریِ مجازی که لینک را ذخیره کرده و نشستش منقضی شده، به
- * صفحه ۴۰۴ می‌خورد و فکر می‌کرد قابلیت حذف شده.
+ * **مسیر عمومی است و محتوایش هم.** فهرست را همه می‌بینند؛ فقط عددِ
+ * قیمت چکی پشت شرط می‌ماند. پیش از این، مهمان اینجا یک صفحهٔ خالی
+ * می‌دید و نمی‌فهمید پشت این در چه هست.
  *
- * سه حالتِ «خالی» از هم جدا می‌شوند چون کار بعدیِ مشتری در هر کدام فرق
- * دارد: مهمان باید وارد شود، مشتریِ بدون اجازه باید تماس بگیرد، و
- * فهرستِ واقعاً خالی فقط منتظر کالاست.
+ * سه حالت از هم جدا می‌شوند چون **کار بعدیِ مشتری** در هر کدام فرق
+ * دارد: مهمان باید وارد شود، مشتریِ بدون اجازه باید شرایط را بخواند، و
+ * مشتریِ مجاز قیمت‌ها را می‌بیند.
  *
  * @see docs/LOYALTY_PLAN.md تصمیم ۴
  */
 export default function ChequePage() {
   const [page, setPage] = useState(1);
   const cheque = useChequeItems(page, 24);
-  const { user } = useAuth();
 
   const items = cheque.data?.items ?? [];
   const total = Number(cheque.data?.meta.total ?? 0);
-  const visible = cheque.data?.is_visible === true;
+  const view = chequeView(
+    cheque.data?.signed_in === true,
+    cheque.data?.can_see_prices === true,
+  );
 
   return (
     <div className="space-y-6">
       <Breadcrumbs trail={[{ label: "خانه", href: "/" }, { label: "خرید چکی" }]} />
 
       {/* همان پوستهٔ نوار صفحه اصلی، بدون ریل: عنوانش اینجا سرصفحهٔ صفحه است. */}
-      <section className="brand-wash flex items-center gap-3 rounded-3xl px-5 py-4 [--wash-ring:88px]">
+      <section className="brand-wash flex flex-wrap items-center gap-3 rounded-3xl px-5 py-4 [--wash-ring:88px]">
         <IconWallet className="size-7 shrink-0" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold">خرید چکی</h1>
           <p className="text-sm text-white/80">
             کالاهایی که می‌توانید با چک بخرید. قیمت‌های زیر، قیمت چکی‌اند.
           </p>
         </div>
+
+        <Link
+          href="/cheque/terms"
+          className="text-brand inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-xs font-bold transition hover:gap-2.5"
+        >
+          شرایط خرید چکی
+          <IconArrowLeft className="size-3.5" />
+        </Link>
       </section>
 
       {cheque.isError && <Alert tone="error">{errorMessage(cheque.error)}</Alert>}
 
+      {view !== "allowed" && <WhyNoPrices view={view} />}
+
       {cheque.isLoading ? (
         <TileGridSkeleton />
-      ) : !visible ? (
-        <NotAvailable signedIn={user !== null} />
+      ) : items.length === 0 ? (
+        <Alert tone="info">هنوز کالایی برای خرید چکی ثبت نشده است.</Alert>
       ) : (
         <div className="space-y-5">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
             {items.map((item) => (
               <li key={`${item.type}-${item.id}`} className="flex">
-                <ChequeTile item={item} />
+                <ChequeTile item={item} view={view} />
               </li>
             ))}
           </ul>
@@ -94,14 +103,14 @@ function TileGridSkeleton() {
   );
 }
 
-/** چرا فهرستی نیست، و کار بعدی چیست. */
-function NotAvailable({ signedIn }: { signedIn: boolean }) {
-  if (!signedIn) {
+/** چرا قیمت‌ها نیستند، و کار بعدی چیست. */
+function WhyNoPrices({ view }: { view: "guest" | "not-allowed" }) {
+  if (view === "guest") {
     return (
-      <Alert tone="info" title="برای دیدن کالاهای چکی وارد شوید">
+      <Alert tone="info" title="برای دیدن قیمت چکی وارد شوید">
         <p className="leading-7">
-          خرید چکی به گروه مشتری بستگی دارد، پس قیمت‌های چکی فقط پس از ورود نشان داده
-          می‌شوند.
+          قیمت چکی به گروه مشتری بستگی دارد، پس فقط پس از ورود نشان داده می‌شود. فهرست
+          کالاها را همین‌جا می‌بینید.
         </p>
 
         <Link
@@ -116,11 +125,20 @@ function NotAvailable({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <Alert tone="info" title="خرید چکی برای حساب شما فعال نیست">
+    <Alert tone="info" title="خرید چکی برای حساب شما هنوز فعال نیست">
       <p className="leading-7">
-        امکان خرید چکی به گروه مشتری و سابقه خرید بستگی دارد. برای بررسی شرایط، با
-        پشتیبانی تماس بگیرید.
+        خرید چکی با خرید کردن باز می‌شود: هر خرید امتیاز می‌دهد و هر پلهٔ امتیاز، سقف چک
+        بالاتری دارد. صفحهٔ شرایط نشان می‌دهد الان کجای این پله‌ها هستید و تا پلهٔ بعد
+        چقدر مانده.
       </p>
+
+      <Link
+        href="/cheque/terms"
+        className="bg-brand mt-3 inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold text-white transition hover:gap-3"
+      >
+        دیدن شرایط و محاسبه
+        <IconArrowLeft className="size-4" />
+      </Link>
     </Alert>
   );
 }

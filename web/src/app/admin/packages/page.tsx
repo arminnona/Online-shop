@@ -19,8 +19,9 @@ import {
   type PackageFilters,
 } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/auth";
-import { formatNumber, formatToman } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فهرست پکیج‌ها.
  *
@@ -146,7 +147,7 @@ export default function PackagesPage() {
                             .join(" + ")}
                     </td>
                     <td className="px-4 py-3" data-numeric>
-                      {formatToman(row.base_price_rial)}
+                      <Money rial={row.base_price_rial} />
                     </td>
                     <td className="px-4 py-3" data-numeric>
                       {/* ظرفیت صفر یعنی ناموجود، که باید به چشم بیاید. */}

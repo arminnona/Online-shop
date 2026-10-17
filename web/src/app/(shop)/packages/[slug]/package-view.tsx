@@ -19,8 +19,9 @@ import { Alert } from "@/components/ui/alert";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { useShopPackage, type ShopPackage } from "@/lib/api/shop";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * صفحه پکیج: اجزا و ظرفیت.
  *
@@ -112,10 +113,10 @@ export function PackageView({
                 {row.price_in_package_rial !== null && (
                   <span className="flex shrink-0 flex-col items-end text-sm" data-numeric>
                     <span className="text-ink-muted/70 text-xs line-through">
-                      {formatToman(row.catalog_price_rial)}
+                      <Money rial={row.catalog_price_rial} />
                     </span>
                     <span className="text-brand font-bold">
-                      {formatToman(row.price_in_package_rial)}
+                      <Money rial={row.price_in_package_rial} />
                     </span>
                   </span>
                 )}

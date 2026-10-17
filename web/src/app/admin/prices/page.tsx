@@ -17,8 +17,9 @@ import {
   type PricingFilters,
 } from "@/lib/api/pricing";
 import { useAuth } from "@/lib/auth";
-import { formatNumber, formatToman } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * فهرست قیمت‌ها و سقف‌ها.
  *
@@ -142,18 +143,18 @@ export default function PricesPage() {
                     </td>
 
                     <td className="px-4 py-3" data-numeric>
-                      {formatToman(row.base_price_rial)}
+                      <Money rial={row.base_price_rial} />
                     </td>
 
                     <td className="px-4 py-3" data-numeric>
                       <span className="font-medium">
-                        {formatToman(row.public_price_rial)}
+                        <Money rial={row.public_price_rial} />
                       </span>
 
                       {/* خط‌خوردگی فقط وقتی قیمت نهایی کمتر از پایه باشد. */}
                       {row.compare_at_rial !== null && (
                         <span className="text-ink-muted ms-2 text-xs line-through">
-                          {formatToman(row.compare_at_rial)}
+                          <Money rial={row.compare_at_rial} />
                         </span>
                       )}
                     </td>
@@ -162,7 +163,7 @@ export default function PricesPage() {
                       {row.credit_cap_per_unit_rial === null ? (
                         <span className="text-ink-muted">—</span>
                       ) : (
-                        formatToman(row.credit_cap_per_unit_rial)
+                        <Money rial={row.credit_cap_per_unit_rial} />
                       )}
                     </td>
 

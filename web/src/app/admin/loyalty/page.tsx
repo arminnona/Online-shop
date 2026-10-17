@@ -19,9 +19,10 @@ import {
   type LoyaltyLevel,
 } from "@/lib/api/loyalty";
 import { useAuth } from "@/lib/auth";
-import { formatNumber, formatToman } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
+import { Money } from "@/components/ui/money";
 /**
  * سطح‌های مشتری.
  *
@@ -98,7 +99,7 @@ function LevelsView() {
                     {level.cheque_limit_rial === 0 ? (
                       <span className="text-ink-muted text-xs">بدون چک</span>
                     ) : (
-                      formatToman(level.cheque_limit_rial)
+                      <Money rial={level.cheque_limit_rial} />
                     )}
                   </td>
                   <td className="px-4 py-3" data-numeric>

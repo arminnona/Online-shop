@@ -19,8 +19,9 @@ import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * صفحه پرداخت.
  *
@@ -161,7 +162,7 @@ export default function CheckoutPage() {
 
       {data.totals.below_minimum && (
         <Alert tone="warning">
-          حداقل مبلغ سفارش {formatToman(data.totals.min_total_rial)} است.
+          حداقل مبلغ سفارش <Money rial={data.totals.min_total_rial} /> است.
         </Alert>
       )}
 
@@ -280,14 +281,14 @@ export default function CheckoutPage() {
                     <div className="flex items-baseline justify-between gap-2">
                       <dt className="font-medium">مبلغ چک</dt>
                       <dd className="text-brand-fg font-bold" data-numeric>
-                        {formatToman(chequePortion)}
+                        <Money rial={chequePortion} />
                       </dd>
                     </div>
                     {!chequeOnly && <Row label="مبلغ نقدی" rial={cashPortion} />}
                     <div className="border-line flex items-baseline justify-between border-t pt-2">
                       <dt className="font-medium">جمع کل با قیمت چکی</dt>
                       <dd className="text-brand-fg font-bold" data-numeric>
-                        {formatToman(chequeTotal)}
+                        <Money rial={chequeTotal} />
                       </dd>
                     </div>
                   </dl>
@@ -336,7 +337,7 @@ export default function CheckoutPage() {
                 {isCheque ? "جمع با قیمت چکی" : "قابل پرداخت"}
               </dt>
               <dd className="text-brand-fg text-lg font-bold" data-numeric>
-                {formatToman(isCheque ? chequeTotal : data.totals.total_rial)}
+                <Money rial={isCheque ? chequeTotal : data.totals.total_rial} />
               </dd>
             </div>
           </dl>
@@ -390,7 +391,9 @@ function Row({ label, rial }: { label: string; rial: number }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <dt className="text-ink-muted">{label}</dt>
-      <dd data-numeric>{formatToman(rial)}</dd>
+      <dd data-numeric>
+        <Money rial={rial} />
+      </dd>
     </div>
   );
 }

@@ -3,9 +3,10 @@
 import { Alert } from "@/components/ui/alert";
 import type { ChequeQuote } from "@/lib/api/cart";
 import { cn } from "@/lib/cn";
-import { formatToman, toPersianDigits } from "@/lib/format";
+import { toPersianDigits } from "@/lib/format";
 import { usePaymentMode, type PaymentMode } from "@/lib/payment-mode";
 
+import { Money } from "@/components/ui/money";
 /**
  * گزینه‌های خرید چکی از روی `cheque` سبد/پرداخت.
  *
@@ -57,7 +58,7 @@ export function ChequeReasonNote({ cheque }: { cheque: ChequeQuote }) {
     return (
       <Alert tone="warning">
         {cheque.limit_rial > 0 ? "سقف چک شما تمام شده است." : "سقف چک ندارید."} سقف
-        باقی‌مانده: {formatToman(cheque.available_limit_rial)}
+        باقی‌مانده: <Money rial={cheque.available_limit_rial} />
       </Alert>
     );
   }
@@ -135,7 +136,7 @@ export function PaymentModeSwitch({
             <li>
               سقف باقی‌مانده چک شما:{" "}
               <span className="text-ink font-medium" data-numeric>
-                {formatToman(cheque.available_limit_rial)}
+                <Money rial={cheque.available_limit_rial} />
               </span>
             </li>
             {cheque.max_cheque_days !== null && (

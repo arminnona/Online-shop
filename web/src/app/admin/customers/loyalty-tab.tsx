@@ -20,9 +20,10 @@ import {
 } from "@/lib/api/loyalty";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatJalaliDateTime, formatNumber, formatToman } from "@/lib/format";
+import { formatJalaliDateTime, formatNumber } from "@/lib/format";
 import { parseNumberInput } from "@/lib/number-input";
 
+import { Money } from "@/components/ui/money";
 function Info({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="plain-surface rounded-xl p-3 text-center">
@@ -140,7 +141,7 @@ function Summary({ summary }: { summary: CustomerLoyaltySummary }) {
           value={
             summary.effective_cheque_limit_rial === 0
               ? "بدون چک"
-              : formatToman(summary.effective_cheque_limit_rial)
+              : <Money rial={summary.effective_cheque_limit_rial} />
           }
         />
         <Info
@@ -150,7 +151,7 @@ function Summary({ summary }: { summary: CustomerLoyaltySummary }) {
               ? "ندارد"
               : summary.cheque_limit_override_rial === 0
                 ? "ممنوع"
-                : formatToman(summary.cheque_limit_override_rial)
+                : <Money rial={summary.cheque_limit_override_rial} />
           }
         />
       </div>

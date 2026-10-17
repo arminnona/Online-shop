@@ -20,10 +20,11 @@ import {
   type StockRow,
 } from "@/lib/api/inventory";
 import { useAuth } from "@/lib/auth";
-import { formatJalaliDateTime, formatNumber, formatToman } from "@/lib/format";
+import { formatJalaliDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
+import { Money } from "@/components/ui/money";
 /**
  * انبار: موجودی، رسیدها و حرکت‌ها.
  *
@@ -189,7 +190,7 @@ function StockView() {
                   </td>
 
                   <td className="px-4 py-3" data-numeric>
-                    {formatToman(row.value_rial)}
+                    <Money rial={row.value_rial} />
                   </td>
 
                   <td className="px-4 py-3 text-end">
@@ -274,7 +275,7 @@ function ReceiptsView() {
                   {formatNumber(row.total_qty)}
                 </td>
                 <td className="px-4 py-3" data-numeric>
-                  {formatToman(row.total_cost_rial)}
+                  <Money rial={row.total_cost_rial} />
                 </td>
                 <td className="text-ink-muted px-4 py-3">{row.created_by_name ?? "—"}</td>
                 <td className="text-ink-muted px-4 py-3">{row.note ?? "—"}</td>

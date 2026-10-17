@@ -6,8 +6,9 @@ import { Alert } from "@/components/ui/alert";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { errorMessage } from "@/lib/api/errors";
 import { useProducts, type Category } from "@/lib/api/catalog";
-import { formatNumber, formatToman } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 const LIMIT = 8;
 
 /** کالاهای دسته (شامل زیرمجموعه‌ها، طبق فیلتر سرور). */
@@ -73,7 +74,7 @@ export function CategoryProducts({
                   {row.sku}
                 </span>
                 <span className="text-sm" data-numeric>
-                  {formatToman(row.base_price_rial)}
+                  <Money rial={row.base_price_rial} />
                 </span>
                 <Badge tone={statusTone(row.status)}>{row.status_label}</Badge>
               </li>

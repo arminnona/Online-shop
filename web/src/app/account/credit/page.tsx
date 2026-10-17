@@ -5,8 +5,9 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useWallet, type CreditEntryRow } from "@/lib/api/account";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBasisPoints, formatJalaliShort, formatToman } from "@/lib/format";
+import { formatBasisPoints, formatJalaliShort } from "@/lib/format";
 
+import { Money } from "@/components/ui/money";
 /**
  * کیف اعتبار.
  *
@@ -61,14 +62,14 @@ export default function CreditPage() {
           </div>
 
           <p className="text-2xl leading-tight font-bold sm:text-4xl" data-numeric>
-            {formatToman(data?.available_rial ?? 0)}
+            <Money rial={data?.available_rial ?? 0} />
           </p>
 
           <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t-2 border-white/10 pt-4 text-sm">
             <div>
               <dt className="text-xs text-white/70">در انتظار</dt>
               <dd className="font-bold" data-numeric>
-                {formatToman(data?.pending_rial ?? 0)}
+                <Money rial={data?.pending_rial ?? 0} />
               </dd>
             </div>
 
@@ -142,7 +143,7 @@ function Row({ entry }: { entry: CreditEntryRow }) {
         }
         data-numeric
       >
-        {formatToman(entry.amount_rial)}
+        <Money rial={entry.amount_rial} />
       </span>
     </li>
   );

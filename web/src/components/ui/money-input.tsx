@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { inputClass } from "@/components/ui/field";
 import { formatNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
+import { TomanSign } from "@/components/ui/money";
 
 /**
  * ورودی مبلغ، به **تومان**.
@@ -62,8 +63,9 @@ export function MoneyInput({
         onBlur={() => setRaw(null)}
       />
 
-      <span className="text-ink-muted pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs">
-        تومان
+      <span className="text-ink-muted pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm">
+        <TomanSign />
+        <span className="sr-only">تومان</span>
       </span>
     </div>
   );
