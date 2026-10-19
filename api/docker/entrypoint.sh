@@ -74,13 +74,13 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
 fi
 
 # ─── ۴. کش در حالت production ─────────────────────────────────────────
-if [ "${APP_ENV:-production}" = "production" ]; then
+# هر محیطی جز local (مثل staging تست بار) همین بهینه‌سازی‌ها را می‌خواهد؛ بدون
+# کش کانفیگ و مسیر و opcache بی‌بازبینی، هر درخواست چند برابر کندتر می‌شود.
+if [ "${APP_ENV:-production}" != "local" ]; then
 	log "ساخت کش کانفیگ، مسیرها و رویدادها"
 	php artisan config:cache --no-interaction
 	php artisan route:cache --no-interaction
 	php artisan event:cache --no-interaction
-	# کد داخل ایمیج ثابت است، پس بررسی تغییر فایل لازم نیست.
-	echo 'opcache.validate_timestamps=0' > /usr/local/etc/php/conf.d/99-opcache-prod.ini 2>/dev/null || true
 else
 	php artisan config:clear --no-interaction || true
 	php artisan route:clear --no-interaction || true

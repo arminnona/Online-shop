@@ -76,8 +76,12 @@ ENV APP_ENV=production
 COPY --from=vendor /app/vendor ./vendor
 COPY . .
 
-RUN composer dump-autoload --no-dev --optimize --classmap-authoritative \
-    && php artisan package:discover --ansi \
+# کد داخل ایمیج ثابت است، پس opcache فایل را دوباره نمی‌خواند. این را باید هنگام
+# build نوشت: entrypoint با www-data اجرا می‌شود و به conf.d دسترسی نوشتن ندارد.
+RUN echo "opcache.validate_timestamps=0" > /usr/local/etc/php/conf.d/99-opcache-prod.ini \
+    && APP_ENV=build composer dump-autoload --no-dev --optimize --classmap-authoritative \
+    && APP_ENV=build php artisan package:discover --ansi \
+    && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/frankenphp-worker.php \
     && mkdir -p storage/framework/cache/data \
                 storage/framework/sessions \
                 storage/framework/views \
@@ -91,3 +95,14 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD php -r 'exit(@file_get_contents("http://127.0.0.1:8080/api/v1/health") === false ? 1 : 0);'
 
 USER www-data
+
+# ─── اجرای سریع: FrankenPHP در حالت worker (Octane) ───────────────────
+# لاراول یک بار بالا می‌آید و بین درخواست‌ها زنده می‌ماند؛ بدون این، هر
+# درخواست ~۱۰۰ms فقط صرف راه‌اندازی دوبارهٔ فریم‌ورک می‌شود (اندازه‌گیری
+# در loadtest/). worker و scheduler فرمان خودشان را دارند و تحت تأثیر نیستند.
+#
+#   OCTANE_WORKERS      تعداد worker؛ پیش‌فرض auto (به‌تعداد هسته)
+#   OCTANE_MAX_REQUESTS بعد از این تعداد درخواست worker دوباره ساخته می‌شود
+#                       (سد نشت حافظه)
+ENV OCTANE_SERVER=frankenphp
+CMD ["sh", "-c", "exec php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8080 --workers=${OCTANE_WORKERS:-auto} --max-requests=${OCTANE_MAX_REQUESTS:-500} --no-interaction"]

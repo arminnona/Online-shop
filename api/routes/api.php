@@ -78,17 +78,23 @@ Route::prefix('v1')->group(function (): void {
              | محدودیت نرخ دو لایه دارد: اینجا روی IP، تا یک ربات نتواند
              | صدها شماره را امتحان کند؛ و در OtpService روی شماره، طبق
              | SPEC بخش ۱.
+             |
+             | **پارامتر سوم `throttle` (نام سطل) را حذف نکنید.** بدون آن، همهٔ
+             | مسیرهای `throttle:N,1` برای یک IP (یا یک کاربر) **یک شمارنده
+             | مشترک** دارند و سقف هر مسیر با شمارندهٔ همه سنجیده می‌شود: کاربری
+             | که ده درخواست کاتالوگ زده بود، موقع ورود ۴۲۹ می‌گرفت. با نام
+             | جدا، هر مسیر سطل خودش را دارد (تست بار نقطهٔ شکست آن را نشان داد).
              */
             Route::post('otp/request', [AuthController::class, 'requestOtp'])
-                ->middleware('throttle:10,1')
+                ->middleware('throttle:10,1,otp-request')
                 ->name('otp.request');
 
             Route::post('otp/verify', [AuthController::class, 'verifyOtp'])
-                ->middleware('throttle:20,1')
+                ->middleware('throttle:20,1,otp-verify')
                 ->name('otp.verify');
 
             Route::post('login', [AuthController::class, 'login'])
-                ->middleware('throttle:10,1')
+                ->middleware('throttle:10,1,login')
                 ->name('login');
 
             Route::post('logout', [AuthController::class, 'logout'])
@@ -106,7 +112,9 @@ Route::prefix('v1')->group(function (): void {
          | بدون `auth`: مهمان هم جشنواره را می‌بیند، با قیمت گروه پیش‌فرض.
          | اگر کاربر وارد باشد، کوکی Sanctum خودش گروهش را می‌رساند.
          */
-        Route::get('festival', FestivalController::class)->name('festival');
+        Route::get('festival', FestivalController::class)
+            ->middleware('shop.cache:30,group')
+            ->name('festival');
 
         /*
          | بخش «خرید چکی» — هم نوار صفحه اصلی و هم فهرست کامل.
@@ -117,7 +125,7 @@ Route::prefix('v1')->group(function (): void {
          | باشد گروه مشتری را می‌رساند و اگر نباشد صفحه نباید بشکند.
          */
         Route::get('cheque', ChequeShopController::class)
-            ->middleware('throttle:120,1')
+            ->middleware('throttle:120,1,cheque')
             ->name('cheque');
 
         /*
@@ -128,7 +136,7 @@ Route::prefix('v1')->group(function (): void {
          | مشتری در پاسخ فقط وقتی پر می‌شود که نشستی باشد.
          */
         Route::get('cheque/terms', ChequeTermsController::class)
-            ->middleware('throttle:60,1')
+            ->middleware('throttle:60,1,cheque-terms')
             ->name('cheque.terms');
 
         /*
@@ -139,28 +147,36 @@ Route::prefix('v1')->group(function (): void {
          | اختیاری دارند — اگر کوکی نشست بیاید، قیمت گروه همان مشتری
          | اعمال می‌شود.
          */
-        Route::middleware('throttle:120,1')->group(function (): void {
-            Route::get('brand', [CatalogController::class, 'brand'])->name('brand');
-            Route::get('home', [CatalogController::class, 'home'])->name('home');
-            Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
-            Route::get('categories/{slug}', [CatalogController::class, 'category'])->name('category');
-            Route::get('products/{slug}', [CatalogController::class, 'product'])->name('product');
-            Route::get('packages/{slug}', [CatalogController::class, 'package'])->name('package');
+        Route::middleware('throttle:120,1,catalog')->group(function (): void {
+            // کش کوتاه‌مدت؛ دامنهٔ هر مسیر در CacheShopResponse توضیح داده شده.
+            Route::get('brand', [CatalogController::class, 'brand'])
+                ->middleware('shop.cache:60,any')->name('brand');
+            Route::get('home', [CatalogController::class, 'home'])
+                ->middleware('shop.cache:30,group')->name('home');
+            Route::get('categories', [CatalogController::class, 'categories'])
+                ->middleware('shop.cache:60,any')->name('categories');
+            Route::get('categories/{slug}', [CatalogController::class, 'category'])
+                ->middleware('shop.cache:30,group')->name('category');
+            Route::get('products/{slug}', [CatalogController::class, 'product'])
+                ->middleware('shop.cache:30,guest')->name('product');
+            Route::get('packages/{slug}', [CatalogController::class, 'package'])
+                ->middleware('shop.cache:30,guest')->name('package');
 
             Route::get('products/{slug}/reviews', [ShopReviewController::class, 'product'])
-                ->name('products.reviews');
+                ->middleware('shop.cache:30,guest')->name('products.reviews');
 
             Route::get('packages/{slug}/reviews', [ShopReviewController::class, 'package'])
-                ->name('packages.reviews');
-            Route::get('payment-info', [CatalogController::class, 'paymentInfo'])->name('payment-info');
+                ->middleware('shop.cache:30,guest')->name('packages.reviews');
+            Route::get('payment-info', [CatalogController::class, 'paymentInfo'])
+                ->middleware('shop.cache:60,group')->name('payment-info');
         });
 
         Route::get('search/suggest', [CatalogController::class, 'suggest'])
-            ->middleware(['throttle:90,1', 'search.limit'])
+            ->middleware(['throttle:240,1,suggest', 'search.limit', 'shop.cache:20,group'])
             ->name('search.suggest');
 
         Route::get('search', [CatalogController::class, 'search'])
-            ->middleware(['throttle:60,1', 'search.limit'])
+            ->middleware(['throttle:120,1,search', 'search.limit', 'shop.cache:20,group'])
             ->name('search');
 
         /*
@@ -202,7 +218,7 @@ Route::prefix('v1')->group(function (): void {
                  | محدودیت نرخ همین حالا جلوی بیشترش را می‌گیرد.
                  */
                 Route::post('/', [CheckoutController::class, 'place'])
-                    ->middleware('throttle:20,1')
+                    ->middleware('throttle:20,1,checkout')
                     ->name('place');
             });
 
@@ -225,12 +241,12 @@ Route::prefix('v1')->group(function (): void {
                 Route::get('{order}', [AccountOrderController::class, 'show'])->name('show');
 
                 Route::post('{order}/payments', [AccountOrderController::class, 'pay'])
-                    ->middleware('throttle:30,1')
+                    ->middleware('throttle:30,1,order-pay')
                     ->name('pay');
 
                 // چک + پرداخت نقدی با یک کلیک، اتمیک.
                 Route::post('{order}/payments/batch', [AccountOrderController::class, 'payBatch'])
-                    ->middleware('throttle:30,1')
+                    ->middleware('throttle:30,1,order-pay-batch')
                     ->name('pay-batch');
 
                 Route::get('{order}/payments/{payment}/document', [AccountOrderController::class, 'paymentDocument'])
@@ -278,11 +294,11 @@ Route::prefix('v1')->group(function (): void {
             Route::prefix('tickets')->name('tickets.')->group(function (): void {
                 Route::get('/', [AccountTicketController::class, 'index'])->name('index');
                 Route::post('/', [AccountTicketController::class, 'store'])
-                    ->middleware('throttle:10,1')
+                    ->middleware('throttle:10,1,ticket-create')
                     ->name('store');
                 Route::get('{ticket}', [AccountTicketController::class, 'show'])->name('show');
                 Route::post('{ticket}/messages', [AccountTicketController::class, 'reply'])
-                    ->middleware('throttle:30,1')
+                    ->middleware('throttle:30,1,ticket-reply')
                     ->name('reply');
                 Route::post('{ticket}/close', [AccountTicketController::class, 'close'])->name('close');
                 Route::get('{ticket}/messages/{message}/attachment', [AccountTicketController::class, 'attachment'])
@@ -501,7 +517,7 @@ Route::prefix('v1')->group(function (): void {
             });
 
             // ─── ورود و خروج اکسل ───────────────────────────────────
-            Route::prefix('excel')->name('excel.')->middleware('throttle:30,1')->group(function (): void {
+            Route::prefix('excel')->name('excel.')->middleware('throttle:30,1,excel')->group(function (): void {
                 Route::get('products', [ExcelController::class, 'exportProducts'])
                     ->middleware('permission:catalog.view')
                     ->name('products.export');
@@ -575,7 +591,7 @@ Route::prefix('v1')->group(function (): void {
                     ->name('index');
 
                 Route::get('export', [CustomerController::class, 'export'])
-                    ->middleware(['permission:customers.view', 'throttle:20,1'])
+                    ->middleware(['permission:customers.view', 'throttle:20,1,customers-view'])
                     ->name('export');
 
                 Route::get('group-options', [CustomerController::class, 'groupOptions'])
@@ -591,7 +607,7 @@ Route::prefix('v1')->group(function (): void {
                     ->name('update');
 
                 Route::put('{customer}/password', [CustomerController::class, 'setPassword'])
-                    ->middleware(['permission:customers.edit', 'throttle:20,1'])
+                    ->middleware(['permission:customers.edit', 'throttle:20,1,customers-edit'])
                     ->name('password');
 
                 Route::get('{customer}/credit', [CreditController::class, 'ledger'])
@@ -600,7 +616,7 @@ Route::prefix('v1')->group(function (): void {
             });
 
             // ─── گزارش‌ها ────────────────────────────────────────────
-            Route::prefix('reports')->name('reports.')->middleware('throttle:60,1')->group(function (): void {
+            Route::prefix('reports')->name('reports.')->middleware('throttle:60,1,reports')->group(function (): void {
                 // ارزش موجودی به تفکیک مالک (همان خروجی stock/by-owner).
                 Route::get('inventory', [StockController::class, 'byOwner'])
                     ->middleware(['permission:reports.inventory', 'permission:inventory.view_costs'])

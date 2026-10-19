@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\ApiException;
+use App\Http\Middleware\CacheShopResponse;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\LimitSearchTerm;
 use App\Support\ApiResponse;
@@ -54,6 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'search.limit' => LimitSearchTerm::class,
+            'shop.cache' => CacheShopResponse::class,
         ]);
 
         /*

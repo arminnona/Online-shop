@@ -252,4 +252,12 @@ return [
         'driver' => env('SMS_DRIVER', 'log'),
     ],
 
+    /*
+    | کش کوتاه‌مدت پاسخ‌های عمومی کاتالوگ (CacheShopResponse). برای خاموش کردن:
+    | SHOP_RESPONSE_CACHE=false
+    */
+    'response_cache' => [
+        'enabled' => (bool) env('SHOP_RESPONSE_CACHE', true),
+    ],
+
 ];

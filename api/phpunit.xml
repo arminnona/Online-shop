@@ -46,6 +46,8 @@
         <server name="DB_DATABASE" value="medshop_test" force="true"/>
 
         <server name="CACHE_STORE" value="array" force="true"/>
+        <!-- کش پاسخ کاتالوگ در تست‌های عادی خاموش است تا داده بین دو درخواست یک تست کهنه نشود؛ تستِ خودش روشنش می‌کند. -->
+        <server name="SHOP_RESPONSE_CACHE" value="false" force="true"/>
         <server name="SESSION_DRIVER" value="array" force="true"/>
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="MAIL_MAILER" value="array" force="true"/>

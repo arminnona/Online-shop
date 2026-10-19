@@ -164,6 +164,21 @@ services:
       # ترتیب حروف فارسی و تاریخ درست
       LANG: fa_IR.utf8
       POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    # پیش‌فرض‌های postgres برای یک ماشین ۱۲۸ مگابایتی‌اند. این مقدارها برای
+    # سروری با چند گیگابایت رم (روی SSD) مناسب‌اند؛ روی سرور خیلی کوچک
+    # PG_SHARED_BUFFERS و PG_CACHE_SIZE را در .env کم کنید.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_CACHE_SIZE:-768MB}
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=200
+      - -c
+      - random_page_cost=1.1
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro

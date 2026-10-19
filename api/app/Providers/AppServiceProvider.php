@@ -22,6 +22,7 @@ use App\Models\Product;
 use App\Models\TicketMessage;
 use App\Models\User;
 use App\Support\Settings;
+use App\Support\ShopCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -76,6 +77,9 @@ class AppServiceProvider extends ServiceProvider
         $this->configureUrls();
         $this->configureAuthorization();
         $this->configureAdminBotNotifications();
+
+        // تغییر کاتالوگ، کش پاسخ‌های عمومی را کهنه می‌کند.
+        ShopCache::listen();
     }
 
     /**
