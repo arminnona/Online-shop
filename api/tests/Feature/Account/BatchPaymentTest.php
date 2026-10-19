@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Payments\PayBatch;
 use App\Domain\Payments\PaymentDocument;
+use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Payments\RecordPayment;
+use App\Domain\Payments\ReviewPayment;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\Payment;
@@ -24,7 +27,7 @@ use function Tests\Feature\Ordering\placeTestOrder;
 /**
  * ثبت هم‌زمان چک و پرداخت نقدی با یک کلیک (اتمیک).
  *
- * @see \App\Domain\Payments\PayBatch
+ * @see PayBatch
  */
 beforeEach(function (): void {
     $this->withCredentials();
@@ -190,7 +193,7 @@ it('rejects a duplicate sayad id without storing the cash side', function (): vo
     $order = ($this->mixed)();
     $other = makeChequeOrder(placeTestOrder()['order']);
     $other->group->update(['allow_cheque' => true]);
-    app(RecordPayment::class)($other->fresh(), App\Domain\Payments\PaymentMethod::Cheque, [
+    app(RecordPayment::class)($other->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 1_000_000,
         'cheque_number' => '9',
         'cheque_sayad_id' => '1234567890123456',
@@ -214,13 +217,13 @@ it('reopens only the cheque side after a rejected cheque', function (): void {
     $order = ($this->mixed)();
     $record = app(RecordPayment::class);
 
-    $cash = $record($order->fresh(), App\Domain\Payments\PaymentMethod::Receipt, ['amount_rial' => 6_000_000]);
-    $cheque = $record($order->fresh(), App\Domain\Payments\PaymentMethod::Cheque, [
+    $cash = $record($order->fresh(), PaymentMethod::Receipt, ['amount_rial' => 6_000_000]);
+    $cheque = $record($order->fresh(), PaymentMethod::Cheque, [
         'amount_rial' => 4_000_000,
         'cheque_number' => '77',
         'cheque_due_date' => now()->addDays(10)->toDateString(),
     ]);
-    app(App\Domain\Payments\ReviewPayment::class)->reject($cheque, 'تست');
+    app(ReviewPayment::class)->reject($cheque, 'تست');
 
     expect($order->fresh()->chequeDueRial())->toBe(4_000_000)
         ->and($order->fresh()->cashDueRial())->toBe(0);

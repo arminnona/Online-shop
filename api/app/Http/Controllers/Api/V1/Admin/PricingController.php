@@ -298,7 +298,7 @@ class PricingController extends Controller
     /**
      * بدون کلید `festival` برای کاربر بی‌دسترسی یعنی «دست نزده»، نه «حذف».
      *
-     * @param array<string, mixed> $payload
+     * @param  array<string, mixed>  $payload
      */
     private function festivalChanged(Model $item, PricingRequest $request, array $payload): bool
     {

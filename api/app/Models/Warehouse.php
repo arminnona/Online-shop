@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
 use Database\Factories\WarehouseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use RuntimeException;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
  * انبار. در این نسخه یک ردیف دارد و در رابط کاربری دیده نمی‌شود.
@@ -23,10 +23,10 @@ use RuntimeException;
  */
 class Warehouse extends Model
 {
-    use LogsActivity;
-
     /** @use HasFactory<WarehouseFactory> */
     use HasFactory;
+
+    use LogsActivity;
 
     /** @var array<string, mixed> */
     protected $attributes = [

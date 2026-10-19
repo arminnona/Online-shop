@@ -115,7 +115,11 @@ export default function PartnersPage() {
                   </td>
 
                   <td className="px-4 py-3" data-numeric>
-                    {balanceOf(owner.id) !== null ? <Money rial={balanceOf(owner.id) ?? 0} /> : "—"}
+                    {balanceOf(owner.id) !== null ? (
+                      <Money rial={balanceOf(owner.id) ?? 0} />
+                    ) : (
+                      "—"
+                    )}
                   </td>
 
                   <td className="px-4 py-3">
@@ -129,7 +133,11 @@ export default function PartnersPage() {
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       {canSettle && (
-                        <Button variant="ghost" size="sm" onClick={() => setSettlingOwner(owner)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSettlingOwner(owner)}
+                        >
                           تسویه
                         </Button>
                       )}
@@ -221,7 +229,16 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
       : undefined;
 
   return (
-    <Modal open title={`تسویه با «${owner.name}»`} onClose={onClose} footer={<Button variant="secondary" onClick={onClose}>بستن</Button>}>
+    <Modal
+      open
+      title={`تسویه با «${owner.name}»`}
+      onClose={onClose}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          بستن
+        </Button>
+      }
+    >
       <div className="space-y-6">
         {detail.isLoading ? (
           <LoadingBlock />
@@ -230,15 +247,21 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
             <div className="grid grid-cols-3 gap-3 text-center text-sm">
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">سود کسب‌شده</div>
-                <div className="mt-1 font-bold"><Money rial={detail.data.balance.earned_rial} /></div>
+                <div className="mt-1 font-bold">
+                  <Money rial={detail.data.balance.earned_rial} />
+                </div>
               </div>
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">تسویه‌شده</div>
-                <div className="mt-1 font-bold"><Money rial={detail.data.balance.settled_rial} /></div>
+                <div className="mt-1 font-bold">
+                  <Money rial={detail.data.balance.settled_rial} />
+                </div>
               </div>
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">مانده طلب</div>
-                <div className="mt-1 font-bold"><Money rial={detail.data.balance.balance_rial} /></div>
+                <div className="mt-1 font-bold">
+                  <Money rial={detail.data.balance.balance_rial} />
+                </div>
               </div>
             </div>
           )
@@ -267,20 +290,35 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
 
             <Field label="روش">
               {(props) => (
-                <input {...props} className={inputClass} value={method} onChange={(event) => setMethod(event.target.value)} />
+                <input
+                  {...props}
+                  className={inputClass}
+                  value={method}
+                  onChange={(event) => setMethod(event.target.value)}
+                />
               )}
             </Field>
           </div>
 
           <Field label="شماره پیگیری">
             {(props) => (
-              <input {...props} className={inputClass} value={reference} onChange={(event) => setReference(event.target.value)} />
+              <input
+                {...props}
+                className={inputClass}
+                value={reference}
+                onChange={(event) => setReference(event.target.value)}
+              />
             )}
           </Field>
 
           <Field label="دلیل / توضیح">
             {(props) => (
-              <input {...props} className={inputClass} value={reason} onChange={(event) => setReason(event.target.value)} />
+              <input
+                {...props}
+                className={inputClass}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
             )}
           </Field>
 
@@ -317,9 +355,17 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
         {detail.data !== undefined && detail.data.settlements.length > 0 && (
           <div className="divide-line border-line max-h-56 divide-y overflow-y-auto rounded-xl border text-sm">
             {detail.data.settlements.map((settlement) => (
-              <div key={settlement.id} className="flex items-center justify-between px-3 py-2">
-                <span className="text-ink-muted text-xs">{settlement.reason ?? settlement.method ?? "—"}</span>
-                <span className={settlement.amount_rial < 0 ? "text-red-600" : ""} data-numeric>
+              <div
+                key={settlement.id}
+                className="flex items-center justify-between px-3 py-2"
+              >
+                <span className="text-ink-muted text-xs">
+                  {settlement.reason ?? settlement.method ?? "—"}
+                </span>
+                <span
+                  className={settlement.amount_rial < 0 ? "text-red-600" : ""}
+                  data-numeric
+                >
                   <Money rial={settlement.amount_rial} />
                 </span>
               </div>
@@ -352,7 +398,8 @@ function OwnerForm({ owner, onClose }: { owner: Owner | null; onClose: () => voi
   // خالی یعنی «بدون درصد»؛ پر ولی نامعتبر یعنی خطا، نه صفر.
   const percentValue = percent.trim() === "" ? null : parseNumberInput(percent);
   const percentInvalid =
-    percent.trim() !== "" && (percentValue === null || percentValue < 0 || percentValue > 100);
+    percent.trim() !== "" &&
+    (percentValue === null || percentValue < 0 || percentValue > 100);
   const percentError =
     tried && percentInvalid ? "درصد را عددی بین ۰ تا ۱۰۰ وارد کنید." : undefined;
 
@@ -439,7 +486,10 @@ function OwnerForm({ owner, onClose }: { owner: Owner | null; onClose: () => voi
           }
           error={
             percentError ??
-            fieldError(save.error, isCore ? "core_share_percent" : "commission_rate_percent")
+            fieldError(
+              save.error,
+              isCore ? "core_share_percent" : "commission_rate_percent",
+            )
           }
         >
           {(props) => (

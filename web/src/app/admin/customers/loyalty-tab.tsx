@@ -139,19 +139,23 @@ function Summary({ summary }: { summary: CustomerLoyaltySummary }) {
         <Info
           label="سقف چک مؤثر"
           value={
-            summary.effective_cheque_limit_rial === 0
-              ? "بدون چک"
-              : <Money rial={summary.effective_cheque_limit_rial} />
+            summary.effective_cheque_limit_rial === 0 ? (
+              "بدون چک"
+            ) : (
+              <Money rial={summary.effective_cheque_limit_rial} />
+            )
           }
         />
         <Info
           label="override سقف چک"
           value={
-            summary.cheque_limit_override_rial === null
-              ? "ندارد"
-              : summary.cheque_limit_override_rial === 0
-                ? "ممنوع"
-                : <Money rial={summary.cheque_limit_override_rial} />
+            summary.cheque_limit_override_rial === null ? (
+              "ندارد"
+            ) : summary.cheque_limit_override_rial === 0 ? (
+              "ممنوع"
+            ) : (
+              <Money rial={summary.cheque_limit_override_rial} />
+            )
           }
         />
       </div>

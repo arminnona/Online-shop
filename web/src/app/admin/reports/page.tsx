@@ -83,9 +83,7 @@ export default function ReportsPage() {
         ))}
       </nav>
 
-      {tab === null && (
-        <Alert tone="warning">به هیچ‌یک از گزارش‌ها دسترسی ندارید.</Alert>
-      )}
+      {tab === null && <Alert tone="warning">به هیچ‌یک از گزارش‌ها دسترسی ندارید.</Alert>}
 
       {tab !== null && tab !== "outstanding" && (
         <div className="plain-surface flex flex-wrap items-end gap-3 rounded-2xl p-4">
@@ -126,7 +124,12 @@ function ExportButton({
   const request = reportExportRequest(path, range, extra);
 
   return (
-    <DownloadButton variant="secondary" size="sm" path={request.path} query={request.query}>
+    <DownloadButton
+      variant="secondary"
+      size="sm"
+      path={request.path}
+      query={request.query}
+    >
       خروجی اکسل
     </DownloadButton>
   );

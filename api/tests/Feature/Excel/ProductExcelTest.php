@@ -7,6 +7,9 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
 use Database\Seeders\UnitSeeder;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * ورود و خروج اکسل محصولات — SPEC بخش ۱۸.
@@ -36,10 +39,10 @@ it('round-trips products through export and import', function (): void {
     file_put_contents($path, ob_get_clean());
 
     // ویرایش قیمت از همان فایل خروجی.
-    $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+    $spreadsheet = IOFactory::load($path);
     $sheet = $spreadsheet->getActiveSheet();
     $sheet->setCellValue('E2', 2_500_000);
-    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+    (new Xlsx($spreadsheet))->save($path);
 
     $result = $excel->import($path);
 
@@ -58,11 +61,11 @@ it('creates a new product from a row without a known sku', function (): void {
     $excel = app(ProductSpreadsheet::class);
 
     $path = sys_get_temp_dir().'/products_new.xlsx';
-    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+    $spreadsheet = new Spreadsheet;
     $sheet = $spreadsheet->getActiveSheet();
     $sheet->fromArray(['sku', 'name', 'category', 'unit', 'base_price_rial', 'status', 'is_tax_exempt', 'low_stock_threshold', 'brand'], null, 'A1');
     $sheet->fromArray(['', 'محصول نو', $category->name, $unit->name, 3_000_000, 'active', 0, 5, ''], null, 'A2');
-    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+    (new Xlsx($spreadsheet))->save($path);
 
     $result = $excel->import($path);
 
@@ -78,11 +81,11 @@ it('reports a clear error for an unknown category instead of failing the whole f
     $excel = app(ProductSpreadsheet::class);
 
     $path = sys_get_temp_dir().'/products_bad.xlsx';
-    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+    $spreadsheet = new Spreadsheet;
     $sheet = $spreadsheet->getActiveSheet();
     $sheet->fromArray(['sku', 'name', 'category', 'unit', 'base_price_rial'], null, 'A1');
     $sheet->fromArray(['', 'محصول بی‌دسته', 'دسته‌ای که وجود ندارد', $unit->name, 1000], null, 'A2');
-    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+    (new Xlsx($spreadsheet))->save($path);
 
     $result = $excel->import($path);
 

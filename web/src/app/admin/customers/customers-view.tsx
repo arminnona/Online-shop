@@ -44,7 +44,15 @@ export function CustomerName({ name }: { name: string | null }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: ReactNode;
+  tone?: string;
+}) {
   return (
     <div className="plain-surface rounded-2xl p-4 text-center">
       <p className="text-ink-muted text-xs">{label}</p>
@@ -111,10 +119,12 @@ export function CustomersView() {
     setPage(1);
   };
 
-  const touch = <T,>(setter: (value: T) => void) => (value: T) => {
-    setter(value);
-    setPage(1);
-  };
+  const touch =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value);
+      setPage(1);
+    };
 
   const toggleSort = (key: CustomerSort) => {
     if (sort === key) {
@@ -149,7 +159,10 @@ export function CustomersView() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="تعداد مشتری‌ها" value={summary ? formatNumber(summary.total) : "—"} />
+        <Stat
+          label="تعداد مشتری‌ها"
+          value={summary ? formatNumber(summary.total) : "—"}
+        />
         <Stat label="فعال" value={summary ? formatNumber(summary.active) : "—"} />
         <Stat
           label="جدید ۳۰ روز اخیر"
@@ -304,12 +317,20 @@ export function CustomersView() {
               {rows.map((customer: CustomerRow) => (
                 <tr key={customer.id}>
                   <td className={td}>
-                    <Button variant="ghost" size="sm" onClick={() => setOpenId(customer.id)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setOpenId(customer.id)}
+                    >
                       <CustomerName name={customer.name} />
                     </Button>
                   </td>
                   <td className={td} data-numeric>
-                    <Button variant="ghost" size="sm" onClick={() => setOpenId(customer.id)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setOpenId(customer.id)}
+                    >
                       <span dir="ltr">{toPersianDigits(customer.mobile)}</span>
                     </Button>
                   </td>

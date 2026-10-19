@@ -43,7 +43,11 @@ export function ExcelToolbar({
       )}
 
       {open && (
-        <ImportModal kind={kind} needsReason={needsReason === true} onClose={() => setOpen(false)} />
+        <ImportModal
+          kind={kind}
+          needsReason={needsReason === true}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -87,16 +91,28 @@ function ImportModal({
       }
     >
       <div className="space-y-4">
-        {importExcel.isError && <Alert tone="error">{errorMessage(importExcel.error)}</Alert>}
+        {importExcel.isError && (
+          <Alert tone="error">{errorMessage(importExcel.error)}</Alert>
+        )}
 
         <Field label="فایل اکسل" required>
           {(props) => (
-            <input {...props} ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className={inputClass} />
+            <input
+              {...props}
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className={inputClass}
+            />
           )}
         </Field>
 
         {needsReason && (
-          <Field label="دلیل پیش‌فرض اصلاح موجودی" required hint="هر ردیف می‌تواند دلیل خودش را هم داشته باشد.">
+          <Field
+            label="دلیل پیش‌فرض اصلاح موجودی"
+            required
+            hint="هر ردیف می‌تواند دلیل خودش را هم داشته باشد."
+          >
             {(props) => (
               <input
                 {...props}
@@ -111,8 +127,11 @@ function ImportModal({
         {importExcel.isSuccess && (
           <div className="space-y-2 text-sm">
             <Alert tone={importExcel.data.failed === 0 ? "success" : "warning"}>
-              {importExcel.data.created} ساخته شد، {importExcel.data.updated} به‌روزرسانی شد
-              {importExcel.data.failed > 0 && `، ${importExcel.data.failed} ردیف خطا داشت`}.
+              {importExcel.data.created} ساخته شد، {importExcel.data.updated} به‌روزرسانی
+              شد
+              {importExcel.data.failed > 0 &&
+                `، ${importExcel.data.failed} ردیف خطا داشت`}
+              .
             </Alert>
 
             {importExcel.data.errors.length > 0 && (

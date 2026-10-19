@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Spatie\Activitylog\LogOptions;
-use Spatie\Activitylog\Traits\LogsActivity;
 use App\Domain\Inventory\OwnerType;
 use Database\Factories\OwnerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
  * شریک (مالک کالا).
@@ -28,10 +28,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Owner extends Model
 {
-    use LogsActivity;
-
     /** @use HasFactory<OwnerFactory> */
     use HasFactory;
+
+    use LogsActivity;
 
     /** @var array<string, mixed> */
     protected $attributes = [

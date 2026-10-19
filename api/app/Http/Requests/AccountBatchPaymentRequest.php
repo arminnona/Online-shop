@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Domain\Payments\PayBatch;
 use App\Domain\Payments\PaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -18,7 +19,7 @@ use Illuminate\Validation\Validator;
  * اینکه کدام طرف‌ها الزامی‌اند به بدهی واقعی سفارش بستگی دارد و در
  * `PayBatch` زیر قفل سنجیده می‌شود، نه اینجا.
  *
- * @see \App\Domain\Payments\PayBatch
+ * @see PayBatch
  */
 class AccountBatchPaymentRequest extends FormRequest
 {

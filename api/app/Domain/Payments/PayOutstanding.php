@@ -15,6 +15,7 @@ use App\Support\ErrorCode;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * پرداخت بدهی سفارش از پنل مشتری — اعتبار یک روش انتخابی در کنار بقیه
@@ -65,7 +66,7 @@ final class PayOutstanding
         // بیرونی هم فایل‌ها را پاک کند.
         try {
             return $this->run($order, $customer, $useCredit, $method, $data, $document, $userId, $written);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Storage::disk(PaymentDocument::DISK)->delete($written);
 
             throw $exception;

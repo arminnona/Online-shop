@@ -260,7 +260,17 @@ export function Sparkline({
       <title>{label}</title>
       {values.map((v, i) => {
         const h = Math.max(1, (v / max) * 22);
-        return <rect key={i} x={i * 6 + 1} y={24 - h} width={4} height={h} rx={1.5} fill={color} />;
+        return (
+          <rect
+            key={i}
+            x={i * 6 + 1}
+            y={24 - h}
+            width={4}
+            height={h}
+            rx={1.5}
+            fill={color}
+          />
+        );
       })}
     </svg>
   );
@@ -298,9 +308,13 @@ export function ChartCard({
       {loading ? (
         <div className="skeleton h-32 rounded-xl" aria-hidden />
       ) : error ? (
-        <p className="text-ink-muted py-8 text-center text-xs">دریافت اطلاعات ممکن نشد.</p>
+        <p className="text-ink-muted py-8 text-center text-xs">
+          دریافت اطلاعات ممکن نشد.
+        </p>
       ) : empty ? (
-        <p className="text-ink-muted py-8 text-center text-xs">داده‌ای برای نمایش نیست.</p>
+        <p className="text-ink-muted py-8 text-center text-xs">
+          داده‌ای برای نمایش نیست.
+        </p>
       ) : (
         children
       )}

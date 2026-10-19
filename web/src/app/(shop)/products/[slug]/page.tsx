@@ -59,7 +59,10 @@ export default async function ProductPage({
           name: product.name,
           description: product.description ?? undefined,
           image: product.gallery.map((one) => one.url),
-          brand: product.brand === null ? undefined : { "@type": "Brand", name: product.brand },
+          brand:
+            product.brand === null
+              ? undefined
+              : { "@type": "Brand", name: product.brand },
           url: `${siteUrl()}/products/${encodeURIComponent(product.slug)}`,
           aggregateRating:
             product.rating.count > 0

@@ -65,9 +65,15 @@ export function DashboardCharts() {
     );
 
     return {
-      range: { from: formatJalaliIso(shiftDay(today, -(days - 1))), to: formatJalaliIso(today) },
+      range: {
+        from: formatJalaliIso(shiftDay(today, -(days - 1))),
+        to: formatJalaliIso(today),
+      },
       labels: list,
-      chequeRange: { from: formatJalaliIso(today), to: formatJalaliIso(shiftDay(today, 14)) },
+      chequeRange: {
+        from: formatJalaliIso(today),
+        to: formatJalaliIso(shiftDay(today, 14)),
+      },
     };
   }, [days]);
 
@@ -111,7 +117,10 @@ export function DashboardCharts() {
   const debtors = [...(outstanding.data ?? [])]
     .sort((a, b) => b.outstanding_rial - a.outstanding_rial)
     .slice(0, 5)
-    .map((r) => ({ label: `${r.customer_name} · ${toPersianDigits(r.number)}`, value: r.outstanding_rial }));
+    .map((r) => ({
+      label: `${r.customer_name} · ${toPersianDigits(r.number)}`,
+      value: r.outstanding_rial,
+    }));
   const debtTotal = (outstanding.data ?? []).reduce((s, r) => s + r.outstanding_rial, 0);
 
   const creditParts = credit.data
@@ -131,7 +140,11 @@ export function DashboardCharts() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">نمای کلی</h2>
 
-        <div className="flex gap-1 rounded-2xl bg-[var(--admin-canvas-2)] p-1" role="group" aria-label="بازه زمانی">
+        <div
+          className="flex gap-1 rounded-2xl bg-[var(--admin-canvas-2)] p-1"
+          role="group"
+          aria-label="بازه زمانی"
+        >
           {RANGES.map((r) => (
             <button
               key={r.days}
@@ -162,7 +175,10 @@ export function DashboardCharts() {
             empty={trendTotal === 0}
           >
             <AreaChart points={trend} format={money} label="نمودار روند فروش روزانه" />
-            <div className="text-ink-muted mt-1 flex justify-between text-[11px]" data-numeric>
+            <div
+              className="text-ink-muted mt-1 flex justify-between text-[11px]"
+              data-numeric
+            >
               <span>{toPersianDigits(labels[0] ?? "")}</span>
               <span>{toPersianDigits(labels[labels.length - 1] ?? "")}</span>
             </div>
@@ -183,7 +199,12 @@ export function DashboardCharts() {
             error={products.isError}
             empty={topProducts.length === 0}
           >
-            <HBars rows={topProducts} format={money} label="پرفروش‌ترین کالاها بر اساس فروش" color={VIZ[2]} />
+            <HBars
+              rows={topProducts}
+              format={money}
+              label="پرفروش‌ترین کالاها بر اساس فروش"
+              color={VIZ[2]}
+            />
           </ChartCard>
         )}
 
@@ -195,7 +216,11 @@ export function DashboardCharts() {
             error={board.isError}
             empty={stages.length === 0}
           >
-            <HBars rows={stages} format={(v) => toPersianDigits(v)} label="تعداد سفارش در هر مرحله" />
+            <HBars
+              rows={stages}
+              format={(v) => toPersianDigits(v)}
+              label="تعداد سفارش در هر مرحله"
+            />
           </ChartCard>
         )}
 
@@ -206,7 +231,12 @@ export function DashboardCharts() {
             error={partners.isError}
             empty={partnerRows.every((r) => r.value === 0)}
           >
-            <HBars rows={partnerRows} format={money} label="سود نهایی هر شریک" color={VIZ[3]} />
+            <HBars
+              rows={partnerRows}
+              format={money}
+              label="سود نهایی هر شریک"
+              color={VIZ[3]}
+            />
           </ChartCard>
         )}
 
@@ -218,14 +248,21 @@ export function DashboardCharts() {
             error={outstanding.isError}
             empty={debtors.length === 0}
           >
-            <HBars rows={debtors} format={money} label="بیشترین مانده بدهی مشتریان" color={VIZ[1]} />
+            <HBars
+              rows={debtors}
+              format={money}
+              label="بیشترین مانده بدهی مشتریان"
+              color={VIZ[1]}
+            />
           </ChartCard>
         )}
 
         {seeFinance && (
           <ChartCard
             title="اعتبار در بازه"
-            summary={credit.data ? `صادرشده ${money(credit.data.issued_rial)}` : undefined}
+            summary={
+              credit.data ? `صادرشده ${money(credit.data.issued_rial)}` : undefined
+            }
             loading={credit.isLoading}
             error={credit.isError}
             empty={creditParts.every((p) => p.value === 0)}
@@ -245,7 +282,11 @@ export function DashboardCharts() {
             <ol className="space-y-2 text-xs">
               {dueCheques.slice(0, 6).map((c, i) => (
                 <li key={`${c.number}-${i}`} className="flex items-center gap-2">
-                  <span className="size-2 shrink-0 rounded-full" style={{ background: VIZ[0] }} aria-hidden />
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ background: VIZ[0] }}
+                    aria-hidden
+                  />
                   <span className="text-ink-muted w-20 shrink-0" data-numeric>
                     {toPersianDigits(c.due_date)}
                   </span>
@@ -267,7 +308,10 @@ export function DashboardCharts() {
           >
             <ul className="space-y-2 text-xs">
               {lowRows.slice(0, 6).map((r) => (
-                <li key={r.product_id} className="flex items-center justify-between gap-2">
+                <li
+                  key={r.product_id}
+                  className="flex items-center justify-between gap-2"
+                >
                   <span className="min-w-0 truncate">{r.name}</span>
                   <span className="text-ink-muted shrink-0" data-numeric>
                     {toPersianDigits(r.free)} / {toPersianDigits(r.low_stock_threshold)}

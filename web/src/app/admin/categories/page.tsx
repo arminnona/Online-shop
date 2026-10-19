@@ -3,9 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { AttributePanel } from "@/components/admin/attribute-panel";
-import {
-  CategoryChildren,
-} from "@/components/admin/category-products";
+import { CategoryChildren } from "@/components/admin/category-products";
 import { CategorySummary } from "@/components/admin/category-summary";
 import { CategoryForm } from "@/components/admin/category-form";
 import { CategoryTree, type TreeNode } from "@/components/admin/category-tree";
@@ -88,7 +86,9 @@ export default function CategoriesPage() {
                   all={categories.data ?? []}
                   canEdit={canEdit}
                   onSelect={setSelectedId}
-                  onEdit={() => setEditing({ id: selected.id, parentId: selected.parent_id })}
+                  onEdit={() =>
+                    setEditing({ id: selected.id, parentId: selected.parent_id })
+                  }
                   onAddChild={() => setEditing({ id: null, parentId: selected.id })}
                   onDeleted={() => setSelectedId(null)}
                 />

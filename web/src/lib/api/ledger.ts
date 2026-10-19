@@ -35,7 +35,8 @@ export interface Settlement {
 export const ledgerKeys = {
   balances: ["ledger", "balances"] as const,
   settlements: (ownerId: number) => ["ledger", "settlements", ownerId] as const,
-  transfers: (filters: Record<string, unknown>) => ["ledger", "transfers", filters] as const,
+  transfers: (filters: Record<string, unknown>) =>
+    ["ledger", "transfers", filters] as const,
   allocations: (lineId: number) => ["ledger", "allocations", lineId] as const,
 };
 
@@ -88,7 +89,9 @@ export function useRecordSettlement() {
       ).data,
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ledgerKeys.balances });
-      void queryClient.invalidateQueries({ queryKey: ledgerKeys.settlements(variables.ownerId) });
+      void queryClient.invalidateQueries({
+        queryKey: ledgerKeys.settlements(variables.ownerId),
+      });
     },
   });
 }
@@ -109,12 +112,20 @@ export interface OwnershipTransfer {
   reason: string;
 }
 
-export function useOwnershipTransfers(filters: { productId?: number; ownerId?: number; page?: number }) {
+export function useOwnershipTransfers(filters: {
+  productId?: number;
+  ownerId?: number;
+  page?: number;
+}) {
   return useQuery({
     queryKey: ledgerKeys.transfers(filters),
     queryFn: async () => {
       const result = await api.get<OwnershipTransfer[]>("/admin/ownership/transfers", {
-        query: { product_id: filters.productId, owner_id: filters.ownerId, page: filters.page },
+        query: {
+          product_id: filters.productId,
+          owner_id: filters.ownerId,
+          page: filters.page,
+        },
       });
 
       return { rows: result.data, meta: result.meta ?? ({} as ApiMeta) };
@@ -132,7 +143,8 @@ export function useCreateOwnershipTransfer() {
       qty: number;
       unit_price_rial: number;
       reason: string;
-    }) => (await api.post<{ transfer_id: number }>("/admin/ownership/transfers", input)).data,
+    }) =>
+      (await api.post<{ transfer_id: number }>("/admin/ownership/transfers", input)).data,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["ledger", "transfers"] });
       void queryClient.invalidateQueries({ queryKey: ["inventory"] });
@@ -162,7 +174,12 @@ export function useLineAllocations(lineId: number | null) {
     queryFn: async () =>
       (
         await api.get<{
-          order_line: { id: number; item_name: string; qty: number; returned_qty: number };
+          order_line: {
+            id: number;
+            item_name: string;
+            qty: number;
+            returned_qty: number;
+          };
           allocations: OrderAllocationRow[];
         }>(`/admin/ownership/lines/${lineId}/allocations`)
       ).data,
@@ -192,7 +209,9 @@ export function useReassignAllocation() {
         )
       ).data,
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: ledgerKeys.allocations(variables.lineId) });
+      void queryClient.invalidateQueries({
+        queryKey: ledgerKeys.allocations(variables.lineId),
+      });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["inventory"] });
     },
@@ -223,8 +242,12 @@ export function useReturnOrderLine() {
         )
       ).data,
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(variables.orderId) });
-      void queryClient.invalidateQueries({ queryKey: ledgerKeys.allocations(variables.lineId) });
+      void queryClient.invalidateQueries({
+        queryKey: orderKeys.detail(variables.orderId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ledgerKeys.allocations(variables.lineId),
+      });
       void queryClient.invalidateQueries({ queryKey: ["inventory"] });
     },
   });

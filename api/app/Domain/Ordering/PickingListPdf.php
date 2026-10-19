@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Models\Order;
-use Morilog\Jalali\Jalalian;
 use App\Support\PdfFactory;
+use Morilog\Jalali\Jalalian;
 use Mpdf\MpdfException;
 use RuntimeException;
 
@@ -134,7 +134,7 @@ final class PickingListPdf
      *
      * @param  list<array<string, mixed>>  $sheets
      * @param  int  $firstPageRows  تعداد ردیف کارت در صفحهٔ اول
-     * @return list<list<list<array<string, mixed>>>>  برگه ← ردیف ← کارت
+     * @return list<list<list<array<string, mixed>>>> برگه ← ردیف ← کارت
      */
     private function pages(array $sheets, int $firstPageRows): array
     {

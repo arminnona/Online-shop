@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Domain\Identity\Roles;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\Order;
 use App\Models\User;
+use Database\Factories\OrderFactory;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Laravel\Sanctum\Sanctum;
@@ -118,7 +120,7 @@ it('includes payment info in the customer order payload', function (): void {
     putSettings(['payment.card_number' => '6037997512345678'])->assertOk();
 
     $customer = Customer::factory()->create();
-    $order = \App\Models\Order::factory()->create(['customer_id' => $customer->id]);
+    $order = Order::factory()->create(['customer_id' => $customer->id]);
 
     Sanctum::actingAs($customer->user);
 
@@ -126,7 +128,7 @@ it('includes payment info in the customer order payload', function (): void {
         ->assertOk()
         ->assertJsonPath('data.order.payment_info.methods.0.method', 'card_transfer')
         ->assertJsonMissingPath('data.order.lines.0.allocations');
-})->skip(fn () => ! class_exists(\Database\Factories\OrderFactory::class), 'Order factory is not available.');
+})->skip(fn () => ! class_exists(OrderFactory::class), 'Order factory is not available.');
 
 it('validates theme colours and exposes them on the public brand endpoint', function (): void {
     Sanctum::actingAs($this->admin);

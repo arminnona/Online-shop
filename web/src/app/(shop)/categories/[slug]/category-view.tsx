@@ -105,7 +105,8 @@ function CategoryBody({
     const nextSort = next.sort ?? sort;
     const nextPage = next.page ?? 1;
 
-    for (const [key, value] of Object.entries(nextAttr)) params.set(`attr[${key}]`, value);
+    for (const [key, value] of Object.entries(nextAttr))
+      params.set(`attr[${key}]`, value);
     if (nextSort !== "newest") params.set("sort", nextSort);
     if (nextPage > 1) params.set("page", String(nextPage));
 

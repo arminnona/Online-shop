@@ -129,7 +129,9 @@ function WishlistCard({
       >
         {!available
           ? "ناموجود"
-          : item.available_qty != null && item.available_qty > 0 && item.available_qty <= 10
+          : item.available_qty != null &&
+              item.available_qty > 0 &&
+              item.available_qty <= 10
             ? `فقط ${toPersianDigits(item.available_qty)} عدد باقی مانده`
             : "موجود"}
       </p>

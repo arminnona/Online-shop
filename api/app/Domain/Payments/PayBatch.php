@@ -9,9 +9,11 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ErrorCode;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * ثبت هم‌زمانِ پرداخت چکی و نقدی یک سفارش، با یک کلیک و **اتمیک**.
@@ -90,7 +92,7 @@ final class PayBatch
                     'cash_payment' => $cashPayment,
                 ];
             });
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Storage::disk(PaymentDocument::DISK)->delete($written);
 
             throw $exception;
@@ -143,10 +145,10 @@ final class PayBatch
     /**
      * اجرای یک طرف؛ خطای فیلدها با پیشوند طرف بازگردانده می‌شود.
      *
-     * @param  \Closure(): array{credit_payment: Payment|null, remainder_payment: Payment|null}  $run
+     * @param  Closure(): array{credit_payment: Payment|null, remainder_payment: Payment|null}  $run
      * @return array{credit_payment: Payment|null, remainder_payment: Payment|null}
      */
-    private function side(string $side, \Closure $run): array
+    private function side(string $side, Closure $run): array
     {
         try {
             return $run();

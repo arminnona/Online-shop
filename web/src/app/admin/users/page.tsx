@@ -152,7 +152,9 @@ function UsersView() {
                     </div>
                   </td>
                   <td className="text-ink-muted px-4 py-3 text-xs" data-numeric>
-                    {user.last_login_at !== null ? formatJalaliDateTime(user.last_login_at) : "هنوز وارد نشده"}
+                    {user.last_login_at !== null
+                      ? formatJalaliDateTime(user.last_login_at)
+                      : "هنوز وارد نشده"}
                   </td>
                   <td className="px-4 py-3">
                     {user.is_active ? (
@@ -164,7 +166,11 @@ function UsersView() {
                   <td className="px-4 py-3">
                     <span className="flex justify-end gap-1">
                       {canManage && (
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(user)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditing(user)}
+                        >
                           ویرایش
                         </Button>
                       )}
@@ -218,7 +224,9 @@ function UsersView() {
         onChange={setPage}
       />
 
-      {editing !== undefined && <UserForm user={editing} onClose={() => setEditing(undefined)} />}
+      {editing !== undefined && (
+        <UserForm user={editing} onClose={() => setEditing(undefined)} />
+      )}
 
       <ConfirmDialog
         open={deactivating !== null}
@@ -249,7 +257,9 @@ function UserForm({ user, onClose }: { user: StaffUser | null; onClose: () => vo
   const [isActive, setIsActive] = useState(user?.is_active ?? true);
 
   const toggleRole = (name: string) =>
-    setRoles((current) => (current.includes(name) ? current.filter((r) => r !== name) : [...current, name]));
+    setRoles((current) =>
+      current.includes(name) ? current.filter((r) => r !== name) : [...current, name],
+    );
 
   return (
     <Modal
@@ -292,7 +302,12 @@ function UserForm({ user, onClose }: { user: StaffUser | null; onClose: () => vo
 
         <Field label="نام" required error={fieldError(save.error, "name")}>
           {(props) => (
-            <input {...props} className={inputClass} value={name} onChange={(event) => setName(event.target.value)} />
+            <input
+              {...props}
+              className={inputClass}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
           )}
         </Field>
 
@@ -308,7 +323,11 @@ function UserForm({ user, onClose }: { user: StaffUser | null; onClose: () => vo
           )}
         </Field>
 
-        <Field label="نام کاربری" hint="برای ورود با رمز؛ اختیاری است." error={fieldError(save.error, "username")}>
+        <Field
+          label="نام کاربری"
+          hint="برای ورود با رمز؛ اختیاری است."
+          error={fieldError(save.error, "username")}
+        >
           {(props) => (
             <input
               {...props}
@@ -436,9 +455,7 @@ function RolesView() {
                     {role.is_super_admin ? (
                       <Badge tone="brand">همه دسترسی‌ها</Badge>
                     ) : (
-                      <span data-numeric>
-                        {toPersianDigits(role.permissions.length)}
-                      </span>
+                      <span data-numeric>{toPersianDigits(role.permissions.length)}</span>
                     )}
                   </td>
 
@@ -542,9 +559,7 @@ function RolePermissionsModal({
 
   const toggle = (name: string) =>
     setPermissions((current) =>
-      current.includes(name)
-        ? current.filter((one) => one !== name)
-        : [...current, name],
+      current.includes(name) ? current.filter((one) => one !== name) : [...current, name],
     );
 
   const toggleGroup = (names: string[], allOn: boolean) =>

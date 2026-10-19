@@ -28,9 +28,7 @@ export function RequirePermission({
 
   return (
     <>
-      {fallback ?? (
-        <Alert tone="warning">برای دیدن این بخش دسترسی لازم را ندارید.</Alert>
-      )}
+      {fallback ?? <Alert tone="warning">برای دیدن این بخش دسترسی لازم را ندارید.</Alert>}
     </>
   );
 }

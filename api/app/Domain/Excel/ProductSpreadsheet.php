@@ -11,8 +11,12 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
 use App\Support\Digits;
+use Generator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * ورود و خروج اکسل محصولات — SPEC بخش ۱۸.
@@ -48,9 +52,9 @@ final class ProductSpreadsheet
     /**
      * کالاها دسته‌دسته خوانده می‌شوند (cursor روی شناسه)، نه یک‌جا.
      *
-     * @return \Generator<int, list<mixed>>
+     * @return Generator<int, list<mixed>>
      */
-    private function exportRows(): \Generator
+    private function exportRows(): Generator
     {
         $products = Product::query()->with(['category', 'unit'])->orderBy('id')->lazyById(500);
 
@@ -112,13 +116,13 @@ final class ProductSpreadsheet
                 if (array_key_exists('base_price_rial', $data)
                     && $data['base_price_rial'] <= 0
                     && $effectiveStatus->requiresCompleteData()) {
-                    throw new \RuntimeException('قیمت پایه برای محصول منتشرشده باید بیشتر از صفر باشد.');
+                    throw new RuntimeException('قیمت پایه برای محصول منتشرشده باید بیشتر از صفر باشد.');
                 }
 
                 if ($existing === null) {
                     foreach (['category_id', 'unit_id', 'base_price_rial'] as $required) {
                         if (! array_key_exists($required, $data)) {
-                            throw new \RuntimeException('برای محصول تازه، دسته، واحد و قیمت پایه اجباری‌اند.');
+                            throw new RuntimeException('برای محصول تازه، دسته، واحد و قیمت پایه اجباری‌اند.');
                         }
                     }
 
@@ -137,7 +141,7 @@ final class ProductSpreadsheet
                 $changesPrice = array_key_exists('base_price_rial', $data) && $data['base_price_rial'] !== $oldPrice;
 
                 if ($changesPrice && ! $canEditPrices) {
-                    throw new \RuntimeException('برای تغییر قیمت پایه دسترسی «ویرایش قیمت» لازم است.');
+                    throw new RuntimeException('برای تغییر قیمت پایه دسترسی «ویرایش قیمت» لازم است.');
                 }
 
                 $updated = DB::transaction(function () use ($existing, $data, $oldPrice, $changesPrice): Product {
@@ -153,13 +157,13 @@ final class ProductSpreadsheet
 
                 $existingBySku->put($sku, $updated);
                 $result->updated++;
-            } catch (\Throwable $e) {
-                if (! $e instanceof \RuntimeException) {
+            } catch (Throwable $e) {
+                if (! $e instanceof RuntimeException) {
                     report($e);
                 }
 
                 // فقط خطای تجاری (RuntimeException) به کاربر نشان داده می‌شود.
-                $result->addError($rowNumber, $e instanceof \RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
+                $result->addError($rowNumber, $e instanceof RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
             }
         }
 
@@ -168,8 +172,8 @@ final class ProductSpreadsheet
 
     /**
      * @param  array<string, mixed>  $row
-     * @param  \Illuminate\Support\Collection<string, Category>  $categoriesByName
-     * @param  \Illuminate\Support\Collection<string, Unit>  $unitsByName
+     * @param  Collection<string, Category>  $categoriesByName
+     * @param  Collection<string, Unit>  $unitsByName
      * @return array<string, mixed>
      */
     private function rowToAttributes(array $row, $categoriesByName, $unitsByName): array
@@ -177,7 +181,7 @@ final class ProductSpreadsheet
         $name = trim((string) ($row['name'] ?? ''));
 
         if ($name === '') {
-            throw new \RuntimeException('نام محصول خالی است.');
+            throw new RuntimeException('نام محصول خالی است.');
         }
 
         $data = ['name' => $name];
@@ -190,7 +194,7 @@ final class ProductSpreadsheet
             $category = $categoriesByName->get(mb_strtolower($categoryName));
 
             if ($category === null) {
-                throw new \RuntimeException(sprintf('دسته «%s» پیدا نشد.', $categoryName));
+                throw new RuntimeException(sprintf('دسته «%s» پیدا نشد.', $categoryName));
             }
 
             $data['category_id'] = $category->id;
@@ -200,7 +204,7 @@ final class ProductSpreadsheet
             $unit = $unitsByName->get(mb_strtolower($unitName));
 
             if ($unit === null) {
-                throw new \RuntimeException(sprintf('واحد «%s» پیدا نشد.', $unitName));
+                throw new RuntimeException(sprintf('واحد «%s» پیدا نشد.', $unitName));
             }
 
             $data['unit_id'] = $unit->id;
@@ -217,7 +221,7 @@ final class ProductSpreadsheet
             $enum = ProductStatus::tryFrom($status);
 
             if ($enum === null) {
-                throw new \RuntimeException(sprintf('وضعیت «%s» معتبر نیست.', $status));
+                throw new RuntimeException(sprintf('وضعیت «%s» معتبر نیست.', $status));
             }
 
             $data['status'] = $enum->value;

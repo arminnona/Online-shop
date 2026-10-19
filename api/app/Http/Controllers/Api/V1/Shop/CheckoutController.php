@@ -17,6 +17,7 @@ use App\Models\Customer;
 use App\Support\ApiResponse;
 use App\Support\Digits;
 use App\Support\ErrorCode;
+use App\Support\PaymentInfo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -83,7 +84,7 @@ class CheckoutController extends Controller
                 'name' => $customer->group->name,
                 // چک فقط برای گروه‌هایی که اجازه دارند (SPEC بخش ۲).
                 'allow_cheque' => $customer->group->allow_cheque,
-                'allowed_methods' => \App\Support\PaymentInfo::allowedMethods($customer->group),
+                'allowed_methods' => PaymentInfo::allowedMethods($customer->group),
                 'payment_deadline_hours' => $customer->group->payment_deadline_hours,
             ],
         ]);

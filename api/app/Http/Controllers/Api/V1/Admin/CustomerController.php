@@ -16,7 +16,9 @@ use App\Support\ApiResponse;
 use App\Support\Digits;
 use App\Support\JalaliDateRange;
 use App\Support\Like;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,7 +72,7 @@ class CustomerController extends Controller
     {
         $query = $this->filtered($request)->with(['user', 'group'])->orderByDesc('customers.id');
 
-        $rows = (function () use ($query): \Generator {
+        $rows = (function () use ($query): Generator {
             foreach ($query->lazy(500) as $customer) {
                 /** @var Customer $customer */
                 yield [
@@ -101,7 +103,7 @@ class CustomerController extends Controller
         }
 
         return Jalalian::fromCarbon(
-            \Carbon\Carbon::parse($value)->setTimezone((string) config('shop.timezone')),
+            Carbon::parse($value)->setTimezone((string) config('shop.timezone')),
         )->format('Y/m/d');
     }
 

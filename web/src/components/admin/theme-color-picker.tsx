@@ -58,12 +58,19 @@ export function ThemeColorPicker({
             onChange(v === "" || v.startsWith("#") ? v : "#" + v);
           }}
         />
-        <Button variant="secondary" size="sm" disabled={value === ""} onClick={() => onChange("")}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={value === ""}
+          onClick={() => onChange("")}
+        >
           بازگشت به پیش‌فرض
         </Button>
       </div>
 
-      {invalid && <p className="text-xs text-red-600">کد رنگ باید به شکل #RRGGBB باشد.</p>}
+      {invalid && (
+        <p className="text-xs text-red-600">کد رنگ باید به شکل #RRGGBB باشد.</p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-ink-muted text-xs">پیشنهاد:</span>
@@ -74,7 +81,9 @@ export function ThemeColorPicker({
             onClick={() => onChange(preset.color)}
             className={
               "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition " +
-              (value.toLowerCase() === preset.color ? "border-current font-bold" : "border-line")
+              (value.toLowerCase() === preset.color
+                ? "border-current font-bold"
+                : "border-line")
             }
           >
             <span className="size-4 rounded-full" style={{ background: preset.color }} />

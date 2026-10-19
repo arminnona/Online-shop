@@ -135,9 +135,13 @@ function TransferForm({ onClose }: { onClose: () => void }) {
   const qtyValue = parseNumberInput(qty);
   const priceValue = parseNumberInput(price);
   const qtyError =
-    tried && (qtyValue === null || qtyValue < 1) ? "تعداد باید عددی بزرگ‌تر از صفر باشد." : undefined;
+    tried && (qtyValue === null || qtyValue < 1)
+      ? "تعداد باید عددی بزرگ‌تر از صفر باشد."
+      : undefined;
   const priceError =
-    tried && (priceValue === null || priceValue < 0) ? "قیمت واحد را به عدد وارد کنید." : undefined;
+    tried && (priceValue === null || priceValue < 0)
+      ? "قیمت واحد را به عدد وارد کنید."
+      : undefined;
   const missing = [
     !canPickProduct && "دیدن کالاها (catalog.view)",
     !canListLots && "دیدن موجودی (inventory.view)",
@@ -196,7 +200,11 @@ function TransferForm({ onClose }: { onClose: () => void }) {
 
         {create.isError && <Alert tone="error">{errorMessage(create.error)}</Alert>}
 
-        <Field label="کالا" required error={fieldError(create.error, "from_stock_lot_id")}>
+        <Field
+          label="کالا"
+          required
+          error={fieldError(create.error, "from_stock_lot_id")}
+        >
           {() => (
             <ProductPicker
               productId={productId}
@@ -211,7 +219,11 @@ function TransferForm({ onClose }: { onClose: () => void }) {
         </Field>
 
         {productId !== null && (
-          <Field label="دسته مبدأ" required hint="فقط موجودی آزاد (رزرونشده) قابل انتقال است.">
+          <Field
+            label="دسته مبدأ"
+            required
+            hint="فقط موجودی آزاد (رزرونشده) قابل انتقال است."
+          >
             {(props) => (
               <select
                 {...props}
@@ -250,7 +262,11 @@ function TransferForm({ onClose }: { onClose: () => void }) {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="تعداد" required error={qtyError ?? fieldError(create.error, "qty")}>
+          <Field
+            label="تعداد"
+            required
+            error={qtyError ?? fieldError(create.error, "qty")}
+          >
             {(props) => (
               <input
                 {...props}

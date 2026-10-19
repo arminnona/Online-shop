@@ -145,7 +145,8 @@ function OrdersList() {
   delete boardFilters.sort;
 
   const total = Number(orders.data?.meta.total ?? 0);
-  const pageAllSelected = rows.length > 0 && rows.every((row) => selection.isSelected(row.id));
+  const pageAllSelected =
+    rows.length > 0 && rows.every((row) => selection.isSelected(row.id));
   const offerAll =
     view === "list" && pageAllSelected && selection.all === null && total > rows.length;
 
@@ -219,11 +220,7 @@ function OrdersList() {
       <OrderBulkBar selection={selection} />
 
       {view === "board" ? (
-        <OrderBoard
-          filters={boardFilters}
-          onOpen={setOpenId}
-          selection={selection}
-        />
+        <OrderBoard filters={boardFilters} onOpen={setOpenId} selection={selection} />
       ) : orders.isError ? (
         <Alert tone="error">{errorMessage(orders.error)}</Alert>
       ) : orders.isLoading ? (
@@ -235,7 +232,11 @@ function OrdersList() {
               {selection.all !== null ? (
                 <>
                   همهٔ {toPersianDigits(selection.all.count)} سفارش مطابق فیلتر انتخاب شد.
-                  <button type="button" className="text-brand font-medium" onClick={selection.clear}>
+                  <button
+                    type="button"
+                    className="text-brand font-medium"
+                    onClick={selection.clear}
+                  >
                     برداشتن انتخاب
                   </button>
                 </>

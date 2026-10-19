@@ -1,5 +1,8 @@
 includes:
     - vendor/larastan/larastan/extension.neon
+    # خطاهای قدیمی که پیش از گذاشتن CI روی سطح ۶ جمع شده بودند. فقط خطای **تازه** CI را
+    # می‌شکند؛ هر بار یکی را درست کردید، با `phpstan analyse --generate-baseline` کوچکش کنید.
+    - phpstan-baseline.neon
 
 parameters:
     paths:

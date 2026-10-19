@@ -100,9 +100,7 @@ export function useOrderSelection(): OrderSelection {
     },
 
     body: () =>
-      all !== null
-        ? { filters: cleanFilters(all.filters) }
-        : { ids: [...rows.keys()] },
+      all !== null ? { filters: cleanFilters(all.filters) } : { ids: [...rows.keys()] },
   };
 }
 
@@ -206,7 +204,9 @@ export function OrderBulkBar({ selection }: { selection: OrderSelection }) {
                     <>
                       <input
                         className={inputClass + " h-9 w-44"}
-                        placeholder={noteRequired ? "دلیل لغو (الزامی)" : "یادداشت (اختیاری)"}
+                        placeholder={
+                          noteRequired ? "دلیل لغو (الزامی)" : "یادداشت (اختیاری)"
+                        }
                         aria-label="یادداشت"
                         value={note}
                         onChange={(event) => setNote(event.target.value)}

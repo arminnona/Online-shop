@@ -61,7 +61,7 @@ export function Modal({
 
             <Dialog.Close
               aria-label="بستن"
-              className="text-ink-muted hover:bg-surface-2 hover:text-ink -mt-1 -ms-1 grid size-9 shrink-0 place-items-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="text-ink-muted hover:bg-surface-2 hover:text-ink -ms-1 -mt-1 grid size-9 shrink-0 place-items-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <IconClose className="size-5" aria-hidden />
             </Dialog.Close>

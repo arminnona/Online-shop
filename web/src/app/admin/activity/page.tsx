@@ -31,7 +31,8 @@ export default function ActivityLogPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-brand text-2xl font-bold">لاگ تغییرات</h1>
           <p className="text-ink-muted mt-1 text-sm">
-            هر تغییر قیمت، موجودی، مالکیت، مرحله سفارش، پرداخت، اعتبار، نقش و تنظیمات، با کاربر و زمانش.
+            هر تغییر قیمت، موجودی، مالکیت، مرحله سفارش، پرداخت، اعتبار، نقش و تنظیمات، با
+            کاربر و زمانش.
           </p>
         </div>
 
@@ -121,17 +122,27 @@ export default function ActivityLogPage() {
       />
 
       {open !== null && (
-        <Modal open title={`${open.log_name ?? ""} #${open.subject_id ?? ""}`} onClose={() => setOpen(null)}>
+        <Modal
+          open
+          title={`${open.log_name ?? ""} #${open.subject_id ?? ""}`}
+          onClose={() => setOpen(null)}
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <p className="text-ink-muted mb-1 text-xs">قبل</p>
-              <pre className="bg-page-tint max-h-64 overflow-auto rounded-xl p-3 text-xs" dir="ltr">
+              <pre
+                className="bg-page-tint max-h-64 overflow-auto rounded-xl p-3 text-xs"
+                dir="ltr"
+              >
                 {open.before == null ? "—" : JSON.stringify(open.before, null, 2)}
               </pre>
             </div>
             <div>
               <p className="text-ink-muted mb-1 text-xs">بعد</p>
-              <pre className="bg-page-tint max-h-64 overflow-auto rounded-xl p-3 text-xs" dir="ltr">
+              <pre
+                className="bg-page-tint max-h-64 overflow-auto rounded-xl p-3 text-xs"
+                dir="ltr"
+              >
                 {open.after == null ? "—" : JSON.stringify(open.after, null, 2)}
               </pre>
             </div>

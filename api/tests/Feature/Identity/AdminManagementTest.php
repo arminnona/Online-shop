@@ -9,6 +9,7 @@ use App\Models\User;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
 
 /**
  * مشتری‌ها و گروه‌ها، گزارش‌ها، لاگ تغییرات، کاربران و نقش‌ها — بخش‌های
@@ -97,14 +98,14 @@ it('creates a staff user with a role and lets them in', function (): void {
 it('updates a role permission set but refuses to touch the super admin role', function (): void {
     ($this->asRole)(Roles::SUPER_ADMIN);
 
-    $role = \Spatie\Permission\Models\Role::query()->where('name', Roles::SHIPPING_CLERK)->firstOrFail();
+    $role = Role::query()->where('name', Roles::SHIPPING_CLERK)->firstOrFail();
 
     $response = $this->putJson("/api/v1/admin/roles/{$role->id}", [
         'permissions' => ['orders.view'],
     ]);
     $response->assertOk();
 
-    $superAdmin = \Spatie\Permission\Models\Role::query()->where('name', Roles::SUPER_ADMIN)->firstOrFail();
+    $superAdmin = Role::query()->where('name', Roles::SUPER_ADMIN)->firstOrFail();
     $response = $this->putJson("/api/v1/admin/roles/{$superAdmin->id}", [
         'permissions' => ['orders.view'],
     ]);

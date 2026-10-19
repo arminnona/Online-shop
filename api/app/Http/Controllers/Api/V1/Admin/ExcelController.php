@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Excel\ExcelImportResult;
 use App\Domain\Excel\InventorySpreadsheet;
 use App\Domain\Excel\PriceSpreadsheet;
 use App\Domain\Excel\ProductSpreadsheet;
-use App\Http\Controllers\Controller;
-use App\Domain\Excel\ExcelImportResult;
+use App\Domain\Identity\Permissions;
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
-use App\Domain\Identity\Permissions;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * ورود و خروج اکسل — محصولات، قیمت‌ها و موجودی (SPEC بخش ۱۸).
@@ -43,17 +47,17 @@ class ExcelController extends Controller
      * خطای کتابخانه، دیتابیس) لاگ می‌شود و پیام عمومی برمی‌گردد تا
      * مسیر فایل یا جزئیات داخلی درز نکند.
      *
-     * @param  \Closure(): ExcelImportResult  $import
+     * @param  Closure(): ExcelImportResult  $import
      */
-    private function runImport(\Closure $import): JsonResponse
+    private function runImport(Closure $import): JsonResponse
     {
         try {
             return ApiResponse::ok($import()->toArray());
-        } catch (\Illuminate\Validation\ValidationException|ApiException $e) {
+        } catch (ValidationException|ApiException $e) {
             throw $e;
-        } catch (\RuntimeException $e) {
+        } catch (RuntimeException $e) {
             throw ApiException::unprocessable(ErrorCode::VALIDATION_FAILED, $e->getMessage(), ['file' => [$e->getMessage()]]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::error('Excel import failed', ['exception' => $e]);
 
             $message = 'خواندن فایل ناموفق بود؛ فایل را بررسی کنید (فقط xlsx یا csv معتبر).';

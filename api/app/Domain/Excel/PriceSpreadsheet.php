@@ -9,8 +9,11 @@ use App\Domain\Pricing\SavePriceRows;
 use App\Models\CustomerGroup;
 use App\Models\PriceRow;
 use App\Models\Product;
+use Generator;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * ورود و خروج اکسل ماتریس قیمت — SPEC بخش ۶ و ۱۸.
@@ -44,9 +47,9 @@ final class PriceSpreadsheet
     /**
      * کالاها دسته‌دسته خوانده می‌شوند، نه یک‌جا.
      *
-     * @return \Generator<int, list<mixed>>
+     * @return Generator<int, list<mixed>>
      */
-    private function exportRows(): \Generator
+    private function exportRows(): Generator
     {
         $defaultGroup = CustomerGroup::default();
         $morph = (new Product)->getMorphClass();
@@ -112,21 +115,21 @@ final class PriceSpreadsheet
                 $sku = trim((string) ($row['sku'] ?? ''));
 
                 if ($sku === '') {
-                    throw new \RuntimeException('کد کالا خالی است.');
+                    throw new RuntimeException('کد کالا خالی است.');
                 }
 
                 /** @var Product|null $product */
                 $product = $productsBySku->get($sku);
 
                 if ($product === null) {
-                    throw new \RuntimeException(sprintf('کالایی با کد «%s» پیدا نشد.', $sku));
+                    throw new RuntimeException(sprintf('کالایی با کد «%s» پیدا نشد.', $sku));
                 }
 
                 $groupName = trim((string) ($row['group'] ?? ''));
                 $group = $groupsByName->get(mb_strtolower($groupName));
 
                 if ($group === null) {
-                    throw new \RuntimeException(sprintf('گروه «%s» پیدا نشد.', $groupName));
+                    throw new RuntimeException(sprintf('گروه «%s» پیدا نشد.', $groupName));
                 }
 
                 // خالی بودن حداقل تعداد یعنی ۱؛ ولی مقدار نادرست خطاست.
@@ -134,7 +137,7 @@ final class PriceSpreadsheet
                 $price = SpreadsheetIO::parseInt($row['price_rial'] ?? null, 'قیمت');
 
                 if ($minQty < 1) {
-                    throw new \RuntimeException('حداقل تعداد باید ۱ یا بیشتر باشد.');
+                    throw new RuntimeException('حداقل تعداد باید ۱ یا بیشتر باشد.');
                 }
 
                 $paymentType = $this->paymentType($row['payment_type'] ?? null);
@@ -145,7 +148,7 @@ final class PriceSpreadsheet
                     $days = SpreadsheetIO::parseInt($row['max_cheque_days'] ?? null, 'حداکثر مدت چک');
 
                     if ($days < 1 || $days > 365) {
-                        throw new \RuntimeException('حداکثر مدت چک باید بین ۱ و ۳۶۵ روز باشد.');
+                        throw new RuntimeException('حداکثر مدت چک باید بین ۱ و ۳۶۵ روز باشد.');
                     }
                 }
 
@@ -153,7 +156,7 @@ final class PriceSpreadsheet
 
                 // قیمت صفر فقط برای پیش‌نویسِ قیمت‌نگذاشته‌شده مجاز است (و فقط نقدی).
                 if ($price <= 0 && ! ($isBase && ! $isCheque && ! $product->status->requiresCompleteData())) {
-                    throw new \RuntimeException('قیمت باید بیشتر از صفر باشد.');
+                    throw new RuntimeException('قیمت باید بیشتر از صفر باشد.');
                 }
 
                 DB::transaction(function () use ($product, $group, $minQty, $price, $isBase, $paymentType, $days): void {
@@ -185,13 +188,13 @@ final class PriceSpreadsheet
                 });
 
                 $result->updated++;
-            } catch (\Throwable $e) {
-                if (! $e instanceof \RuntimeException) {
+            } catch (Throwable $e) {
+                if (! $e instanceof RuntimeException) {
                     report($e);
                 }
 
                 // فقط خطای تجاری (RuntimeException) به کاربر نشان داده می‌شود.
-                $result->addError($rowNumber, $e instanceof \RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
+                $result->addError($rowNumber, $e instanceof RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
             }
         }
 
@@ -201,7 +204,7 @@ final class PriceSpreadsheet
     /**
      * نوع قیمت یک سلول؛ خالی (یا ستون نبودنِ فایل قدیمی) یعنی نقدی.
      *
-     * @throws \RuntimeException
+     * @throws RuntimeException
      */
     private function paymentType(mixed $value): PaymentType
     {
@@ -210,7 +213,7 @@ final class PriceSpreadsheet
         return match ($text) {
             '', 'cash', 'نقدی', 'نقد' => PaymentType::Cash,
             'cheque', 'چکی', 'چک' => PaymentType::Cheque,
-            default => throw new \RuntimeException(sprintf('نوع قیمت «%s» شناخته نشد (cash یا cheque).', $text)),
+            default => throw new RuntimeException(sprintf('نوع قیمت «%s» شناخته نشد (cash یا cheque).', $text)),
         };
     }
 }

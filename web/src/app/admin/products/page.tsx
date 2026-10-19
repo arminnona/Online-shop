@@ -180,7 +180,11 @@ export default function ProductsPage() {
             archivingId={archive.isPending ? archive.variables : null}
             changingStatusId={changeStatus.isPending ? changeStatus.variables.id : null}
             onEdit={setEditingId}
-            onArchive={(id) => setArchiveTarget((products.data?.rows ?? []).find((one) => one.id === id) ?? null)}
+            onArchive={(id) =>
+              setArchiveTarget(
+                (products.data?.rows ?? []).find((one) => one.id === id) ?? null,
+              )
+            }
             onChangeStatus={(id, status) => changeStatus.mutate({ id, status })}
           />
 

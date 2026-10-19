@@ -110,9 +110,11 @@ function Header({ order }: { order: OrderDetail }) {
         <Figure
           label="اعتبار این خرید"
           value={
-            order.earnings_recognized
-              ? <Money rial={order.earned_credit_rial} />
-              : "پس از تأیید پرداخت"
+            order.earnings_recognized ? (
+              <Money rial={order.earned_credit_rial} />
+            ) : (
+              "پس از تأیید پرداخت"
+            )
           }
         />
       </div>

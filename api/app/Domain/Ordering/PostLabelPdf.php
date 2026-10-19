@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Models\Order;
+use App\Support\PdfFactory;
 use App\Support\Settings;
 use Illuminate\Support\Facades\Storage;
-use App\Support\PdfFactory;
 use Mpdf\MpdfException;
 use RuntimeException;
 

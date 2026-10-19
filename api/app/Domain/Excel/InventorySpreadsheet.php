@@ -9,7 +9,10 @@ use App\Domain\Inventory\ReceiveGoods;
 use App\Models\Owner;
 use App\Models\Product;
 use App\Models\StockLot;
+use Generator;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * ورود و خروج اکسل موجودی — SPEC بخش ۹ و ۱۸.
@@ -39,9 +42,9 @@ final class InventorySpreadsheet
     /**
      * دسته‌های موجودی دسته‌دسته خوانده می‌شوند، نه یک‌جا.
      *
-     * @return \Generator<int, list<mixed>>
+     * @return Generator<int, list<mixed>>
      */
-    private function exportRows(): \Generator
+    private function exportRows(): Generator
     {
         $lots = StockLot::query()->with(['product', 'owner'])->orderBy('product_id')->orderBy('owner_id')->orderBy('id')->lazy(500);
 
@@ -87,20 +90,20 @@ final class InventorySpreadsheet
                 $reason = trim((string) ($row['reason'] ?? '')) ?: $defaultReason;
 
                 if ($sku === '' || $ownerName === '' || $delta === 0) {
-                    throw new \RuntimeException('کد کالا، مالک و مقدار تغییر را پر کنید.');
+                    throw new RuntimeException('کد کالا، مالک و مقدار تغییر را پر کنید.');
                 }
 
                 /** @var Product|null $product */
                 $product = $productsBySku->get($sku);
 
                 if ($product === null) {
-                    throw new \RuntimeException(sprintf('کالایی با کد «%s» پیدا نشد.', $sku));
+                    throw new RuntimeException(sprintf('کالایی با کد «%s» پیدا نشد.', $sku));
                 }
 
                 $owner = $ownersByName->get(mb_strtolower($ownerName));
 
                 if ($owner === null) {
-                    throw new \RuntimeException(sprintf('شریک «%s» پیدا نشد.', $ownerName));
+                    throw new RuntimeException(sprintf('شریک «%s» پیدا نشد.', $ownerName));
                 }
 
                 $lot = StockLot::query()
@@ -111,7 +114,7 @@ final class InventorySpreadsheet
 
                 if ($lot === null) {
                     if ($delta < 0) {
-                        throw new \RuntimeException('برای این کالا و مالک هیچ دسته‌ای نیست؛ عدد کاهشی معنا ندارد.');
+                        throw new RuntimeException('برای این کالا و مالک هیچ دسته‌ای نیست؛ عدد کاهشی معنا ندارد.');
                     }
 
                     // قیمت تمام‌شده برای دسته تازه اجباری است؛ خالی نباید صفر شود.
@@ -128,13 +131,13 @@ final class InventorySpreadsheet
                 }
 
                 $result->updated++;
-            } catch (\Throwable $e) {
-                if (! $e instanceof \RuntimeException) {
+            } catch (Throwable $e) {
+                if (! $e instanceof RuntimeException) {
                     report($e);
                 }
 
                 // فقط خطای تجاری (RuntimeException/ApiException) به کاربر نشان داده می‌شود.
-                $result->addError($rowNumber, $e instanceof \RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
+                $result->addError($rowNumber, $e instanceof RuntimeException ? $e->getMessage() : 'ردیف ذخیره نشد.');
             }
         }
 

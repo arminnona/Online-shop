@@ -177,7 +177,9 @@ export default function PackagesPage() {
                             variant="ghost"
                             size="sm"
                             loading={archive.isPending && archive.variables === row.id}
-                            onClick={() => setArchiveTarget({ id: row.id, name: row.name })}
+                            onClick={() =>
+                              setArchiveTarget({ id: row.id, name: row.name })
+                            }
                           >
                             بایگانی
                           </Button>

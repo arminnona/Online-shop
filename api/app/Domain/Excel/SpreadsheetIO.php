@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Excel;
 
 use App\Support\Digits;
+use BackedEnum;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -55,7 +57,7 @@ final class SpreadsheetIO
         if ($sheet->getHighestDataRow() - 1 > $maxRows) {
             $spreadsheet->disconnectWorksheets();
 
-            throw new \RuntimeException(sprintf('تعداد ردیف‌های فایل بیش از حد مجاز است (حداکثر %d ردیف).', $maxRows));
+            throw new RuntimeException(sprintf('تعداد ردیف‌های فایل بیش از حد مجاز است (حداکثر %d ردیف).', $maxRows));
         }
 
         // بدون محاسبه فرمول و بدون قالب‌بندی: مقدار خام سلول.
@@ -104,27 +106,27 @@ final class SpreadsheetIO
      *
      * @return int|null null فقط وقتی سلول خالی و `$required` نادرست باشد
      *
-     * @throws \RuntimeException
+     * @throws RuntimeException
      */
     public static function parseInt(mixed $value, string $label, bool $required = true, bool $allowNegative = false): ?int
     {
         if ($value === null || (is_string($value) && trim($value) === '')) {
             if ($required) {
-                throw new \RuntimeException(sprintf('«%s» خالی است.', $label));
+                throw new RuntimeException(sprintf('«%s» خالی است.', $label));
             }
 
             return null;
         }
 
         if (is_bool($value)) {
-            throw new \RuntimeException(sprintf('«%s» باید عدد باشد.', $label));
+            throw new RuntimeException(sprintf('«%s» باید عدد باشد.', $label));
         }
 
         if (is_int($value)) {
             $number = $value;
         } elseif (is_float($value)) {
             if (! is_finite($value) || floor($value) !== $value || abs($value) > self::MAX_AMOUNT) {
-                throw new \RuntimeException(sprintf('«%s» باید عدد صحیح باشد.', $label));
+                throw new RuntimeException(sprintf('«%s» باید عدد صحیح باشد.', $label));
             }
 
             $number = (int) $value;
@@ -135,26 +137,26 @@ final class SpreadsheetIO
             $text = str_replace(['،', '٬', ',', ' ', "\u{00A0}", "\u{200C}"], '', $text);
 
             if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $text, $m) !== 1) {
-                throw new \RuntimeException(sprintf('«%s» باید عدد باشد.', $label));
+                throw new RuntimeException(sprintf('«%s» باید عدد باشد.', $label));
             }
 
             if (isset($m[3]) && trim($m[3], '0') !== '') {
-                throw new \RuntimeException(sprintf('«%s» باید عدد صحیح باشد (اعشار پذیرفته نمی‌شود).', $label));
+                throw new RuntimeException(sprintf('«%s» باید عدد صحیح باشد (اعشار پذیرفته نمی‌شود).', $label));
             }
 
             if (strlen(ltrim($m[2], '0')) > 13) {
-                throw new \RuntimeException(sprintf('«%s» بیش از حد بزرگ است.', $label));
+                throw new RuntimeException(sprintf('«%s» بیش از حد بزرگ است.', $label));
             }
 
             $number = (int) ($m[1] === '-' ? '-'.$m[2] : $m[2]);
         }
 
         if ($number < 0 && ! $allowNegative) {
-            throw new \RuntimeException(sprintf('«%s» نباید منفی باشد.', $label));
+            throw new RuntimeException(sprintf('«%s» نباید منفی باشد.', $label));
         }
 
         if (abs($number) > self::MAX_AMOUNT) {
-            throw new \RuntimeException(sprintf('«%s» بیش از حد بزرگ است.', $label));
+            throw new RuntimeException(sprintf('«%s» بیش از حد بزرگ است.', $label));
         }
 
         return $number;
@@ -199,7 +201,7 @@ final class SpreadsheetIO
             return;
         }
 
-        if ($value instanceof \BackedEnum) {
+        if ($value instanceof BackedEnum) {
             $value = $value->value;
         }
 

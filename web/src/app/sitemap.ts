@@ -43,7 +43,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const path = `${item.type === "package" ? "packages" : "products"}/${encodeURIComponent(item.slug)}`;
         if (seen.has(path)) continue;
         seen.add(path);
-        entries.push({ url: `${base}/${path}`, changeFrequency: "weekly", priority: 0.8 });
+        entries.push({
+          url: `${base}/${path}`,
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
       }
     }
   }

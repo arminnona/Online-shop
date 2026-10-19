@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Domain\Payments\PaymentMethod;
+use App\Models\Order;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -94,7 +95,7 @@ class AccountPaymentRequest extends FormRequest
 
                 if (
                     $method === PaymentMethod::Cheque->value
-                    && $order instanceof \App\Models\Order
+                    && $order instanceof Order
                     && ! $order->loadMissing('group')->group->allow_cheque
                 ) {
                     $validator->errors()->add('method', 'پرداخت با چک برای گروه شما فعال نیست.');

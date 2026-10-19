@@ -268,8 +268,11 @@ export function useUploadPostLogo() {
 export function useDeletePostLogo() {
   return useInvalidatingMutation<void, { settings: Record<string, unknown> }>(
     async () =>
-      (await api.delete<{ settings: Record<string, unknown> }>("/admin/settings/post-logo"))
-        .data,
+      (
+        await api.delete<{ settings: Record<string, unknown> }>(
+          "/admin/settings/post-logo",
+        )
+      ).data,
     [pricingKeys.settings],
   );
 }

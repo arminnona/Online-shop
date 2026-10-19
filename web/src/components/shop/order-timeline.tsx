@@ -34,14 +34,19 @@ interface Step {
 function buildSteps(stage: OrderStage, history: OrderTimelineEntry[]): Step[] {
   const entryFor = (target: OrderStage) =>
     history.find(
-      (one) => one.to_stage === target || (target === "awaiting_payment" && one.to_stage === "placed"),
+      (one) =>
+        one.to_stage === target ||
+        (target === "awaiting_payment" && one.to_stage === "placed"),
     );
 
   const labelFor = (target: OrderStage, fallback: string) =>
     history.find((one) => one.to_stage === target)?.to_label ?? fallback;
 
   if (stage === "cancelled") {
-    const reached = history.reduce((max, one) => Math.max(max, pathIndex(one.to_stage)), -1);
+    const reached = history.reduce(
+      (max, one) => Math.max(max, pathIndex(one.to_stage)),
+      -1,
+    );
 
     const steps: Step[] = PATH.slice(0, reached + 1).map((one) => ({
       stage: one.stage,
@@ -125,11 +130,7 @@ export function OrderTimeline({
                   className={cn(
                     "absolute start-[19px] top-10 bottom-0 w-0.5 rounded-full",
                     "md:start-1/2 md:top-5 md:bottom-auto md:h-0.5 md:w-full md:-translate-y-px",
-                    lineFilled
-                      ? lineDanger
-                        ? "bg-rose-500"
-                        : "bg-brand"
-                      : "bg-line",
+                    lineFilled ? (lineDanger ? "bg-rose-500" : "bg-brand") : "bg-line",
                   )}
                 />
               )}
@@ -223,7 +224,9 @@ export function OrderTimeline({
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">
                       {showActor && entry.from_label !== null && (
-                        <span className="text-ink-muted font-normal">{entry.from_label} ← </span>
+                        <span className="text-ink-muted font-normal">
+                          {entry.from_label} ←{" "}
+                        </span>
                       )}
                       {entry.to_label}
                     </p>

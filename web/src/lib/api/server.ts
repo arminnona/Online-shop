@@ -50,7 +50,10 @@ export async function serverGet<T>(
       return { status: response.status, data: null };
     }
 
-    const payload = (await response.json()) as { data: T; meta?: Record<string, unknown> };
+    const payload = (await response.json()) as {
+      data: T;
+      meta?: Record<string, unknown>;
+    };
 
     return { status: response.status, data: payload.data, meta: payload.meta };
   } catch {

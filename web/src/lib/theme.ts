@@ -197,7 +197,10 @@ export function buildThemeCache(shop: string | null, admin: string | null): Them
 }
 
 /** همهٔ کلیدهای ممکن، برای پاک‌سازی متغیرهای کهنه. */
-const ALL_KEYS = [...Object.keys(shopPalette("#336699")), ...Object.keys(adminPalette("#336699"))];
+const ALL_KEYS = [
+  ...Object.keys(shopPalette("#336699")),
+  ...Object.keys(adminPalette("#336699")),
+];
 
 /** متغیرها را روی <html> می‌نویسد و آنچه دیگر لازم نیست پاک می‌شود. */
 export function applyTheme(cache: ThemeCache, includeAdmin: boolean): void {

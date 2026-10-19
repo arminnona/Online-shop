@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Models\Order;
-use App\Support\Settings;
 use App\Support\PdfFactory;
+use App\Support\Settings;
 use Morilog\Jalali\Jalalian;
 use Mpdf\MpdfException;
 use RuntimeException;

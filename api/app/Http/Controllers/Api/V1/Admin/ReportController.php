@@ -13,11 +13,14 @@ use App\Models\Owner;
 use App\Support\ApiResponse;
 use App\Support\JalaliDateRange;
 use Carbon\Carbon;
+use Generator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Morilog\Jalali\Jalalian;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * گزارش‌ها — SPEC بخش ۱۹.
@@ -123,7 +126,7 @@ class ReportController extends Controller
                 // روز: bucket تاریخ میلادیِ **تهران** است و به شمسی برمی‌گردد.
                 default => Jalalian::fromCarbon(Carbon::createFromFormat('Y-m-d', $bucket))->format('Y/m/d'),
             };
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return $bucket;
         }
     }
@@ -135,8 +138,8 @@ class ReportController extends Controller
      * «۱۴۰۵/۰۷» در واقع جمع مهر-میلادی بود. جمع‌زدن ردیف‌ها درست است
      * چون هر سفارش یک `placed_at` دارد و فقط در یک روز می‌افتد.
      *
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
-     * @return \Illuminate\Support\Collection<int, object>
+     * @param  Collection<int, object>  $rows
+     * @return Collection<int, object>
      */
     private function bucketByJalaliMonth($rows)
     {
@@ -422,7 +425,7 @@ class ReportController extends Controller
 
         if ($request->boolean('export')) {
             // خروجی کامل است ولی دسته‌دسته خوانده می‌شود، نه یک‌جا.
-            $rows = (function () use ($base, $toRow): \Generator {
+            $rows = (function () use ($base, $toRow): Generator {
                 foreach ($base()->orderBy('id')->lazyById(500) as $order) {
                     yield array_values($toRow($order));
                 }

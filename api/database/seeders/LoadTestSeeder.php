@@ -42,10 +42,10 @@ class LoadTestSeeder extends Seeder
 
     public function run(): void
     {
-        $products = (int) env('LT_PRODUCTS', 3000);
-        $packages = (int) env('LT_PACKAGES', 200);
-        $customers = (int) env('LT_CUSTOMERS', 1500);
-        $reviews = (int) env('LT_REVIEWS', 6000);
+        $products = (int) (getenv('LT_PRODUCTS') ?: 3000);
+        $packages = (int) (getenv('LT_PACKAGES') ?: 200);
+        $customers = (int) (getenv('LT_CUSTOMERS') ?: 1500);
+        $reviews = (int) (getenv('LT_REVIEWS') ?: 6000);
 
         $categoryIds = Category::query()->pluck('id')->all();
         if ($categoryIds === []) {
@@ -107,7 +107,7 @@ class LoadTestSeeder extends Seeder
                 'share_mode' => 'auto',
             ]);
             $parts = (array) array_rand(array_flip($productIds), random_int(2, 5));
-            foreach (array_values($parts) as $sort => $productId) {
+            foreach ($parts as $sort => $productId) {
                 PackageItem::query()->create([
                     'package_id' => $package->id,
                     'product_id' => $productId,

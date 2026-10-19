@@ -5,7 +5,10 @@ import type { OrderStage } from "@/lib/api/orders";
 
 type IconProps = { className?: string };
 
-function Svg({ className = "size-5", children }: IconProps & { children: React.ReactNode }) {
+function Svg({
+  className = "size-5",
+  children,
+}: IconProps & { children: React.ReactNode }) {
   return (
     <svg
       viewBox="0 0 24 24"

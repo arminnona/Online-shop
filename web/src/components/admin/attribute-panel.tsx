@@ -130,7 +130,13 @@ export function AttributePanel({
 
 const TEMPLATES: AttributeTemplate[] = [
   { name: "برند", key: "brand", type: "text", is_filterable: true },
-  { name: "ولتاژ", key: "voltage", type: "number", unit_label: "ولت", is_filterable: true },
+  {
+    name: "ولتاژ",
+    key: "voltage",
+    type: "number",
+    unit_label: "ولت",
+    is_filterable: true,
+  },
   { name: "وزن", key: "weight", type: "number", unit_label: "گرم" },
   { name: "ابعاد", key: "dimensions", type: "text" },
   {
@@ -167,8 +173,8 @@ function EmptyAttributes({
         {hasInherited ? " (فقط مشخصه‌های ارثی را دارد)" : ""}.
       </p>
       <p className="text-ink-muted mt-1 text-xs leading-6">
-        مشخصه‌ها فیلدهای اضافه فرم کالا هستند. «قابل فیلتر» یعنی مشتری می‌تواند در
-        فروشگاه بر اساس آن جستجو کند؛ «اجباری» یعنی ثبت کالا بدون مقدار آن ممکن نیست.
+        مشخصه‌ها فیلدهای اضافه فرم کالا هستند. «قابل فیلتر» یعنی مشتری می‌تواند در فروشگاه
+        بر اساس آن جستجو کند؛ «اجباری» یعنی ثبت کالا بدون مقدار آن ممکن نیست.
       </p>
 
       {canEdit && (

@@ -9,9 +9,10 @@ use App\Models\Category;
 use App\Models\Media;
 use App\Models\Package;
 use App\Models\Product;
-use Illuminate\Http\UploadedFile;
 use App\Support\ErrorCode;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * تصویرهای یک کالا: افزودن، حذف، تعیین تصویر اصلی و ترتیب.
@@ -78,7 +79,7 @@ final class MediaLibrary
 
                 return $media;
             });
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // ردیف ساخته نشد؛ فایل بی‌صاحب روی دیسک نماند.
             $this->images->forget($stored->path);
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Models\Banner;
 use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\Festival;
@@ -40,7 +39,8 @@ final class ShopCache
         Package::class,
         PackageItem::class,
         Category::class,
-        Banner::class,
+        // رشته است نه ::class: این مدل ممکن است در نسخه‌ای از برنامه هنوز نباشد (listen() آن را رد می‌کند).
+        'App\Models\Banner',
         Setting::class,
         PriceRow::class,
         Festival::class,
@@ -80,6 +80,12 @@ final class ShopCache
     public static function listen(): void
     {
         foreach (self::WATCHED as $class) {
+            // مدلی که هنوز در این نسخه از برنامه نیست (مثل Banner پیش از ساخته شدنش)
+            // نباید راه‌اندازی برنامه را بشکند.
+            if (! class_exists($class)) {
+                continue;
+            }
+
             $handler = static function (Model $model): void {
                 self::bump();
             };

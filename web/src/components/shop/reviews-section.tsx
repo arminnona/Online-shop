@@ -64,7 +64,10 @@ export function ReviewsSection({
       ) : (
         <p className="text-ink-muted text-sm">
           برای ثبت نظر{" "}
-          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="text-brand underline">
+          <Link
+            href={`/login?next=${encodeURIComponent(pathname)}`}
+            className="text-brand underline"
+          >
             وارد شوید
           </Link>
           .

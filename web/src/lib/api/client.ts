@@ -207,11 +207,7 @@ async function sendRequest<T>(
 
     // خود /me و درخواست‌های ورود ۴۰۱ می‌دهند و این حالت عادی است؛ بقیه یعنی
     // نشست وسط کار تمام شده. بدون این استثنا، پاسخ /me دوباره خودش را صدا می‌زد.
-    if (
-      response.status === 401 &&
-      !isServer &&
-      !path.startsWith("/shop/auth/")
-    ) {
+    if (response.status === 401 && !isServer && !path.startsWith("/shop/auth/")) {
       onUnauthenticated?.();
     }
 

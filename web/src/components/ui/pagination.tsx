@@ -30,7 +30,11 @@ export function Pagination({
   noun?: string;
 }) {
   if (lastPage <= 1) {
-    return <p className="text-ink-muted text-xs">مجموع {formatNumber(total)} {noun}</p>;
+    return (
+      <p className="text-ink-muted text-xs">
+        مجموع {formatNumber(total)} {noun}
+      </p>
+    );
   }
 
   return (

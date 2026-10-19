@@ -556,8 +556,8 @@ function PostLogoSection({ path }: { path: string }) {
       <div>
         <h2 className="font-bold">لوگوی برچسب پست</h2>
         <p className="text-ink-muted mt-1 text-xs leading-5">
-          بالای هر برچسب «خروجی پست» چاپ می‌شود. تصویر سیاه‌وسفید یا با زمینهٔ روشن
-          بهتر چاپ می‌شود. مشخصات فرستنده در همین صفحه، بخش «post»، تنظیم می‌شود.
+          بالای هر برچسب «خروجی پست» چاپ می‌شود. تصویر سیاه‌وسفید یا با زمینهٔ روشن بهتر
+          چاپ می‌شود. مشخصات فرستنده در همین صفحه، بخش «post»، تنظیم می‌شود.
         </p>
       </div>
 
@@ -568,13 +568,21 @@ function PostLogoSection({ path }: { path: string }) {
       <div className="flex flex-wrap items-center gap-3">
         {path !== "" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/files/${path}`} alt="لوگوی پست" className="h-16 rounded border p-1" />
+          <img
+            src={`/files/${path}`}
+            alt="لوگوی پست"
+            className="h-16 rounded border p-1"
+          />
         ) : (
           <span className="text-ink-muted text-sm">لوگویی انتخاب نشده.</span>
         )}
 
         <label className="border-line hover:bg-page-tint cursor-pointer rounded-xl border px-3 py-1.5 text-sm">
-          {upload.isPending ? "در حال آپلود…" : path !== "" ? "تعویض لوگو" : "انتخاب لوگو"}
+          {upload.isPending
+            ? "در حال آپلود…"
+            : path !== ""
+              ? "تعویض لوگو"
+              : "انتخاب لوگو"}
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
@@ -588,7 +596,12 @@ function PostLogoSection({ path }: { path: string }) {
         </label>
 
         {path !== "" && (
-          <Button variant="ghost" size="sm" loading={remove.isPending} onClick={() => remove.mutate()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={remove.isPending}
+            onClick={() => remove.mutate()}
+          >
             حذف
           </Button>
         )}

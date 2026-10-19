@@ -15,11 +15,7 @@ import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
 import { reportExportRequest, usePartnerProfitDetail } from "@/lib/api/reports";
-import {
-  formatBasisPoints,
-  formatJalaliShort,
-  formatNumber,
-  } from "@/lib/format";
+import { formatBasisPoints, formatJalaliShort, formatNumber } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
 /**

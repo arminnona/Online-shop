@@ -556,16 +556,8 @@ body:has(.admin-root) {
    */
   background-color: var(--admin-shell);
   background-image:
-    radial-gradient(
-      70rem 38rem at 6% 108%,
-      var(--admin-glow) 0%,
-      transparent 62%
-    ),
-    radial-gradient(
-      75rem 40rem at 88% -10%,
-      rgb(255 255 255 / 0.1) 0%,
-      transparent 62%
-    ),
+    radial-gradient(70rem 38rem at 6% 108%, var(--admin-glow) 0%, transparent 62%),
+    radial-gradient(75rem 40rem at 88% -10%, rgb(255 255 255 / 0.1) 0%, transparent 62%),
     linear-gradient(
       152deg,
       var(--admin-shell-from) 0%,
@@ -804,10 +796,22 @@ body:has(.admin-root) {
   color: #fff;
   background:
     linear-gradient(rgb(0 0 0 / var(--wash-dim)), rgb(0 0 0 / var(--wash-dim))),
-    radial-gradient(60% 90% at 92% -10%, color-mix(in oklab, var(--brand-soft) 45%, transparent) 0%, transparent 60%),
+    radial-gradient(
+      60% 90% at 92% -10%,
+      color-mix(in oklab, var(--brand-soft) 45%, transparent) 0%,
+      transparent 60%
+    ),
     radial-gradient(40% 60% at 0% 110%, rgb(214 180 120 / 0.16) 0%, transparent 70%),
-    repeating-radial-gradient(circle at 100% 0, transparent 0 var(--wash-ring), rgb(255 255 255 / 0.025) var(--wash-ring) calc(var(--wash-ring) + 2px)),
-    linear-gradient(135deg, var(--brand-deep) 0%, color-mix(in oklab, var(--brand) 88%, var(--brand-deep)) 100%);
+    repeating-radial-gradient(
+      circle at 100% 0,
+      transparent 0 var(--wash-ring),
+      rgb(255 255 255 / 0.025) var(--wash-ring) calc(var(--wash-ring) + 2px)
+    ),
+    linear-gradient(
+      135deg,
+      var(--brand-deep) 0%,
+      color-mix(in oklab, var(--brand) 88%, var(--brand-deep)) 100%
+    );
   box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.45);
 }
 
@@ -837,7 +841,12 @@ body:has(.admin-root) {
 /* نوار نازک رنگی بالای هدر. */
 @utility brand-line-bar {
   height: 3px;
-  background: linear-gradient(90deg, var(--brand-deep), var(--brand-soft) 50%, var(--brand-deep));
+  background: linear-gradient(
+    90deg,
+    var(--brand-deep),
+    var(--brand-soft) 50%,
+    var(--brand-deep)
+  );
 }
 
 /* دکمهٔ اصلی فروشگاه: برند تخت با سایهٔ نرم همرنگ. */
@@ -869,8 +878,16 @@ body:has(.admin-root) {
 /* پس‌زمینهٔ فروشگاه: دو لکهٔ بسیار ملایم از برند. */
 @utility shop-bg {
   background:
-    radial-gradient(70% 36rem at 100% 0, color-mix(in oklab, var(--brand) 3.5%, transparent), transparent 70%),
-    radial-gradient(60% 30rem at 0 28rem, color-mix(in oklab, var(--brand-soft) 2.5%, transparent), transparent 70%);
+    radial-gradient(
+      70% 36rem at 100% 0,
+      color-mix(in oklab, var(--brand) 3.5%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 30rem at 0 28rem,
+      color-mix(in oklab, var(--brand-soft) 2.5%, transparent),
+      transparent 70%
+    );
 }
 
 /*
@@ -1026,8 +1043,16 @@ body:has(.admin-root) {
 
 :root[data-theme="dark"] .shop-bg {
   background:
-    radial-gradient(70% 36rem at 100% 0, color-mix(in oklab, var(--brand) 2%, transparent), transparent 70%),
-    radial-gradient(60% 30rem at 0 28rem, color-mix(in oklab, var(--brand-soft) 1.5%, transparent), transparent 70%);
+    radial-gradient(
+      70% 36rem at 100% 0,
+      color-mix(in oklab, var(--brand) 2%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 30rem at 0 28rem,
+      color-mix(in oklab, var(--brand-soft) 1.5%, transparent),
+      transparent 70%
+    );
 }
 
 /* در فروشگاه (نه ادمین) لبهٔ شیشه کمی هم‌رنگ تم است. */

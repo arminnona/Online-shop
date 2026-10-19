@@ -46,11 +46,14 @@ export function useStaffUsers(filters: { search?: string; page?: number }) {
 export function useRoleOptions() {
   return useQuery({
     queryKey: ["users", "role-options"],
-    queryFn: async () => (await api.get<{ id: number; name: string }[]>("/admin/users/role-options")).data,
+    queryFn: async () =>
+      (await api.get<{ id: number; name: string }[]>("/admin/users/role-options")).data,
   });
 }
 
-function useUserMutation<TInput, TOutput>(mutationFn: (input: TInput) => Promise<TOutput>) {
+function useUserMutation<TInput, TOutput>(
+  mutationFn: (input: TInput) => Promise<TOutput>,
+) {
   const queryClient = useQueryClient();
 
   return useMutation<TOutput, unknown, TInput>({
@@ -97,13 +100,18 @@ export function useRoles() {
 
       return {
         roles: result.data,
-        allPermissions: (result.meta?.all_permissions ?? {}) as Record<string, Record<string, string>>,
+        allPermissions: (result.meta?.all_permissions ?? {}) as Record<
+          string,
+          Record<string, string>
+        >,
       };
     },
   });
 }
 
-function useRoleMutation<TInput, TOutput>(mutationFn: (input: TInput) => Promise<TOutput>) {
+function useRoleMutation<TInput, TOutput>(
+  mutationFn: (input: TInput) => Promise<TOutput>,
+) {
   const queryClient = useQueryClient();
 
   return useMutation<TOutput, unknown, TInput>({

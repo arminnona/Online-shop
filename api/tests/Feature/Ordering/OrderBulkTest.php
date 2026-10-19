@@ -11,6 +11,7 @@ use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -191,7 +192,7 @@ it('stores and removes the post logo only through its own endpoint', function ()
     $this->putJson('/api/v1/admin/settings', ['settings' => ['post.logo_path' => 'hack.png']])->assertOk();
     expect(app(Settings::class)->get('post.logo_path'))->toBe('');
 
-    $file = Illuminate\Http\UploadedFile::fake()->image('logo.png', 200, 200);
+    $file = UploadedFile::fake()->image('logo.png', 200, 200);
     $this->post('/api/v1/admin/settings/post-logo', ['file' => $file], ['Accept' => 'application/json'])->assertOk();
 
     $path = (string) app(Settings::class)->get('post.logo_path');
