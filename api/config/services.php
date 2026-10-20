@@ -39,6 +39,11 @@ return [
         'channel_id' => env('TELEGRAM_CHANNEL_ID'),
         'shop_url' => env('TELEGRAM_SHOP_URL'),
         'proxy' => env('TELEGRAM_PROXY'),
+        // واسط روی هاست خارج از ایران (deploy/telegram-relay). خالی = مستقیم به api.telegram.org.
+        'base_url' => env('TELEGRAM_BASE_URL'),
+        'relay_key' => env('TELEGRAM_RELAY_KEY'),
+        // مدت انتظار getUpdates؛ پشت هاست اشتراکی کمتر (مثلاً ۱۰) بگذارید.
+        'poll_seconds' => (int) env('TELEGRAM_POLL_SECONDS', 25),
         // چت خصوصی مدیر برای بات مدیریت (فیش، چک، تیکت). خالی = بات مدیریت خاموش.
         'admin_chat_id' => env('TELEGRAM_ADMIN_CHAT_ID'),
     ],

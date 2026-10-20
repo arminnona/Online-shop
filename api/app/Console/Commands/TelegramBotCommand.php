@@ -61,7 +61,7 @@ final class TelegramBotCommand extends Command
 
         do {
             try {
-                foreach ($client->getUpdates($offset, $this->option('once') ? 0 : 25) as $update) {
+                foreach ($client->getUpdates($offset, $this->option('once') ? 0 : max(1, (int) config('services.telegram.poll_seconds', 25))) as $update) {
                     $offset = (int) $update['update_id'] + 1;
                     Cache::forever(self::OFFSET_KEY, $offset);
 

@@ -1,0 +1,4 @@
+# مسیرهای /bot.../ و /file/bot.../ را به relay.php می‌دهد (Apache / cPanel).
+# اگر هاستتان PATH_INFO را پشتیبانی می‌کند و این فایل کار نکرد، حذفش کنید.
+RewriteEngine On
+RewriteRule ^((bot[0-9]+:[A-Za-z0-9_-]+/[A-Za-z]+)|(file/bot.*))$ relay.php?p=$1 [QSA,L]

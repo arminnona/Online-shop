@@ -273,14 +273,33 @@ class TelegramClient
 
     private function request(): PendingRequest
     {
-        $request = Http::baseUrl(rtrim($this->setting('base_url', 'https://api.telegram.org'), '/').'/bot'.$this->token().'/')
+        $relay = $this->relayUrl();
+
+        $request = Http::baseUrl(rtrim($relay ?: $this->setting('base_url', 'https://api.telegram.org'), '/').'/bot'.$this->token().'/')
             ->timeout(30)
             ->connectTimeout(10);
+
+        // کلید واسط فقط به خود واسط می‌رود، هرگز به api.telegram.org.
+        $key = (string) config('services.telegram.relay_key');
+        if ($relay !== '' && $key !== '') {
+            $request = $request->withHeaders(['X-Relay-Key' => $key]);
+        }
 
         // بات مدیریت پراکسی جدا ندارد؛ همان پراکسی تلگرام.
         $proxy = $this->setting('proxy') ?: (string) config('services.telegram.proxy');
 
         return $proxy !== '' ? $request->withOptions(['proxy' => $proxy]) : $request;
+    }
+
+    /**
+     * آدرس واسط تلگرام روی هاست خارج از ایران (TELEGRAM_BASE_URL)، یا خالی.
+     *
+     * بات کانال و بات مدیریت هر دو از همین واسط می‌گذرند؛ بله (`bale`) نه، چون
+     * خودش از داخل ایران بی‌واسط در دسترس است.
+     */
+    private function relayUrl(): string
+    {
+        return $this->service === 'bale' ? '' : (string) config('services.telegram.base_url');
     }
 
     private function token(): string
