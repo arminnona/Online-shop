@@ -3,7 +3,6 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
-import { IconShield, IconTruck, IconWallet } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
@@ -131,22 +130,6 @@ function LoginCard() {
           <PasswordForm onDone={afterLogin} locked={finishing} />
         )}
       </div>
-
-      <ul className="grid gap-2 sm:grid-cols-3">
-        {[
-          { icon: IconWallet, label: "قیمت گروه خودتان" },
-          { icon: IconTruck, label: "پیگیری سفارش‌ها" },
-          { icon: IconShield, label: "اعتبار هدیه" },
-        ].map((one) => (
-          <li
-            key={one.label}
-            className="glass-card flex items-center gap-2 rounded-2xl px-3 py-2.5 text-xs"
-          >
-            <one.icon className="text-brand size-4 shrink-0" />
-            {one.label}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
