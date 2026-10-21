@@ -254,12 +254,7 @@ function OtpForm({
 
       {sent && (
         <>
-          <Alert tone="success">
-            کد به {toPersianDigits(mobile)} فرستاده شد.
-            {request.data !== undefined && (
-              <> اعتبار کد {toPersianDigits(request.data.ttl_seconds)} ثانیه است.</>
-            )}
-          </Alert>
+          <Alert tone="success">کد به {toPersianDigits(mobile)} فرستاده شد.</Alert>
 
           <Field label="کد پیامکی" required error={fieldError(verify.error, "code")}>
             {(props) => (
