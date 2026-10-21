@@ -24,6 +24,21 @@ interface SmsDriver
      */
     public function send(string $mobile, string $message): void;
 
+    /**
+     * کد ورود (OTP) می‌فرستد.
+     *
+     * جدا از `send` است چون بعضی سرویس‌ها کد تأیید را با قالب یا سرویس مخصوص
+     * می‌فرستند و به خود کد نیاز دارند، نه فقط متن؛ درایورهای لاگ و آزمایشی
+     * همان `message` را می‌فرستند.
+     *
+     * @param  string  $mobile  شماره یکسان‌شده ۱۱ رقمی
+     * @param  string  $code  خود کد (صفر ابتدایی حفظ می‌شود)
+     * @param  string  $message  متن کامل پیام، برای درایورهایی که متن آزاد می‌فرستند
+     *
+     * @throws SmsDeliveryException اگر ارسال شکست بخورد
+     */
+    public function sendOtp(string $mobile, string $code, string $message): void;
+
     /** نام درایور، برای لاگ و صفحه تنظیمات. */
     public function name(): string;
 }

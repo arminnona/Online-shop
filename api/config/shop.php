@@ -293,6 +293,15 @@ return [
     */
     'sms' => [
         'driver' => env('SMS_DRIVER', 'log'),
+
+        // ملی پیامک (SMS_DRIVER=melipayamak). رمز می‌تواند کلید API پنل باشد.
+        'melipayamak' => [
+            'username' => env('MELIPAYAMAK_USERNAME'),
+            'password' => env('MELIPAYAMAK_PASSWORD'),
+            // فقط برای سرویس OTP بدون قالب؛ با قالب (body_id) لازم نیست.
+            'from' => env('MELIPAYAMAK_FROM'),
+            'body_id' => env('MELIPAYAMAK_BODY_ID') ?: null,
+        ],
     ],
 
     /*

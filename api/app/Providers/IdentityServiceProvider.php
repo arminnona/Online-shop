@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Domain\Identity\Sms\FakeSmsDriver;
 use App\Domain\Identity\Sms\LogSmsDriver;
+use App\Domain\Identity\Sms\MelipayamakSmsDriver;
 use App\Domain\Identity\Sms\SmsDriver;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -41,6 +42,14 @@ class IdentityServiceProvider extends ServiceProvider
             return match ($driver) {
                 'log' => new LogSmsDriver($app->make('log')),
                 'fake' => new FakeSmsDriver,
+                'melipayamak' => new MelipayamakSmsDriver(
+                    (string) config('shop.sms.melipayamak.username'),
+                    (string) config('shop.sms.melipayamak.password'),
+                    (string) config('shop.sms.melipayamak.from'),
+                    config('shop.sms.melipayamak.body_id') === null
+                        ? null
+                        : (int) config('shop.sms.melipayamak.body_id'),
+                ),
                 default => throw new InvalidArgumentException(
                     sprintf('درایور پیامک «%s» شناخته نشد.', $driver)
                 ),

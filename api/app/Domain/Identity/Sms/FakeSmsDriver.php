@@ -29,6 +29,11 @@ final class FakeSmsDriver implements SmsDriver
         $this->sent[] = ['mobile' => $mobile, 'message' => $message];
     }
 
+    public function sendOtp(string $mobile, string $code, string $message): void
+    {
+        $this->send($mobile, $message);
+    }
+
     public function name(): string
     {
         return 'fake';

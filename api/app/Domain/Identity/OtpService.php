@@ -59,7 +59,7 @@ final readonly class OtpService
                 'request_ip' => $ip,
             ]);
 
-            $this->sms->send($mobile, $this->message($code, $ttl));
+            $this->sms->sendOtp($mobile, $code, $this->message($code, $ttl));
         });
 
         return $ttl;

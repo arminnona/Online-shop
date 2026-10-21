@@ -28,6 +28,11 @@ final readonly class LogSmsDriver implements SmsDriver
         ]);
     }
 
+    public function sendOtp(string $mobile, string $code, string $message): void
+    {
+        $this->send($mobile, $message);
+    }
+
     public function name(): string
     {
         return 'log';
