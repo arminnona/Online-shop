@@ -177,8 +177,20 @@ function Tab({
 
 /* ─── ورود با کد پیامکی ──────────────────────────────────────────── */
 
-/** فاصله حداقلی بین دو درخواست کد. */
-const RESEND_SECONDS = 60;
+/**
+ * فاصله حداقلی بین دو درخواست کد، اگر سرور نگفته باشد. مقدار واقعی را سرور می‌دهد
+ * (`resend_after_seconds`، الان ۲ دقیقه)؛ ثابت ۶۰ ثانیه‌ی قبلی با سرور نمی‌خواند و
+ * دکمه زودتر از مجاز فعال می‌شد.
+ */
+const RESEND_SECONDS = 120;
+
+/** ثانیه را «دقیقه:ثانیه» می‌نویسد، مثل ۲:۰۰. */
+function clock(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+
+  return toPersianDigits(`${minutes}:${rest}`);
+}
 
 function OtpForm({
   onDone,
@@ -194,11 +206,14 @@ function OtpForm({
 
   const request = useMutation({
     mutationFn: async () =>
-      (await api.post<{ ttl_seconds: number }>("/shop/auth/otp/request", { mobile }))
-        .data,
-    onSuccess: () => {
+      (
+        await api.post<{ resend_after_seconds?: number }>("/shop/auth/otp/request", {
+          mobile,
+        })
+      ).data,
+    onSuccess: (data) => {
       setSent(true);
-      setCooldown(RESEND_SECONDS);
+      setCooldown(data.resend_after_seconds ?? RESEND_SECONDS);
     },
   });
 
@@ -297,9 +312,7 @@ function OtpForm({
             loading={request.isPending}
             onClick={() => request.mutate()}
           >
-            {cooldown > 0
-              ? `ارسال دوباره کد (${toPersianDigits(cooldown)} ثانیه)`
-              : "ارسال دوباره کد"}
+            {cooldown > 0 ? `ارسال دوباره کد (${clock(cooldown)})` : "ارسال دوباره کد"}
           </Button>
 
           <Button
