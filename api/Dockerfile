@@ -78,10 +78,10 @@ COPY . .
 
 # کد داخل ایمیج ثابت است، پس opcache فایل را دوباره نمی‌خواند. این را باید هنگام
 # build نوشت: entrypoint با www-data اجرا می‌شود و به conf.d دسترسی نوشتن ندارد.
+#
+# پوشه‌ها **پیش از** composer ساخته می‌شوند: bootstrap/cache در .gitignore است و در
+# clone تازه (مثل روی سرور) وجود ندارد؛ package:discover بدون آن می‌شکند.
 RUN echo "opcache.validate_timestamps=0" > /usr/local/etc/php/conf.d/99-opcache-prod.ini \
-    && APP_ENV=build composer dump-autoload --no-dev --optimize --classmap-authoritative \
-    && APP_ENV=build php artisan package:discover --ansi \
-    && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/frankenphp-worker.php \
     && mkdir -p storage/framework/cache/data \
                 storage/framework/sessions \
                 storage/framework/views \
@@ -89,6 +89,9 @@ RUN echo "opcache.validate_timestamps=0" > /usr/local/etc/php/conf.d/99-opcache-
                 storage/app/private/exports \
                 public/files \
                 bootstrap/cache \
+    && APP_ENV=build composer dump-autoload --no-dev --optimize --classmap-authoritative \
+    && APP_ENV=build php artisan package:discover --ansi \
+    && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/frankenphp-worker.php \
     && chown -R www-data:www-data storage bootstrap/cache public/files
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
