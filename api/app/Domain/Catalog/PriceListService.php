@@ -124,7 +124,7 @@ final class PriceListService
         $packageIds = array_column(array_filter($slice, static fn (array $r): bool => $r['type'] === 'package'), 'id');
 
         $products = Product::query()->whereIn('id', $productIds)->with(['unit', 'priceRows', 'festival'])->get()->keyBy('id');
-        $packages = Package::query()->whereIn('id', $packageIds)->with(['priceRows', 'festival', 'items'])->get()->keyBy('id');
+        $packages = Package::query()->whereIn('id', $packageIds)->with(['priceRows', 'festival', 'items.product'])->get()->keyBy('id');
 
         /** @var EloquentCollection<int, Product|Package> $loaded */
         $loaded = new EloquentCollection([...$products->all(), ...$packages->all()]);
@@ -155,10 +155,27 @@ final class PriceListService
                 'compare_at_rial' => $price->compareAtRial(),
                 'cheque_available' => $row['cheque_days'] !== null,
                 'cheque' => $canView ? $this->ladder($item, $groupId) : null,
+                // اجزای پکیج (نام و تعداد)، برای نوشتن زیر نام در جدول؛ کالای تکی null.
+                'contents' => $item instanceof Package ? $this->contents($item) : null,
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * @return list<array{name: string, qty: int}>
+     */
+    private function contents(Package $package): array
+    {
+        $lines = [];
+
+        // هر جزء پکیج کالایی دارد (کلید خارجی restrictOnDelete).
+        foreach ($package->items as $line) {
+            $lines[] = ['name' => $line->product->name, 'qty' => $line->qty];
+        }
+
+        return $lines;
     }
 
     /**

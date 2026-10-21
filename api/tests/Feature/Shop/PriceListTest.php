@@ -112,7 +112,10 @@ it('includes packages and drops hidden out-of-stock items', function (): void {
 
     expect($rows->has('پ کالای مخفی'))->toBeFalse()
         ->and($rows['ت پکیج آزمون']['type'])->toBe('package')
-        ->and($rows['ت پکیج آزمون']['cash_rial'])->toBe(3_000_000);
+        ->and($rows['ت پکیج آزمون']['cash_rial'])->toBe(3_000_000)
+        // اجزای پکیج زیر نامش نوشته می‌شوند؛ کالای تکی محتوا ندارد.
+        ->and($rows['ت پکیج آزمون']['contents'])->toBe([['name' => 'جزء پکیج', 'qty' => 2]])
+        ->and($rows['جزء پکیج']['contents'])->toBeNull();
 });
 
 describe('who sees the cheque prices', function (): void {

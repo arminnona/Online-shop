@@ -507,6 +507,8 @@ export interface PriceListRow {
     months: { days: number; price_rial: number }[];
     max_price_rial: number;
   } | null;
+  /** اجزای پکیج (نام و تعداد)؛ null برای کالای تکی. */
+  contents: { name: string; qty: number }[] | null;
 }
 
 /**

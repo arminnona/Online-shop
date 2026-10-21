@@ -277,10 +277,21 @@ function Row({
         >
           <span className="line-clamp-2">{row.name}</span>
         </Link>
-        <span className="text-ink-muted text-[11px]">
-          {row.type === "package" ? "پکیج" : (row.sku ?? "")}
-          {row.unit_name ? ` · هر ${row.unit_name}` : ""}
-        </span>
+        {row.type === "package" && row.contents !== null && row.contents.length > 0 ? (
+          // پکیج: به‌جای نوشتن «پکیج»، اجزا و تعدادشان
+          <ul className="text-ink-muted mt-0.5 space-y-0.5 text-[11px]">
+            {row.contents.map((part, index) => (
+              <li key={index}>
+                {toPersianDigits(part.qty)} × {part.name}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-ink-muted text-[11px]">
+            {row.type === "package" ? "پکیج" : (row.sku ?? "")}
+            {row.unit_name ? ` · هر ${row.unit_name}` : ""}
+          </span>
+        )}
       </td>
 
       <td className="px-3 py-2.5 whitespace-nowrap">
