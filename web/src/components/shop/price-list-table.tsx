@@ -178,7 +178,7 @@ export function PriceListTable({
           <table className="w-full min-w-160 text-sm">
             <thead>
               <tr className="border-line text-ink-muted border-b text-xs">
-                <th className="bg-surface sticky start-0 z-10 w-44 min-w-44 px-3 py-3 text-start font-medium shadow-[-10px_0_14px_-12px_rgb(0_0_0/0.35)] lg:w-auto lg:min-w-60">
+                <th className="bg-surface w-44 min-w-44 px-3 py-3 text-start font-medium lg:sticky lg:start-0 lg:z-10 lg:w-auto lg:min-w-60 lg:shadow-[-10px_0_14px_-12px_rgb(0_0_0/0.35)]">
                   کالا
                 </th>
                 <th className="px-3 py-3 text-start font-medium">موجودی</th>
@@ -270,7 +270,7 @@ function Row({
 
   return (
     <tr className="hover:bg-page-tint/60 transition">
-      <td className="bg-surface sticky start-0 z-10 w-44 min-w-44 px-3 py-2.5 shadow-[-10px_0_14px_-12px_rgb(0_0_0/0.35)] lg:w-auto lg:min-w-60">
+      <td className="bg-surface w-44 min-w-44 px-3 py-2.5 lg:sticky lg:start-0 lg:z-10 lg:w-auto lg:min-w-60 lg:shadow-[-10px_0_14px_-12px_rgb(0_0_0/0.35)]">
         <Link
           href={itemHref(row)}
           className="hover:text-brand-fg flex items-center gap-2 font-medium"
