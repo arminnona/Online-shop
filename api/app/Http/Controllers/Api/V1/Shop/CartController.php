@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Shop;
 
 use App\Domain\Ordering\CartContents;
+use App\Domain\Ordering\CartItemRules;
 use App\Domain\Ordering\CartLine;
 use App\Domain\Ordering\CartSession;
 use App\Domain\Ordering\ChequeQuote;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CartLinePayload;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
-use App\Models\Package;
-use App\Models\Product;
-use App\Models\ProductUnit;
 use App\Support\ApiResponse;
 use App\Support\Digits;
 use App\Support\ErrorCode;
@@ -51,6 +50,7 @@ class CartController extends Controller
         private readonly CartSession $session,
         private readonly CartContents $contents,
         private readonly ChequeQuote $quote,
+        private readonly CartItemRules $rules,
     ) {}
 
     /** سبد فعلی. اگر سبدی نباشد، خالی برمی‌گردد و چیزی ساخته نمی‌شود. */
@@ -196,75 +196,14 @@ class CartController extends Controller
         ]);
     }
 
-    /**
-     * کالا را پیدا می‌کند و «اصلاً قابل فروش است؟» را می‌سنجد.
-     *
-     * بایگانی‌شده و پیش‌نویس حتی به سبد هم نمی‌روند. این بررسی در
-     * `CartContents` هم هست، ولی آنجا برای ردیفی است که از قبل در سبد
-     * بوده و کالایش بعداً بایگانی شده — دو موقعیت مختلف با دو پیام.
-     */
     private function findItem(string $type, int $id): Model
     {
-        $model = $type === 'package'
-            ? Package::query()->find($id)
-            : Product::query()->find($id);
-
-        if ($model === null) {
-            throw ApiException::unprocessable(
-                ErrorCode::NOT_FOUND,
-                'این کالا پیدا نشد.',
-            );
-        }
-
-        if (! $model->status->isVisibleInShop()) {
-            throw ApiException::unprocessable(
-                ErrorCode::ITEM_NOT_PURCHASABLE,
-                'این کالا برای فروش نیست.',
-            );
-        }
-
-        return $model;
+        return $this->rules->item($type, $id);
     }
 
-    /**
-     * واحد انتخابی باید یکی از واحدهای همین محصول باشد.
-     *
-     * بدون این بررسی، فرستادن یک واحد دلخواه ضریب ۱ می‌گرفت و مشتری
-     * «۱ جعبه» را به قیمت «۱ عدد» می‌خرید.
-     */
     private function checkUnit(Model $item, mixed $unitId): ?int
     {
-        if ($unitId === null || $unitId === '') {
-            return null;
-        }
-
-        $unitId = (int) $unitId;
-
-        if (! $item instanceof Product) {
-            throw ApiException::unprocessable(
-                ErrorCode::VALIDATION_FAILED,
-                'پکیج واحد فروش جداگانه ندارد.',
-            );
-        }
-
-        // واحد پایه خود محصول همیشه مجاز است و ضریبش ۱ است.
-        if ($unitId === $item->unit_id) {
-            return $unitId;
-        }
-
-        $exists = ProductUnit::query()
-            ->where('product_id', $item->id)
-            ->where('unit_id', $unitId)
-            ->exists();
-
-        if (! $exists) {
-            throw ApiException::unprocessable(
-                ErrorCode::VALIDATION_FAILED,
-                'این واحد فروش برای این کالا تعریف نشده است.',
-            );
-        }
-
-        return $unitId;
+        return $this->rules->unitId($item, $unitId);
     }
 
     /**
@@ -352,36 +291,6 @@ class CartController extends Controller
      */
     private function linePayload(CartLine $line): array
     {
-        return [
-            'id' => $line->cartItemId,
-            'item_type' => $line->itemType,
-            'item_id' => $line->item->getKey(),
-            'name' => $line->item->getAttribute('name'),
-            'slug' => $line->item->getAttribute('slug'),
-            'qty' => $line->qty,
-            'base_qty' => $line->baseQty,
-            'factor' => $line->factor,
-            'unit_id' => $line->unitId,
-            'unit_name' => $line->unitName,
-
-            // قیمت هر واحد انتخابی — همان عددی که مشتری می‌بیند
-            'unit_price_rial' => $line->unitPriceRial(),
-            'compare_at_rial' => $line->price->compareAtRial(),
-            'price_source' => $line->price->source->value,
-            'price_source_label' => $line->price->source->label(),
-
-            // فقط برای مشتری مجاز به خرید چکی؛ جمع نقدی/چکی سبد در `cart.cheque`
-            'cheque_price' => $line->chequePrice === null ? null : [
-                'unit_price_rial' => $line->chequePrice->unitPriceRial * $line->factor,
-                'max_cheque_days' => $line->chequePrice->maxChequeDays,
-            ],
-
-            'gross_rial' => $line->grossRial,
-            'net_rial' => $line->netRial,
-            'vat_rial' => $line->vatRial,
-
-            'available' => $line->available,
-            'problem' => $line->problem,
-        ];
+        return CartLinePayload::make($line);
     }
 }

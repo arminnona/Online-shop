@@ -127,6 +127,26 @@ export interface CustomerDetail extends CustomerRow {
   }[];
 }
 
+/** نمای کلی (۳۶۰ درجه) یک مشتری؛ همه از قاعده‌های خود سامانه حساب می‌شود. */
+export interface CustomerOverview {
+  level_name: string | null;
+  cheque: {
+    eligible: boolean;
+    reason_label: string | null;
+    limit_rial: number;
+    used_rial: number;
+    available_rial: number;
+    open_count: number;
+    open_rial: number;
+    bounced_count: number;
+    bounced_rial: number;
+  };
+  awaiting_payment_orders: number;
+  open_tickets: number;
+  cart_items: number;
+  cart_last_activity_at: string | null;
+}
+
 export interface CustomerOrderSummary {
   id: number;
   number: string;
@@ -204,6 +224,7 @@ export function useCustomer(id: number | null) {
       (
         await api.get<{
           customer: CustomerDetail;
+          overview: CustomerOverview;
           recent_orders: CustomerOrderSummary[];
           activity: CustomerActivity[];
         }>(`/admin/customers/${id}`)
@@ -221,6 +242,29 @@ export interface CustomerUpdateInput {
   economic_code?: string;
   note?: string;
   is_active?: boolean;
+}
+
+export interface CustomerCreateInput {
+  name: string;
+  mobile: string;
+  group_id?: number;
+  national_id?: string;
+  economic_code?: string;
+  note?: string;
+}
+
+/** ساخت مشتری توسط ادمین؛ بی‌رمز، فقط با کد پیامکی وارد می‌شود. */
+export function useCreateCustomer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: CustomerCreateInput) =>
+      (await api.post<{ customer: CustomerRow }>("/admin/customers", input)).data
+        .customer,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["customers", "list"] });
+    },
+  });
 }
 
 export function useUpdateCustomer() {

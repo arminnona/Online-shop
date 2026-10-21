@@ -78,12 +78,21 @@ final class Permissions
 
     public const ORDERS_RETURN = 'orders.return';
 
+    /** ثبت سفارش و ادامهٔ سبد به‌جای مشتری. */
+    public const ORDERS_CREATE_FOR_CUSTOMER = 'orders.create_for_customer';
+
+    /** عبور از سقف و تاریخ استاندارد چک هنگام ثبت سفارش برای مشتری. */
+    public const ORDERS_EXCEED_LIMITS = 'orders.exceed_limits';
+
     // ─── پرداخت ─────────────────────────────────────────────────────
     public const PAYMENTS_VIEW = 'payments.view';
 
     public const PAYMENTS_REVIEW = 'payments.review';
 
     public const CHEQUES_MANAGE = 'cheques.manage';
+
+    /** تأیید شناسهٔ صیاد چک‌ها؛ جدا تا فقط به مالی داده شود. */
+    public const CHEQUES_VERIFY_SAYAD = 'cheques.verify_sayad';
 
     // ─── شرکا و مالی ────────────────────────────────────────────────
     public const PARTNERS_VIEW = 'partners.view';
@@ -158,10 +167,13 @@ final class Permissions
             self::ORDERS_DELIVER => 'ثبت تحویل',
             self::ORDERS_CANCEL => 'لغو سفارش',
             self::ORDERS_RETURN => 'ثبت مرجوعی',
+            self::ORDERS_CREATE_FOR_CUSTOMER => 'ثبت سفارش برای مشتری',
+            self::ORDERS_EXCEED_LIMITS => 'عبور از سقف و تاریخ استاندارد چک',
 
             self::PAYMENTS_VIEW => 'دیدن پرداخت‌ها',
             self::PAYMENTS_REVIEW => 'بررسی و تأیید پرداخت',
             self::CHEQUES_MANAGE => 'مدیریت چک‌ها',
+            self::CHEQUES_VERIFY_SAYAD => 'تأیید صیادی چک',
 
             self::PARTNERS_VIEW => 'دیدن شرکا',
             self::PARTNERS_EDIT => 'ویرایش شرکا و درصد سهم',
@@ -204,6 +216,7 @@ final class Permissions
                 self::CUSTOMERS_VIEW, self::CUSTOMERS_EDIT, self::CUSTOMER_GROUPS_EDIT,
                 self::LOYALTY_VIEW, self::LOYALTY_MANAGE, self::LOYALTY_ADJUST,
                 self::ORDERS_VIEW, self::ORDERS_CONFIRM, self::ORDERS_CANCEL, self::ORDERS_RETURN,
+                self::ORDERS_CREATE_FOR_CUSTOMER,
                 self::INVENTORY_VIEW, self::INVENTORY_VIEW_COSTS,
                 self::REPORTS_SALES,
                 self::REVIEWS_MODERATE,
@@ -212,7 +225,7 @@ final class Permissions
 
             Roles::ACCOUNTANT => [
                 self::ORDERS_VIEW, self::ORDERS_RETURN,
-                self::PAYMENTS_VIEW, self::PAYMENTS_REVIEW, self::CHEQUES_MANAGE,
+                self::PAYMENTS_VIEW, self::PAYMENTS_REVIEW, self::CHEQUES_MANAGE, self::CHEQUES_VERIFY_SAYAD,
                 self::PARTNERS_VIEW, self::SETTLEMENTS_MANAGE,
                 self::OWNERSHIP_VIEW, self::OWNERSHIP_TRANSFER,
                 self::CREDIT_VIEW,

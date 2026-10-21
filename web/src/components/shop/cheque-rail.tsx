@@ -3,6 +3,7 @@ import Link from "next/link";
 import { IconWallet } from "@/components/shop/icons";
 import { RailPanel, RailTile } from "@/components/shop/rail-panel";
 import { type ShopCard } from "@/lib/api/shop";
+import { toPersianDigits } from "@/lib/format";
 
 /**
  * سه حالتِ بیننده.
@@ -20,7 +21,7 @@ export function chequeView(signedIn: boolean, canSeePrices: boolean): ChequeView
 }
 
 /**
- * نوار «خرید چکی».
+ * نوار «خرید اعتباری».
  *
  * **فهرست را همه می‌بینند، قیمت را نه.** این نوار قبلاً برای مهمان
  * اصلاً ساخته نمی‌شد؛ حالا ساخته می‌شود چون کار بازاریابی هم می‌کند —
@@ -43,7 +44,7 @@ export function ChequeRail({
 }) {
   return (
     <RailPanel
-      title="خرید چکی"
+      title="خرید اعتباری"
       icon={<IconWallet className="size-7 shrink-0 sm:size-9" />}
       href={view === "allowed" && total > 0 ? "/cheque" : undefined}
       footer={<ChequeCallToAction view={view} />}
@@ -70,7 +71,7 @@ function ChequeCallToAction({ view }: { view: ChequeView }) {
     return (
       <Link
         href="/login?next=%2Fcheque"
-        className="text-brand inline-flex shrink-0 items-center rounded-full bg-white px-3.5 py-1.5 text-xs font-bold transition hover:opacity-90"
+        className="text-brand inline-flex shrink-0 items-center justify-center rounded-full bg-white px-3.5 py-1.5 text-xs font-bold transition hover:opacity-90 max-sm:w-full max-sm:rounded-2xl max-sm:py-3 max-sm:text-sm"
       >
         ورود برای دیدن قیمت‌ها
       </Link>
@@ -78,19 +79,19 @@ function ChequeCallToAction({ view }: { view: ChequeView }) {
   }
 
   return (
-    <span className="flex flex-col items-center gap-1.5">
+    <span className="flex flex-col items-center gap-1.5 max-sm:flex-row max-sm:justify-between">
       <span
         aria-disabled
         className="cursor-not-allowed rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white/60"
       >
-        خرید چکی غیرفعال
+        خرید اعتباری غیرفعال
       </span>
 
       <Link
         href="/cheque/terms"
         className="text-xs font-medium text-white/85 underline underline-offset-4 transition hover:text-white"
       >
-        شرایط خرید چکی
+        شرایط خرید اعتباری
       </Link>
     </span>
   );
@@ -114,8 +115,18 @@ export function ChequeTile({
   return (
     <RailTile
       item={item}
-      price={view === "allowed" ? (item.cheque_price?.unit_price_rial ?? null) : null}
-      caption="قیمت فروش با چک"
+      price={
+        view === "allowed"
+          ? (item.cheque_price?.one_month_rial ??
+            item.cheque_price?.unit_price_rial ??
+            null)
+          : null
+      }
+      caption={
+        (item.cheque_price?.one_month_days ?? 30) >= 30
+          ? "قیمت چکی یک‌ماهه"
+          : `قیمت چکی ${toPersianDigits(item.cheque_price?.one_month_days ?? 0)} روزه`
+      }
       priceNotice={
         view === "guest" ? "برای دیدن قیمت وارد شوید" : "قیمت چکی برای حساب شما فعال نیست"
       }

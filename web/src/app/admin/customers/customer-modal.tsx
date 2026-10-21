@@ -19,6 +19,8 @@ import {
   useUpdateCustomer,
   type CustomerDetail,
   type CustomerGroup,
+  type CustomerOrderSummary,
+  type CustomerOverview,
 } from "@/lib/api/customers";
 import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
@@ -34,7 +36,14 @@ import { parseNumberInput } from "@/lib/number-input";
 
 import { Money } from "@/components/ui/money";
 type Tab =
-  "info" | "password" | "orders" | "credit" | "loyalty" | "addresses" | "activity";
+  | "overview"
+  | "info"
+  | "password"
+  | "orders"
+  | "credit"
+  | "loyalty"
+  | "addresses"
+  | "activity";
 
 const EVENT_LABELS: Record<string, string> = {
   created: "ایجاد",
@@ -67,11 +76,12 @@ export function CustomerDetailModal({
 }) {
   const { can } = useAuth();
   const detail = useCustomer(customerId);
-  const [tab, setTab] = useState<Tab>("info");
+  const [tab, setTab] = useState<Tab>("overview");
 
   const customer = detail.data?.customer;
 
   const tabs: { key: Tab; label: string; show: boolean }[] = [
+    { key: "overview", label: "نمای کلی", show: true },
     { key: "info", label: "اطلاعات", show: true },
     { key: "password", label: "رمز عبور", show: canEdit },
     { key: "orders", label: "سفارش‌ها", show: true },
@@ -119,6 +129,14 @@ export function CustomerDetailModal({
               ))}
           </nav>
 
+          {tab === "overview" && detail.data?.overview !== undefined && (
+            <OverviewTab
+              customer={customer}
+              overview={detail.data.overview}
+              orders={detail.data.recent_orders}
+              onGoTab={setTab}
+            />
+          )}
           {tab === "info" && (
             <InfoTab
               customer={customer}
@@ -140,6 +158,219 @@ export function CustomerDetailModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+/* ─── نمای کلی ────────────────────────────────────────────────────────── */
+
+/**
+ * همه‌چیز دربارهٔ مشتری در یک نگاه: خرید، بدهی، اعتبار، وضعیت چک، و کارهای
+ * معلق (سفارش منتظر پرداخت، تیکت باز، سبد نیمه‌کاره) با میان‌بر به همان بخش.
+ * عددها از قاعده‌های خود سامانه می‌آیند؛ اینجا چیزی حساب نمی‌شود.
+ */
+function OverviewTab({
+  customer,
+  overview,
+  orders,
+  onGoTab,
+}: {
+  customer: CustomerDetail;
+  overview: CustomerOverview;
+  orders: CustomerOrderSummary[];
+  onGoTab: (tab: Tab) => void;
+}) {
+  const { can } = useAuth();
+  const cheque = overview.cheque;
+  const usedPct =
+    cheque.limit_rial > 0
+      ? Math.min(100, (cheque.used_rial / cheque.limit_rial) * 100)
+      : 100;
+
+  const todo: { key: string; text: ReactNode; action?: ReactNode }[] = [];
+
+  if (overview.awaiting_payment_orders > 0) {
+    todo.push({
+      key: "orders",
+      text: `${toPersianDigits(overview.awaiting_payment_orders)} سفارش منتظر پرداخت است.`,
+      action: (
+        <button
+          type="button"
+          className="text-brand font-medium underline"
+          onClick={() => onGoTab("orders")}
+        >
+          دیدن سفارش‌ها
+        </button>
+      ),
+    });
+  }
+
+  if (cheque.bounced_count > 0) {
+    todo.push({
+      key: "bounced",
+      text: (
+        <span className="font-medium text-red-700 dark:text-red-300">
+          {toPersianDigits(cheque.bounced_count)} چک برگشتی (
+          <Money rial={cheque.bounced_rial} />
+          ).
+        </span>
+      ),
+    });
+  }
+
+  if (overview.open_tickets > 0) {
+    todo.push({
+      key: "tickets",
+      text: `${toPersianDigits(overview.open_tickets)} تیکت باز دارد.`,
+      action: can("tickets.view") ? (
+        <Link href="/admin/tickets" className="text-brand font-medium underline">
+          دیدن تیکت‌ها
+        </Link>
+      ) : undefined,
+    });
+  }
+
+  if (overview.cart_items > 0) {
+    todo.push({
+      key: "cart",
+      text: `سبد نیمه‌کاره دارد: ${toPersianDigits(overview.cart_items)} ردیف${
+        overview.cart_last_activity_at
+          ? ` (آخرین تغییر ${formatJalaliDateTime(overview.cart_last_activity_at)})`
+          : ""
+      }.`,
+      action: can("orders.create_for_customer") ? (
+        <Link
+          href={`/admin/orders/new?customer=${customer.id}`}
+          className="text-brand font-medium underline"
+        >
+          ادامهٔ سفارش برای مشتری
+        </Link>
+      ) : undefined,
+    });
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Info label="مجموع خرید" value={<Money rial={customer.total_purchase_rial} />} />
+        <Info label="تعداد سفارش" value={formatNumber(customer.orders_count)} />
+        <Info label="بدهی (مانده)" value={<Money rial={customer.outstanding_rial} />} />
+        <Info label="اعتبار" value={<Money rial={customer.credit_balance_rial} />} />
+        <Info label="سطح" value={overview.level_name ?? "—"} />
+      </div>
+
+      <section className="plain-surface space-y-3 rounded-2xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">وضعیت چک</h3>
+          {cheque.eligible ? (
+            <Badge tone="success">مجاز به خرید چکی</Badge>
+          ) : (
+            <Badge tone="danger">{cheque.reason_label ?? "خرید چکی ممکن نیست"}</Badge>
+          )}
+        </div>
+
+        <div className="bg-page-tint h-2 overflow-hidden rounded-full" aria-hidden>
+          <div className="bg-brand h-full" style={{ width: `${usedPct}%` }} />
+        </div>
+
+        <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
+          <div>
+            <dt className="text-ink-muted text-xs">سقف</dt>
+            <dd className="font-medium">
+              <Money rial={cheque.limit_rial} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted text-xs">مصرف‌شده</dt>
+            <dd className="font-medium">
+              <Money rial={cheque.used_rial} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted text-xs">باقی‌مانده</dt>
+            <dd className="font-medium">
+              <Money rial={cheque.available_rial} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted text-xs">چک باز</dt>
+            <dd className="font-medium">
+              {toPersianDigits(cheque.open_count)} ({<Money rial={cheque.open_rial} />})
+            </dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted text-xs">چک برگشتی</dt>
+            <dd className={cn("font-medium", cheque.bounced_count > 0 && "text-red-600")}>
+              {toPersianDigits(cheque.bounced_count)}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="plain-surface space-y-2 rounded-2xl p-4">
+        <h3 className="font-bold">نیاز به پیگیری</h3>
+        {todo.length === 0 ? (
+          <p className="text-ink-muted text-sm">مورد معلقی نیست.</p>
+        ) : (
+          <ul className="space-y-1.5 text-sm">
+            {todo.map((item) => (
+              <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{item.text}</span>
+                {item.action}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {can("orders.create_for_customer") && (
+          <div className="pt-2">
+            <Button asChild size="sm">
+              <Link href={`/admin/orders/new?customer=${customer.id}`}>
+                ثبت سفارش برای این مشتری
+              </Link>
+            </Button>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold">آخرین سفارش‌ها</h3>
+          <button
+            type="button"
+            className="text-brand text-sm"
+            onClick={() => onGoTab("orders")}
+          >
+            همه
+          </button>
+        </div>
+
+        {orders.length === 0 ? (
+          <p className="text-ink-muted text-sm">هنوز سفارشی ندارد.</p>
+        ) : (
+          <ul className="plain-surface divide-line divide-y rounded-2xl text-sm">
+            {orders.slice(0, 5).map((order) => (
+              <li
+                key={order.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+              >
+                <Link
+                  href={`/admin/orders?q=${order.number}`}
+                  className="text-brand font-medium"
+                  dir="ltr"
+                >
+                  {order.number}
+                </Link>
+                <span className="text-ink-muted text-xs">{order.stage_label}</span>
+                <span className="text-ink-muted text-xs">
+                  {order.placed_at ? formatJalaliShort(order.placed_at) : "—"}
+                </span>
+                <Money rial={order.total_rial} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 

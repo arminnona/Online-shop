@@ -43,6 +43,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int|null $credit_cap_per_unit_rial
  * @property int|null $base_cheque_price_rial
  * @property int|null $base_cheque_max_days
+ * @property string|null $cheque_mode
+ * @property list<array{day: int, percent: float}>|null $cheque_points
+ * @property int|null $cheque_step گام انتخاب مدت؛ خالی یعنی گام تنظیمات
  * @property PackageShareMode $share_mode
  * @property list<array{title: string, body: string}> $notes
  * @property-read Collection<int, PackageItem> $items
@@ -72,6 +75,9 @@ class Package extends Model
         'base_price_rial',
         'base_cheque_price_rial',
         'base_cheque_max_days',
+        'cheque_mode',
+        'cheque_points',
+        'cheque_step',
         'credit_cap_per_unit_rial',
         'share_mode',
         'notes',
@@ -89,6 +95,8 @@ class Package extends Model
             'base_price_rial' => 'integer',
             'base_cheque_price_rial' => 'integer',
             'base_cheque_max_days' => 'integer',
+            'cheque_points' => 'array',
+            'cheque_step' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
             'notes' => 'array',
         ];
@@ -216,7 +224,7 @@ class Package extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['sku', 'name', 'status', 'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'share_mode', 'credit_cap_per_unit_rial'])
+            ->logOnly(['sku', 'name', 'status', 'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'cheque_mode', 'cheque_points', 'cheque_step', 'share_mode', 'credit_cap_per_unit_rial'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('package');

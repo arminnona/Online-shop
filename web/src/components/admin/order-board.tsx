@@ -17,6 +17,7 @@ import {
   useAdvanceStage,
   useOrderBoard,
   type BoardFilters,
+  type BoardResponse,
   type OrderBoardColumn,
   type OrderRow,
   type OrderStage,
@@ -158,16 +159,21 @@ export function OrderBoard({
    */
   function move(order: OrderRow, stage: OrderStage) {
     const key = orderKeys.board(filters);
-    const previous = queryClient.getQueryData<OrderBoardColumn[]>(key);
+    /*
+     | کش، کل پاسخ بُرد را نگه می‌دارد (`{ columns, awaiting_cheque_total }`)
+     | و نه فقط ستون‌ها را؛ `select` در `useOrderBoard` ستون‌ها را جدا
+     | می‌کند. اینجا هم باید همان شکل خوانده و نوشته شود.
+     */
+    const previous = queryClient.getQueryData<BoardResponse>(key);
     const label = order.next_stages.find((next) => next.value === stage)?.label;
 
     setMoveError(null);
     setPendingId(order.id);
 
     if (previous !== undefined) {
-      queryClient.setQueryData<OrderBoardColumn[]>(
-        key,
-        previous.map((column) => {
+      queryClient.setQueryData<BoardResponse>(key, {
+        ...previous,
+        columns: previous.columns.map((column) => {
           if (column.stage === order.stage) {
             return {
               ...column,
@@ -189,7 +195,7 @@ export function OrderBoard({
 
           return column;
         }),
-      );
+      });
     }
 
     advance.mutate(
@@ -565,6 +571,10 @@ function Card({
       onDragStart={(event) => {
         if (!canDrag) return;
         event.dataTransfer.effectAllowed = "move";
+        // Firefox بدون `setData` اصلاً کشیدن را شروع نمی‌کند: کارت تکان
+        // نمی‌خورد و هیچ رویدادی به ستون‌ها نمی‌رسد. Chrome این را لازم ندارد،
+        // برای همین روی آن درست کار می‌کرد.
+        event.dataTransfer.setData("text/plain", String(order.id));
         onDragStart();
       }}
       onDragEnd={onDragEnd}

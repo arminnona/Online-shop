@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Domain\Pricing\ChequePlan;
 use App\Models\Package;
 use App\Models\PackageItem;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -46,6 +48,9 @@ class PackageResource extends JsonResource
             'base_price_rial' => $package->base_price_rial,
             'base_cheque_price_rial' => $package->base_cheque_price_rial,
             'base_cheque_max_days' => $package->base_cheque_max_days,
+            'cheque_mode' => $package->cheque_mode ?? ($package->base_cheque_price_rial === null ? 'off' : 'manual'),
+            'cheque_step' => $package->cheque_step,
+            'cheque_points' => ChequePlan::for($package, app(Settings::class))->points ?? $package->cheque_points ?? [],
             'credit_cap_per_unit_rial' => $package->credit_cap_per_unit_rial,
 
             'share_mode' => $package->share_mode->value,

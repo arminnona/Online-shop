@@ -27,7 +27,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property OrderStage $stage
  * @property PaymentType $payment_mode
  * @property int $cheque_portion_rial
- * @property int|null $cheque_max_days
+ * @property int|null $cheque_max_days دورترین چک (روز از ثبت سفارش)
+ * @property int|null $cheque_term_days تاریخ تسویه (رأس چک‌ها)؛ خالی برای سفارش‌های پیش از رأس
+ * @property int|null $placed_by_user_id کارمندی که به‌جای مشتری ثبت کرده؛ خالی یعنی خود مشتری
+ * @property bool $beyond_standard از سقف یا تاریخ یا نرخ استاندارد چک گذشته
+ * @property list<string>|null $beyond_notes
  * @property int|null $address_id
  * @property string|null $ship_to_name
  * @property string|null $ship_to_province
@@ -59,11 +63,15 @@ class Order extends Model
         'number',
         'idempotency_key',
         'customer_id',
+        'placed_by_user_id',
         'group_id',
         'stage',
         'payment_mode',
         'cheque_portion_rial',
         'cheque_max_days',
+        'cheque_term_days',
+        'beyond_standard',
+        'beyond_notes',
         'address_id',
         'ship_to_name',
         'ship_to_province',
@@ -99,6 +107,9 @@ class Order extends Model
             'payment_mode' => PaymentType::class,
             'cheque_portion_rial' => 'integer',
             'cheque_max_days' => 'integer',
+            'cheque_term_days' => 'integer',
+            'beyond_standard' => 'boolean',
+            'beyond_notes' => 'array',
             'items_gross_rial' => 'integer',
             'items_net_rial' => 'integer',
             'vat_rial' => 'integer',

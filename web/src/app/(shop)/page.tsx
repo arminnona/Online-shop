@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { MobileHome } from "@/app/(shop)/mobile-home";
+import { BannerCarousel } from "@/components/shop/banner-carousel";
 import { ChequeRail, chequeView } from "@/components/shop/cheque-rail";
 import { Countdown } from "@/components/shop/countdown";
 import {
@@ -16,15 +18,15 @@ import {
   IconTruck,
   IconWallet,
 } from "@/components/shop/icons";
-import { discountPercent, Price } from "@/components/shop/price";
+import { FestivalTile } from "@/components/shop/festival-tile";
 import { CardGrid } from "@/components/shop/product-card";
 import { RailPanel, RailTile } from "@/components/shop/rail-panel";
 import { SectionHeader } from "@/components/shop/section";
 import { Alert } from "@/components/ui/alert";
 import { Reveal } from "@/components/ui/reveal";
+import type { ShopBanner } from "@/lib/api/banners";
 import { errorMessage } from "@/lib/api/errors";
 import {
-  itemHref,
   useBrand,
   useChequeItems,
   useFestival,
@@ -33,6 +35,7 @@ import {
   type ShopCategory,
 } from "@/lib/api/shop";
 import { useAuth } from "@/lib/auth";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/cn";
 import { toPersianDigits } from "@/lib/format";
 
@@ -55,6 +58,8 @@ import { toPersianDigits } from "@/lib/format";
  */
 export default function HomePage() {
   const brand = useBrand();
+  // مثل `MobileHome`: نام و تلفن فروشگاه فقط بعد از هیدریشن، وگرنه با HTML سرور نمی‌خواند.
+  const brandData = useHydrated() ? brand.data : undefined;
   const home = useHome();
   const festival = useFestival();
   const { user } = useAuth();
@@ -66,96 +71,88 @@ export default function HomePage() {
   const festivalOn = festival.data?.is_visible === true;
 
   return (
-    <div className="space-y-10 sm:space-y-14">
-      <HeroBanner name={brand.data?.name ?? "فروشگاه"} />
+    <>
+      {/*
+        گوشی و تبلت صفحهٔ خودشان را دارند (`MobileHome`)؛ این بخش از `lg`
+        به بالاست. پرسش‌ها مشترک‌اند و React Query یکی‌شان می‌کند.
+      */}
+      <div className="lg:hidden">
+        <MobileHome />
+      </div>
 
-      <CategoryCircles categories={categories} loading={home.isLoading} />
+      <div className="space-y-10 max-lg:hidden sm:space-y-14">
+        <HeroBanner
+          name={brandData?.name ?? "فروشگاه"}
+          banners={home.data?.banners ?? []}
+          loading={home.isLoading}
+        />
 
-      {home.isError && <Alert tone="error">{errorMessage(home.error)}</Alert>}
+        <CategoryCircles categories={categories} loading={home.isLoading} />
 
-      <NewestRail items={newest} loading={home.isLoading} />
+        {home.isError && <Alert tone="error">{errorMessage(home.error)}</Alert>}
 
-      <Reveal>
-        <Promises />
-      </Reveal>
+        <NewestRail items={newest} loading={home.isLoading} />
 
-      {festivalOn && festival.data !== undefined && (
         <Reveal>
-          <section id="festival" className="scroll-mt-32 space-y-4">
-            <SectionHeader
-              title="جشنواره"
-              hint={
-                festival.data.ends_at !== null
-                  ? "تا پایان جشنواره فرصت دارید"
-                  : "قیمت‌های ویژه این دوره"
-              }
-              icon={<IconTag className="size-5" />}
-              tone="rose"
-            />
-
-            {festival.data.ends_at !== null && (
-              <div className="flex items-center gap-2 rounded-2xl bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
-                <IconSpark className="size-4 shrink-0" />
-                باقی‌مانده:{" "}
-                <Countdown endsAt={festival.data.ends_at} className="font-bold" />
-              </div>
-            )}
-
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-              {festival.data.items.slice(0, 12).map((item) => {
-                const off = discountPercent(item.unit_price_rial, item.compare_at_rial);
-
-                return (
-                  <li key={`${item.type}-${item.id}`} className="flex">
-                    <Link
-                      href={itemHref(item)}
-                      className="glass-card hover-lift brand-hover flex w-full flex-col gap-2 rounded-2xl p-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm leading-5 font-medium" data-clamp="2">
-                          {item.name}
-                        </h3>
-                        {off !== null && (
-                          <span className="pill shrink-0 bg-rose-600/90 font-bold text-white">
-                            {toPersianDigits(off)}٪
-                          </span>
-                        )}
-                      </div>
-
-                      <Price
-                        className="mt-auto"
-                        rial={item.unit_price_rial}
-                        compareAtRial={item.compare_at_rial}
-                      />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <Promises />
         </Reveal>
-      )}
 
-      {packages.length > 0 && (
+        {festivalOn && festival.data !== undefined && (
+          <Reveal>
+            <section id="festival" className="scroll-mt-32 space-y-4">
+              <SectionHeader
+                title="جشنواره"
+                hint={
+                  festival.data.ends_at !== null
+                    ? "تا پایان جشنواره فرصت دارید"
+                    : "قیمت‌های ویژه این دوره"
+                }
+                icon={<IconTag className="size-5" />}
+                tone="rose"
+              />
+
+              {festival.data.ends_at !== null && (
+                <div className="flex items-center gap-2 rounded-2xl bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
+                  <IconSpark className="size-4 shrink-0" />
+                  باقی‌مانده:{" "}
+                  <Countdown endsAt={festival.data.ends_at} className="font-bold" />
+                </div>
+              )}
+
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+                {festival.data.items.slice(0, 12).map((item) => {
+                  return (
+                    <li key={`${item.type}-${item.id}`} className="flex">
+                      <FestivalTile item={item} variant="grid" />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </Reveal>
+        )}
+
+        {packages.length > 0 && (
+          <Reveal>
+            <section className="space-y-4">
+              <SectionHeader
+                title="پکیج‌ها"
+                hint="قیمت پکیج مستقل از اجزای آن است و معمولاً کمتر"
+                icon={<IconBox className="size-5" />}
+                tone="amber"
+              />
+              <CardGrid items={packages} />
+            </section>
+          </Reveal>
+        )}
+
+        <ChequeSection />
+
         <Reveal>
-          <section className="space-y-4">
-            <SectionHeader
-              title="پکیج‌ها"
-              hint="قیمت پکیج مستقل از اجزای آن است و معمولاً کمتر"
-              icon={<IconBox className="size-5" />}
-              tone="amber"
-            />
-            <CardGrid items={packages} />
-          </section>
+          <HelpStrip phone={brandData?.phone ?? null} signedIn={user !== null} />
         </Reveal>
-      )}
-
-      <ChequeSection />
-
-      <Reveal>
-        <HelpStrip phone={brand.data?.phone ?? null} signedIn={user !== null} />
-      </Reveal>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -175,32 +172,51 @@ export default function HomePage() {
  * می‌زند تا بنر دقیقاً زیر هدر بنشیند — بنرِ تمام‌عرض با یک نوار خالی
  * بالای سرش، معلق به نظر می‌رسد.
  *
- * **هیچ بریدگی‌ای ندارد**: ارتفاع از نسبتِ خودِ تصویر می‌آید، پس هرچه
- * در فایل هست دیده می‌شود. روی نمایشگر عریض یعنی بنرِ بلند — که
- * خواستهٔ همین بنر است — و `width`/`height` باعث می‌شوند جای آن پیش از
- * رسیدن فایل رزرو شود و صفحه نپرد.
+ * **قاب ثابت ۴ به ۱** (`banner-size.ts`)، برای بنرهای تنظیمات و تصویر
+ * پیش‌فرض یکسان: نسبت قبلی (۸ به ۳) روی نمایشگر عریض بیش از حد بلند بود.
+ * جای قاب پیش از رسیدن فایل رزرو می‌شود و صفحه نمی‌پرد.
  */
-function HeroBanner({ name }: { name: string }) {
+function HeroBanner({
+  name,
+  banners,
+  loading,
+}: {
+  name: string;
+  banners: ShopBanner[];
+  loading: boolean;
+}) {
   return (
     <section className="full-bleed -mt-6">
       <h1 className="sr-only">{name}</h1>
 
       {/*
-        تصویر از `public` می‌آید و نه از API، پس `next/image` هم ممکن بود؛
-        ولی بنر باید در همان اولین رنگ‌آمیزی سر جایش باشد و دو نسخهٔ
-        آماده (دسکتاپ و گوشی) همین کار را بدون لایهٔ اضافه می‌کنند.
+        بنرها از تنظیمات می‌آیند (چند اسلاید، با لینک). تا وقتی ادمین
+        بنری نساخته، تصویر پیش‌فرض همین‌جا نشان داده می‌شود. هنگام
+        بارگذاری فقط جایش با همان نسبت رزرو می‌شود تا تصویر پیش‌فرض یک
+        لحظه دیده نشود و بعد جایش را به بنر واقعی بدهد.
       */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/banners/hero.webp"
-        srcSet="/banners/hero-sm.webp 1024w, /banners/hero.webp 2048w"
-        sizes="100vw"
-        alt="ویلچر، پایه سرم، کیف کمک‌های اولیه و گوشی پزشکی در ویترین تجهیزات پزشکی"
-        width={2048}
-        height={768}
-        fetchPriority="high"
-        className="h-auto w-full"
-      />
+      {loading ? (
+        <div aria-hidden className="skeleton aspect-[4/1] w-full" />
+      ) : (
+        <BannerCarousel
+          banners={banners}
+          variant="desktop"
+          fallback={
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src="/banners/hero.webp"
+              srcSet="/banners/hero-sm.webp 1024w, /banners/hero.webp 2048w"
+              sizes="100vw"
+              alt="ویلچر، پایه سرم، کیف کمک‌های اولیه و گوشی پزشکی در ویترین تجهیزات پزشکی"
+              width={2048}
+              height={768}
+              fetchPriority="high"
+              // همان قاب ۴ به ۱ بنرها؛ برش عمودی ویلچر را وسط نگه می‌دارد.
+              className="aspect-[4/1] w-full object-cover object-[50%_62%]"
+            />
+          }
+        />
+      )}
     </section>
   );
 }
@@ -391,11 +407,11 @@ function NewestRail({ items, loading }: { items: ShopCard[]; loading: boolean })
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   خرید چکی
+   خرید اعتباری
    ══════════════════════════════════════════════════════════════════════ */
 
 /**
- * نوار «خرید چکی».
+ * نوار «خرید اعتباری».
  *
  * **بخش برای همه ساخته می‌شود؛ قیمت‌ها نه.** سرور تصمیم می‌گیرد که عددِ
  * چکی در پاسخ باشد یا نباشد، و فرانت فقط حالت را می‌خواند. تکرار این

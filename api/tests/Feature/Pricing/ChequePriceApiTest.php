@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\StockLot;
 use App\Models\Unit;
 use App\Models\User;
+use App\Support\Settings;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\LoyaltyLevelSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -32,6 +33,10 @@ use function Tests\Feature\Ordering\placeTestOrder;
  */
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
+    // این فایل قاعدهٔ «فقط مشتری مجاز قیمت چکی را می‌بیند» را می‌سنجد (حالت `eligible`)؛
+    // پیش‌فرض سامانه حالا `public` است و در `PriceListTest` سنجیده می‌شود.
+    app(Settings::class)->set('cheque.price_visibility', 'eligible');
+
     $this->seed(CustomerGroupSeeder::class);
     $this->seed(UnitSeeder::class);
     $this->seed(WarehouseSeeder::class);
@@ -73,9 +78,10 @@ describe('admin pricing API', function (): void {
 
         $preview = collect($response->json('data.groups.0.cheque_preview'))->keyBy('qty');
 
+        // قیمت چکی از پله‌ی نقدی می‌آید: ۹۰۰ هزار × ۱٫۲ (طرح قدیمی ۲۰٪ در ۶۰ روز)
         expect($preview[1]['unit_price_rial'])->toBe(1_200_000)
-            ->and($preview[10]['unit_price_rial'])->toBe(1_100_000)
-            ->and($preview[10]['max_cheque_days'])->toBe(45);
+            ->and($preview[10]['unit_price_rial'])->toBe(1_080_000)
+            ->and($preview[10]['max_cheque_days'])->toBe(60);
     });
 
     it('keeps cheque rows and the base cheque price when a cash-only payload is saved', function (): void {

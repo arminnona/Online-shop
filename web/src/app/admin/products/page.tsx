@@ -40,7 +40,13 @@ export default function ProductsPage() {
 
   const [filters, setFilters] = useState<ProductFilters>({});
   const [searchText, setSearchText] = useState("");
-  const [editingId, setEditingId] = useState<number | null | undefined>(undefined);
+  // `?edit=<id>`: جستجوی سراسری مستقیم همین محصول را برای ویرایش باز می‌کند.
+  const [editingId, setEditingId] = useState<number | null | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const raw = Number(new URLSearchParams(window.location.search).get("edit"));
+
+    return Number.isInteger(raw) && raw > 0 ? raw : undefined;
+  });
 
   /*
    | انتخاب برای ویرایش گروهی.

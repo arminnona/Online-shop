@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ChequeBadge } from "@/components/shop/cheque-badge";
 import { IconBox } from "@/components/shop/icons";
 import { discountPercent, Price } from "@/components/shop/price";
 import { itemHref, type ShopCard } from "@/lib/api/shop";
@@ -59,6 +60,13 @@ export function ProductCard({ item }: { item: ShopCard }) {
 
         {item.type === "package" && <PackageContents contents={item.contents ?? []} />}
 
+        {/* نشان برای همه است (`cheque_available`)؛ قیمت چکی فقط برای مشتری مجاز می‌آید. */}
+        {item.cheque_available === true && (
+          <div className="absolute end-2.5 top-2.5 z-10">
+            <ChequeBadge days={item.cheque_price?.max_cheque_days} />
+          </div>
+        )}
+
         {/* برچسب‌ها روی تصویر زمینه شیشه‌ای تیره دارند تا روی هر عکسی
             خوانا بمانند. */}
         <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1.5">
@@ -88,7 +96,7 @@ export function ProductCard({ item }: { item: ShopCard }) {
         </h3>
 
         <div className="mt-auto space-y-1">
-          {/* قیمت چکی فقط در صفحه کالا و پکیج نشان داده می‌شود، نه در کارت‌ها. */}
+          {/* خودِ قیمت چکی فقط در صفحه کالا و پکیج می‌آید؛ روی کارت فقط نشان «چک» است. */}
           <Price rial={item.unit_price_rial} compareAtRial={item.compare_at_rial} />
 
           <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">

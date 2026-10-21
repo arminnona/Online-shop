@@ -273,7 +273,7 @@ export function usePayOrder(orderId: number) {
         .data;
     },
     onSuccess: () => {
-      // پرداخت از اعتبار بی‌درنگ مانده کیف اعتبار را هم عوض می‌کند.
+      // پرداخت از اعتبار بی‌درنگ مانده اعتبار هدیه را هم عوض می‌کند.
       void queryClient.invalidateQueries({ queryKey: accountKeys.all });
     },
   });
@@ -347,4 +347,27 @@ export function usePayOrderBatch(orderId: number) {
 /** آدرس فاکتور PDF — در تب تازه باز می‌شود، نه با fetch. */
 export function accountInvoiceUrl(orderId: number): string {
   return apiUrl(`/account/orders/${orderId}/invoice`);
+}
+
+/** نتیجهٔ «سفارش مجدد»: چه چیزی به سبد آمد و چه چیزی نیامد (با دلیل). */
+export interface ReorderResult {
+  added: number;
+  skipped: { name: string; reason: string }[];
+  cart_items: number;
+}
+
+/**
+ * سفارش مجدد: اقلام یک سفارش قبلی به سبد اضافه می‌شود. چیزی ثبت نمی‌شود؛ مشتری
+ * سبد را می‌بیند و خودش نهایی می‌کند. قیمت و موجودی را سبد از نو می‌سنجد.
+ */
+export function useReorder(orderId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () =>
+      (await api.post<ReorderResult>(`/account/orders/${orderId}/reorder`)).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["cart"] });
+    },
+  });
 }

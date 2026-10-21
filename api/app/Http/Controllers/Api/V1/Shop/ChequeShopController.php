@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Shop;
 
+use App\Domain\Catalog\CardFacets;
 use App\Domain\Catalog\ShopCards;
 use App\Domain\Loyalty\ChequeEligibility;
 use App\Http\Controllers\Controller;
@@ -64,7 +65,7 @@ class ChequeShopController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $customer = $request->user()?->customer;
-        $canSeePrices = $this->eligibility->canSeeChequePrices($customer);
+        $canSeePrices = $this->eligibility->canViewChequePrices($customer);
         $groupId = $customer?->group_id;
 
         $perPage = min(
@@ -73,7 +74,10 @@ class ChequeShopController extends Controller
         );
         $page = max(1, (int) $request->integer('page', 1));
 
-        $cards = $this->chequeCards($groupId);
+        $term = mb_substr(trim($request->string('q')->toString()), 0, 100);
+        $cards = $this->chequeCards($groupId, $term);
+        // «کالایی هست؟» پیش از فیلترها: نوار صفحهٔ اصلی و پیام «هنوز کالایی نیست».
+        $any = $cards !== [];
 
         if (! $canSeePrices) {
             $cards = array_map(static function (array $card): array {
@@ -83,18 +87,35 @@ class ChequeShopController extends Controller
             }, $cards);
         }
 
+        // فیلترها و فست‌ها؛ پس از برداشتن قیمت چکی، تا فیلتر مدت چیزی را که
+        // بیننده نباید ببیند لو ندهد.
+        $facets = CardFacets::fromRequest($request);
+        $facetPayload = $facets->facets($cards);
+        $cards = CardFacets::strip($facets->filter($cards));
+
+        match ($request->string('sort')->toString()) {
+            'price_asc' => usort($cards, static fn (array $x, array $y): int => $x['unit_price_rial'] <=> $y['unit_price_rial']),
+            'price_desc' => usort($cards, static fn (array $x, array $y): int => $y['unit_price_rial'] <=> $x['unit_price_rial']),
+            'name' => usort($cards, static fn (array $x, array $y): int => strcmp((string) $x['name'], (string) $y['name'])),
+            'days_desc' => usort($cards, static fn (array $x, array $y): int => ($y['cheque_price']['max_cheque_days'] ?? 0) <=> ($x['cheque_price']['max_cheque_days'] ?? 0)),
+            default => null, // همان ترتیب پایدار شناسه
+        };
+
         $total = count($cards);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $slice = array_slice($cards, ($page - 1) * $perPage, $perPage);
 
         return ApiResponse::ok([
-            'is_visible' => $total > 0,
+            'is_visible' => $any,
             // فرانت با این دو، سه حالتِ «مهمان»، «واردشدهٔ بدون اجازه» و
             // «واردشدهٔ مجاز» را از هم جدا می‌کند؛ کار بعدیِ کاربر در هر
             // سه فرق دارد.
             'can_see_prices' => $canSeePrices,
+            // خرید چکی برای این بیننده فعال است؟ (دیدن قیمت با تنظیم `cheque.price_visibility`)
+            'can_buy' => $this->eligibility->canSeeChequePrices($customer),
             'signed_in' => $customer !== null,
             'items' => $slice,
+            'facets' => $facetPayload,
         ], [
             'page' => $page,
             'per_page' => $perPage,
@@ -117,25 +138,35 @@ class ChequeShopController extends Controller
      *
      * @return list<array<string, mixed>>
      */
-    private function chequeCards(?int $groupId): array
+    private function chequeCards(?int $groupId, string $term = ''): array
     {
-        $products = $this->cards->forMany(
-            $this->candidates(Product::query(), $groupId)
-                ->with(['primaryImage', 'unit', 'priceRows', 'festival'])
-                ->get(),
-            $groupId,
-            withCheque: true,
-        );
+        $productModels = $this->candidates(Product::query(), $groupId)
+            ->when($term !== '', fn (Builder $query) => $query->search($term))
+            ->with(['primaryImage', 'unit', 'priceRows', 'festival'])
+            ->get();
+
+        $products = $this->cards->forMany($productModels, $groupId, withCheque: true);
 
         $packages = $this->cards->forMany(
             $this->candidates(Package::query(), $groupId)
+                ->when($term !== '', fn (Builder $query) => $query->search($term))
                 ->with(['primaryImage', 'priceRows', 'festival', 'items.product'])
                 ->get(),
             $groupId,
             withCheque: true,
         );
 
-        $cards = [...$products, ...$packages];
+        // دسته و برند برای فیلتر و فست (`CardFacets`)؛ پیش از پاسخ برداشته می‌شوند.
+        $meta = [];
+
+        foreach ($productModels as $product) {
+            $meta[$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand];
+        }
+
+        $cards = [
+            ...array_map(static fn (array $card): array => [...$card, ...($meta[$card['id']] ?? ['_cat' => null, '_brand' => null])], $products),
+            ...array_map(static fn (array $card): array => [...$card, '_cat' => null, '_brand' => null], $packages),
+        ];
 
         // تصمیم نهایی: کالایی که قیمت چکی‌اش برای این گروه درنیامد،
         // نامزد بود ولی چکی نیست.

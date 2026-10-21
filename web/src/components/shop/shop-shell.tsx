@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
@@ -9,24 +8,28 @@ import {
   IconArrowUp,
   IconBasket,
   IconChevronDown,
-  IconClose,
   IconGrid,
   IconHeadset,
-  IconHome,
+  IconInfo,
+  IconList,
   IconLogout,
-  IconMenu,
   IconPhone,
   IconPin,
-  IconReceipt,
   IconShield,
   IconTruck,
   IconUser,
+  IconWallet,
 } from "@/components/shop/icons";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { MobileFooter } from "@/components/shop/mobile/mobile-footer";
+import { MobileHeader } from "@/components/shop/mobile/mobile-header";
+import { MobileTabBar } from "@/components/shop/mobile/mobile-tab-bar";
 import { SearchBox } from "@/components/shop/search-box";
 import { useCart, type CartLine } from "@/lib/api/cart";
 import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
 import { useAuth, useLogout, type AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { useHydrated } from "@/lib/use-hydrated";
 import { formatToman, toPersianDigits } from "@/lib/format";
 import { todayJalali } from "@/lib/jalali";
 
@@ -41,11 +44,10 @@ import { Money } from "@/components/ui/money";
  * `<html>` بازنویسی می‌شود و بقیه رنگ‌ها با `color-mix` از همان مشتق
  * می‌شوند — جای دومی برای رنگ ساخته نمی‌شود.
  *
- * **سه ناوبری متفاوت برای سه اندازه، نه یکی برای همه:**
- * روی دسکتاپ نوار دسته‌ها با منوی بازشو (زیردسته‌ها در یک نگاه)، روی
- * تبلت و گوشی یک کشوی کناری، و روی گوشی یک نوار پایین صفحه برای چهار
- * کار پرتکرار. یک منوی واحد یا روی گوشی سرریز می‌کرد یا روی دسکتاپ یک
- * کلیک اضافه می‌گرفت.
+ * **دو پوستهٔ جدا، نه یکی که کوچک شود.** از `lg` به بالا هدر سفید با
+ * منوی دسته‌ها و پابرگ چهارستونی؛ زیر آن پوستهٔ اپ‌مانند موبایل (پوشهٔ
+ * `mobile/`): هدر برندی، نوار زبانهٔ شناور پایین، جستجوی تمام‌صفحه و
+ * پابرگ جمع‌وجور. نسخهٔ فشردهٔ دسکتاپ روی گوشی شلوغ و ریز بود.
  *
  * @see docs/SPEC.md بخش ۱۸ و ۲۰
  */
@@ -53,46 +55,52 @@ export function ShopShell({ children }: { children: ReactNode }) {
   const brand = useBrand();
   const categories = useShopCategories();
   const cart = useCart();
-  const { user } = useAuth();
+  const auth = useAuth();
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  /*
+   | داده فقط بعد از هیدریشن خوانده می‌شود. پرسش‌ها (به‌خصوص اطلاعات
+   | فروشگاه، که `ThemeApplier` زودتر می‌گیرد) گاهی پیش از هیدریشنِ همین
+   | پوسته می‌رسند؛ آن وقت HTML مرورگر شماره تلفن و منو را داشت و HTML
+   | سرور نه — همان خطای «Hydration failed».
+   */
+  const hydrated = useHydrated();
+  const brandData = hydrated ? brand.data : undefined;
+  const categoryList = hydrated ? (categories.data ?? []) : [];
+  const cartData = hydrated ? cart.data : undefined;
+  const user = hydrated ? auth.user : null;
 
-  const name = brand.data?.name ?? "فروشگاه";
-  const lines = cart.data?.lines ?? [];
-  const cartTotal = cart.data?.totals.total_rial ?? 0;
+  const name = brandData?.name ?? "فروشگاه";
+  const lines = cartData?.lines ?? [];
+  const cartTotal = cartData?.totals.total_rial ?? 0;
 
   return (
     <div className="shop-root shop-bg flex min-h-full flex-col">
-      <AnnouncementBar phone={brand.data?.phone ?? null} />
+      <AnnouncementBar phone={brandData?.phone ?? null} />
 
-      <header className="glass-bar sticky top-0 z-40">
+      <MobileHeader
+        name={name}
+        tagline={brandData?.tagline ?? null}
+        phone={brandData?.phone ?? null}
+      />
+
+      <header className="glass-bar sticky top-0 z-40 max-lg:hidden">
         <div aria-hidden className="brand-line-bar" />
         <div className="shop-wrap flex items-center gap-3 py-3">
-          <button
-            type="button"
-            className="hover:bg-page-tint rounded-xl p-2 lg:hidden"
-            aria-label="منو"
-            aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <IconMenu />
-          </button>
-
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <span className="brand-wash shadow-soft grid size-10 shrink-0 place-items-center rounded-2xl text-base font-bold text-white">
               {name.slice(0, 1)}
             </span>
             <span className="hidden min-w-0 sm:block">
               <span className="block truncate leading-5 font-bold">{name}</span>
-              {brand.data?.tagline !== null && brand.data?.tagline !== undefined && (
+              {brandData?.tagline !== null && brandData?.tagline !== undefined && (
                 <span className="text-ink-muted block truncate text-[11px] leading-4">
-                  {brand.data.tagline}
+                  {brandData.tagline}
                 </span>
               )}
             </span>
           </Link>
 
-          <SearchBox className="mx-2 hidden flex-1 lg:block" />
+          <SearchBox className="mx-2 flex-1" />
 
           <div className="ms-auto flex items-center gap-1.5">
             <AccountButton user={user} />
@@ -100,31 +108,26 @@ export function ShopShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {/* جستجو روی گوشی و تبلت زیر هدر می‌آید؛ در یک ردیف جا نمی‌شود. */}
-        <div className="px-4 pb-3 lg:hidden">
-          <SearchBox />
-        </div>
-
-        <MegaMenu categories={categories.data ?? []} />
+        <MegaMenu categories={categoryList} />
       </header>
 
-      <main className="content-wrap flex-1 pt-6 pb-24 lg:pb-10">{children}</main>
+      <main className="content-wrap flex-1 pt-4 lg:pt-6 lg:pb-10">{children}</main>
 
       <ShopFooter
         name={name}
-        phone={brand.data?.phone ?? null}
-        address={brand.data?.address ?? null}
-        categories={categories.data ?? []}
+        phone={brandData?.phone ?? null}
+        address={brandData?.address ?? null}
+        categories={categoryList}
       />
 
-      <Drawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+      <MobileFooter
         name={name}
-        categories={categories.data ?? []}
+        phone={brandData?.phone ?? null}
+        address={brandData?.address ?? null}
       />
 
-      <BottomNav cartCount={lines.length} signedIn={user !== null} />
+      <MobileTabBar cartCount={lines.length} signedIn={user !== null} />
+      <InstallPrompt name={name} />
       <BackToTop />
     </div>
   );
@@ -144,7 +147,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
  */
 function AnnouncementBar({ phone }: { phone: string | null }) {
   return (
-    <div className="bg-brand text-white/90">
+    <div className="bg-brand text-white/90 max-lg:hidden">
       <div className="shop-wrap flex items-center gap-4 py-1.5 text-[11px]">
         <ul className="no-scrollbar flex flex-1 items-center gap-4 overflow-x-auto">
           <li className="flex shrink-0 items-center gap-1.5">
@@ -416,7 +419,7 @@ function AccountPanel({ user, userName }: { user: AuthUser; userName: string }) 
     { href: "/account", label: "داشبورد" },
     { href: "/account/orders", label: "سفارش‌ها" },
     { href: "/account/cheques", label: "چک‌های من" },
-    { href: "/account/credit", label: "کیف اعتبار" },
+    { href: "/account/credit", label: "اعتبار هدیه" },
   ];
 
   return (
@@ -583,6 +586,23 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
                   />
                 </Link>
               </li>
+
+              {/* خرید اعتباری (کالاهای چکی)، لیست قیمت‌ها و شرایط؛ کنار «همه دسته‌ها». */}
+              {[
+                { href: "/cheque", label: "خرید اعتباری", icon: IconWallet },
+                { href: "/price-list", label: "لیست کالا", icon: IconList },
+                { href: "/cheque/terms", label: "شرایط خرید اعتباری", icon: IconInfo },
+              ].map((entry) => (
+                <li key={entry.href}>
+                  <Link
+                    href={entry.href}
+                    className="hover:bg-brand-tint hover:text-brand-fg flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition"
+                  >
+                    <entry.icon className="size-4" />
+                    {entry.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         </nav>
@@ -658,213 +678,6 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   کشوی موبایل
-   ══════════════════════════════════════════════════════════════════════ */
-
-/**
- * کشوی کناری روی گوشی و تبلت.
- *
- * درخت دو سطحی را **باز** نشان می‌دهد و نه آکاردئونی: تعداد دسته‌ها در
- * یک فروشگاه تجهیزات پزشکی کم است، و باز کردن هر سطح با یک لمس، سه لمس
- * برای رسیدن به کالا می‌خواهد.
- */
-function Drawer({
-  open,
-  onClose,
-  name,
-  categories,
-}: {
-  open: boolean;
-  onClose: () => void;
-  name: string;
-  categories: ShopCategory[];
-}) {
-  // تا کشو باز است صفحه پشتش نباید اسکرول شود.
-  useEffect(() => {
-    if (!open) return;
-
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-
-    document.addEventListener("keydown", onKey);
-
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open) {
-    return null;
-  }
-
-  const roots = categories.filter((one) => one.parent_id === null);
-
-  return (
-    <div className="fixed inset-0 z-50 lg:hidden">
-      <button
-        type="button"
-        aria-label="بستن منو"
-        onClick={onClose}
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
-      />
-
-      {/*
-        رفتن به یک دسته باید کشو را ببندد. این کار با یک شنونده روی خود
-        کشو انجام می‌شود و نه با افکتی روی مسیر صفحه: افکتِ مسیر یک رندر
-        اضافه به **هر** جابجایی صفحه تحمیل می‌کند، حتی وقتی کشو بسته
-        است.
-      */}
-      <aside
-        onClick={(event) => {
-          if ((event.target as HTMLElement).closest("a") !== null) onClose();
-        }}
-        className="bg-surface shadow-pop absolute inset-y-0 start-0 flex w-[min(20rem,85vw)] flex-col"
-      >
-        <header className="border-line flex items-center gap-2 border-b px-4 py-3">
-          <span className="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white">
-            {name.slice(0, 1)}
-          </span>
-          <span className="min-w-0 flex-1 truncate font-bold">{name}</span>
-          <button
-            type="button"
-            aria-label="بستن"
-            onClick={onClose}
-            className="hover:bg-page-tint rounded-xl p-2"
-          >
-            <IconClose />
-          </button>
-        </header>
-
-        <nav
-          className="thin-scroll flex-1 overflow-y-auto px-2 py-3"
-          aria-label="دسته‌ها"
-        >
-          <ul className="space-y-1">
-            {roots.map((root) => {
-              const children = categories.filter((one) => one.parent_id === root.id);
-
-              return (
-                <li key={root.id}>
-                  <Link
-                    href={`/categories/${encodeURIComponent(root.slug)}`}
-                    className="hover:bg-brand-tint hover:text-brand-fg block rounded-xl px-3 py-2.5 text-sm font-medium"
-                  >
-                    {root.name}
-                  </Link>
-
-                  {children.length > 0 && (
-                    <ul className="border-line/70 me-3 border-e ps-2">
-                      {children.map((child) => (
-                        <li key={child.id}>
-                          <Link
-                            href={`/categories/${encodeURIComponent(child.slug)}`}
-                            className="text-ink-muted hover:text-brand-fg block rounded-lg px-3 py-2 text-sm"
-                          >
-                            {child.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        <footer className="border-line space-y-1 border-t px-2 py-3">
-          <Link
-            href="/account/orders"
-            className="hover:bg-page-tint flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm"
-          >
-            <IconReceipt className="size-4.5" />
-            سفارش‌های من
-          </Link>
-          <Link
-            href="/account"
-            className="hover:bg-page-tint flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm"
-          >
-            <IconUser className="size-4.5" />
-            حساب کاربری
-          </Link>
-        </footer>
-      </aside>
-    </div>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════════════
-   ناوبری پایین (گوشی)
-   ══════════════════════════════════════════════════════════════════════ */
-
-/**
- * نوار پایین صفحه روی گوشی.
- *
- * چهار کار پرتکرار، همیشه در دسترس شست. روی گوشی، هدر چسبان هم با
- * اسکرول دور می‌شود و رسیدن به سبد یعنی اسکرول تا بالا.
- *
- * `pb-[env(safe-area-inset-bottom)]` برای گوشی‌هایی است که نوار خانه
- * دارند، وگرنه دکمه‌ها زیر آن نوار می‌افتند.
- */
-function BottomNav({ cartCount, signedIn }: { cartCount: number; signedIn: boolean }) {
-  const pathname = usePathname();
-
-  const items = [
-    { href: "/", label: "خانه", icon: IconHome },
-    { href: "/categories", label: "دسته‌ها", icon: IconGrid },
-    { href: "/cart", label: "سبد", icon: IconBasket, badge: cartCount },
-    {
-      href: signedIn ? "/account" : "/login",
-      label: signedIn ? "حساب" : "ورود",
-      icon: IconUser,
-    },
-  ];
-
-  return (
-    <nav
-      className="glass-bar fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
-      aria-label="ناوبری سریع"
-    >
-      <ul className="grid grid-cols-4">
-        {items.map((item) => {
-          const on =
-            item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          const Icon = item.icon;
-
-          return (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                aria-current={on ? "page" : undefined}
-                className={cn(
-                  "flex flex-col items-center gap-0.5 py-2 text-[11px] transition",
-                  on ? "text-brand-fg font-medium" : "text-ink-muted",
-                )}
-              >
-                <span className="relative">
-                  <Icon className="size-5.5" />
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span className="bg-brand absolute -end-1.5 -top-1 grid size-4 place-items-center rounded-full text-[9px] font-bold text-white">
-                      {toPersianDigits(item.badge)}
-                    </span>
-                  )}
-                </span>
-                {item.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════════════
    بازگشت به بالا
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -896,7 +709,7 @@ function BackToTop() {
       type="button"
       aria-label="بازگشت به بالای صفحه"
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className="glass-card hover-lift fixed end-4 bottom-20 z-30 grid size-11 place-items-center rounded-2xl lg:bottom-6"
+      className="glass-card hover-lift fixed end-4 bottom-28 z-30 grid size-11 place-items-center rounded-2xl lg:bottom-6"
     >
       <IconArrowUp className="size-5" />
     </button>
@@ -929,7 +742,7 @@ function ShopFooter({
   const roots = categories.filter((one) => one.parent_id === null).slice(0, 6);
 
   return (
-    <footer className="border-brand-line mt-16 border-t pb-20 lg:pb-0">
+    <footer className="border-brand-line mt-16 border-t max-lg:hidden">
       {/* سه قول فروشگاه، درست بالای پابرگ: آخرین چیزی که مشتری مردد
           می‌بیند پیش از بستن صفحه. */}
       <div className="border-line/60 border-b">
@@ -1023,7 +836,7 @@ function ShopFooter({
                   href="/account/credit"
                   className="text-sm text-white/70 hover:text-white"
                 >
-                  کیف اعتبار
+                  اعتبار هدیه
                 </Link>
               </li>
               <li>

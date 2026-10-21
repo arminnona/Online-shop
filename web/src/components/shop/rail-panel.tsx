@@ -1,3 +1,4 @@
+import { ChequeBadge } from "@/components/shop/cheque-badge";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -11,7 +12,7 @@ import { Money } from "@/components/ui/money";
  * نوار برندیِ کالاها.
  *
  * یک پنلِ رنگِ برند با عنوان در کنارش و یک ریل کاشی سفید داخلش. هم
- * «خرید چکی» و هم «جدیدترین کالاها» همین شکل را دارند، پس اینجا یک بار
+ * «خرید اعتباری» و هم «جدیدترین کالاها» همین شکل را دارند، پس اینجا یک بار
  * نوشته می‌شود: دو نوارِ هم‌شکل که هر کدام کد خودش را داشته باشد، روزی
  * که یکی عوض شود دو شکل می‌شوند.
  *
@@ -66,7 +67,7 @@ export function RailPanel({
             </Link>
           )}
 
-          {footer}
+          {footer !== undefined && <div className="max-sm:hidden">{footer}</div>}
         </div>
 
         <div className="min-w-0 flex-1 p-2.5 sm:ps-0">
@@ -74,6 +75,14 @@ export function RailPanel({
             {children}
           </div>
         </div>
+
+        {/*
+          روی گوشی توضیحِ وضعیت زیر ریل می‌آید و نه کنار عنوان: در یک ردیف
+          با عنوان و دکمه، جا برای جمله‌ای کامل نمی‌ماند.
+        */}
+        {footer !== undefined && (
+          <div className="px-4 pb-4 text-white sm:hidden">{footer}</div>
+        )}
       </div>
     </section>
   );
@@ -150,6 +159,11 @@ export function RailTile({
         {!item.is_available && (
           <span className="absolute inset-x-0 bottom-0 bg-slate-900/70 py-1 text-center text-[10px] font-medium text-white">
             ناموجود
+          </span>
+        )}
+        {item.cheque_available === true && (
+          <span className="absolute end-1.5 top-1.5 z-10">
+            <ChequeBadge size="sm" days={item.cheque_price?.max_cheque_days} />
           </span>
         )}
       </div>

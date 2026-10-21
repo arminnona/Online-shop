@@ -31,19 +31,13 @@ parameters:
 			path: app/Domain/Excel/SpreadsheetIO.php
 
 		-
-			message: '#^Method App\\Domain\\Ordering\\CartContents\:\:line\(\) has parameter \$totals with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Ordering/CartContents.php
-
-		-
 			message: '#^Method App\\Domain\\Ordering\\CartContents\:\:problem\(\) has parameter \$totals with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
 			path: app/Domain/Ordering/CartContents.php
 
 		-
-			message: '#^Comparison operation "\>" between 1\|2 and 6 is always false\.$#'
+			message: '#^Comparison operation "\>" between 1\|2 and 4 is always false\.$#'
 			identifier: greater.alwaysFalse
 			count: 1
 			path: app/Domain/Ordering/InvoicePdf.php

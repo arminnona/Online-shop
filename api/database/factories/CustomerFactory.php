@@ -28,6 +28,8 @@ class CustomerFactory extends Factory
             'group_id' => CustomerGroup::query()->where('is_default', true)->value('id')
                 ?? CustomerGroup::factory(),
             'credit_rate_bp' => 0,
+            // خریدار در پرداخت کد ملی یا اقتصادی می‌خواهد؛ پیش‌فرض آزمون‌ها یک کد ملی معتبر است.
+            'national_id' => '0499370899',
             // سطح پایه اگر وجود دارد (مایگریشن داده می‌سازدش)؛ وگرنه خالی،
             // که ستون اجازه می‌دهد و ChequeLimit به سطح پایه برمی‌گردد.
             'level_id' => LoyaltyLevel::query()->where('min_points', 0)->value('id'),

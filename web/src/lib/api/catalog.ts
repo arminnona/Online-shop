@@ -84,6 +84,11 @@ export interface Product {
   /** قیمت پایه چکی و مدتش؛ هر دو خالی یعنی قیمت چکی ندارد. */
   base_cheque_price_rial: number | null;
   base_cheque_max_days: number | null;
+  /** طرح چک: خاموش، پیش‌فرض تنظیمات یا دستی */
+  cheque_mode?: "off" | "default" | "manual";
+  cheque_points?: { day: number; percent: number }[];
+  /** گام انتخاب مدت؛ null یعنی گام تنظیمات */
+  cheque_step?: number | null;
   credit_cap_per_unit_rial: number | null;
   allocation_strategy: string;
   reserved_for_packages: number;
@@ -122,6 +127,9 @@ export interface Package {
   base_price_rial: number;
   base_cheque_price_rial: number | null;
   base_cheque_max_days: number | null;
+  cheque_mode?: "off" | "default" | "manual";
+  cheque_points?: { day: number; percent: number }[];
+  cheque_step?: number | null;
   credit_cap_per_unit_rial: number | null;
   share_mode: "auto" | "manual";
   share_mode_label: string;

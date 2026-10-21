@@ -553,7 +553,7 @@ it('suggests a few light products while typing', function (): void {
     $products = $this->getJson('/api/v1/shop/search/suggest?q=ویلچر')->json('data.products');
 
     expect($products)->toHaveCount(5)
-        ->and(array_keys($products[0]))->toBe(['id', 'name', 'slug', 'thumb_url']);
+        ->and(array_keys($products[0]))->toBe(['id', 'name', 'slug', 'thumb_url', 'cheque']);
 });
 
 it('suggests nothing for a single letter', function (): void {

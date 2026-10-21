@@ -8,10 +8,10 @@
     $variants = [
         '' => ['f' => '10.5pt', 'sm' => '9pt', 'brand' => '19pt', 'doc' => '62mm', 'dp' => '2.5mm', 'dt' => '15pt', 'ds' => '9.5pt', 'gap' => '4mm',
                'hp' => '3mm', 'bt' => '1.5mm 3mm', 'bb' => '2mm 3mm', 'th' => '9.5pt', 'thp' => '2mm 1.5mm', 'tdp' => '1.8mm 1.5mm',
-               'tot' => '1.2mm 2.5mm', 'grand' => '12.5pt', 'sg' => '6mm', 'sgh' => '20mm', 'sgs' => '4mm', 'pm' => '2mm'],
+               'tot' => '1.2mm 2.5mm', 'grand' => '12.5pt', 'sg' => '6mm', 'sgh' => '30mm', 'sgs' => '4mm', 'pm' => '2mm'],
         '-c' => ['f' => '9pt', 'sm' => '7.5pt', 'brand' => '14.5pt', 'doc' => '52mm', 'dp' => '1.5mm', 'dt' => '12pt', 'ds' => '8pt', 'gap' => '2mm',
                'hp' => '1.5mm', 'bt' => '0.8mm 2mm', 'bb' => '1.2mm 2mm', 'th' => '8pt', 'thp' => '1mm', 'tdp' => '0.9mm 1mm',
-               'tot' => '0.7mm 2mm', 'grand' => '10pt', 'sg' => '2mm', 'sgh' => '11mm', 'sgs' => '2mm', 'pm' => '1mm'],
+               'tot' => '0.7mm 2mm', 'grand' => '10pt', 'sg' => '2mm', 'sgh' => '17mm', 'sgs' => '2mm', 'pm' => '1mm'],
     ];
 @endphp
 <style>
@@ -47,6 +47,15 @@
     .grand{{ $s }} td { background-color: #1f3a5f; color: #ffffff; font-weight: bold; font-size: {{ $v['grand'] }}; }
     .rest{{ $s }} td { font-weight: bold; color: #9a3412; }
 
+    .lg{{ $s }} { vertical-align: middle; text-align: right; padding: 0 0 {{ $v['hp'] }} 0; }
+    .info{{ $s }} { width: 100%; margin-top: {{ $v['gap'] }}; border-collapse: collapse; background-color: #f6f8fb; border: 0.25mm solid #e3e8f0; }
+    .info{{ $s }} td { font-size: {{ $v['sm'] }}; padding: {{ $v['bt'] }}; color: #344054; }
+    .words{{ $s }} { color: #344054; padding-bottom: {{ $v['pm'] }}; }
+    .bank{{ $s }} { width: 100%; margin-top: {{ $v['gap'] }}; border-collapse: collapse; border: 0.25mm solid #1f3a5f; }
+    .bank{{ $s }} td { font-size: {{ $v['f'] }}; padding: {{ $v['tot'] }}; border-bottom: 0.2mm solid #e3e8f0; }
+    .bank-title{{ $s }} { background-color: #1f3a5f; color: #ffffff; font-weight: bold; }
+    .note{{ $s }} { margin-top: {{ $v['pm'] }}; color: #667085; }
+    .stamp{{ $s }} { text-align: center; padding-top: 0.5mm; }
     .sign{{ $s }} { width: 100%; margin-top: {{ $v['sg'] }}; border-collapse: separate; border-spacing: {{ $v['sgs'] }} 0; }
     .sign{{ $s }} td { font-size: {{ $v['sm'] }}; height: {{ $v['sgh'] }}; width: 50%; vertical-align: top; border: 0.25mm dashed #aab4c4; padding: 1mm 2mm; color: #667085; }
 @endforeach

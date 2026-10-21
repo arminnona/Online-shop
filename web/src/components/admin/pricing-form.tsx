@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { ChequeBaseFields, chequeBaseError } from "@/components/admin/cheque-base-fields";
+import { chequeBaseError } from "@/components/admin/cheque-base-fields";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -250,21 +250,10 @@ function PricingFormFields({
           )}
         </Field>
 
-        <ChequeBaseFields
-          priceRial={state.base_cheque_price_rial}
-          days={state.base_cheque_max_days}
-          onPriceChange={(rial) =>
-            setState((old) => ({ ...old, base_cheque_price_rial: rial }))
-          }
-          onDaysChange={(days) =>
-            setState((old) => ({ ...old, base_cheque_max_days: days }))
-          }
-          priceError={
-            (tried ? chequeBaseProblem : undefined) ??
-            fieldError(save.error, "base_cheque_price_rial")
-          }
-          daysError={fieldError(save.error, "base_cheque_max_days")}
-        />
+        <p className="bg-brand-tint/60 text-ink-muted rounded-2xl px-4 py-3 text-xs leading-6">
+          قیمت چکی از «طرح چک» در فرم کالا می‌آید: قیمت نقد همین صفحه (پایه یا پله‌ی گروه)
+          × درصدِ مدت چک. پیش‌نمایش هر گروه پایین همین صفحه است.
+        </p>
 
         <Field
           label="سقف اعتبار هر واحد"
@@ -305,14 +294,6 @@ function PricingFormFields({
             error={save.error}
             index={document.groups.indexOf(group)}
             tierErrors={tried ? (tierErrors[group.group_id] ?? {}) : {}}
-            chequeTiers={state.chequeTiers[group.group_id] ?? []}
-            chequeTierErrors={tried ? (chequeTierErrors[group.group_id] ?? {}) : {}}
-            onChequeTiersChange={(rows) =>
-              setState((old) => ({
-                ...old,
-                chequeTiers: { ...old.chequeTiers, [group.group_id]: rows },
-              }))
-            }
             onTiersChange={(rows) =>
               setState((old) => ({
                 ...old,
@@ -563,9 +544,6 @@ function GroupPanel({
   error,
   index,
   tierErrors,
-  chequeTiers,
-  chequeTierErrors,
-  onChequeTiersChange,
   onTiersChange,
   onLimitChange,
 }: {
@@ -575,9 +553,6 @@ function GroupPanel({
   error: unknown;
   index: number;
   tierErrors: Record<number, string>;
-  chequeTiers: ChequeTier[];
-  chequeTierErrors: Record<number, string>;
-  onChequeTiersChange: (rows: ChequeTier[]) => void;
   onTiersChange: (rows: PriceTier[]) => void;
   onLimitChange: (limit: PurchaseLimit) => void;
 }) {
@@ -692,149 +667,6 @@ function GroupPanel({
                   variant="ghost"
                   size="sm"
                   onClick={() => onTiersChange(tiers.filter((_, i) => i !== rowIndex))}
-                >
-                  حذف
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* ─── پله‌های چکی ─── */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">پله‌های قیمت چکی</h3>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              onChequeTiersChange([
-                ...chequeTiers,
-                {
-                  min_qty:
-                    chequeTiers.length === 0
-                      ? 1
-                      : Math.max(...chequeTiers.map((row) => row.min_qty)) + 1,
-                  price_rial: 0,
-                  max_cheque_days: 30,
-                },
-              ])
-            }
-          >
-            افزودن پله چکی
-          </Button>
-        </div>
-
-        {fieldError(error, `groups.${index}.cheque_rows`) !== undefined && (
-          <Alert tone="error">{fieldError(error, `groups.${index}.cheque_rows`)}</Alert>
-        )}
-
-        {chequeTiers.length === 0 ? (
-          <p className="text-ink-muted text-xs">
-            پله چکی ندارد؛ قیمت چکی این گروه از قیمت پایه چکی (یا پله‌های گروه پیش‌فرض)
-            می‌آید.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {chequeTiers.map((row, rowIndex) => (
-              <li
-                key={rowIndex}
-                className="grid items-end gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_9rem_auto]"
-              >
-                <Field
-                  label="از تعداد"
-                  error={
-                    chequeTierErrors[rowIndex] ??
-                    fieldError(error, `groups.${index}.cheque_rows.${rowIndex}.min_qty`)
-                  }
-                >
-                  {(props) => (
-                    <input
-                      {...props}
-                      type="number"
-                      min={1}
-                      dir="ltr"
-                      className={inputClass}
-                      value={row.min_qty}
-                      onChange={(event) =>
-                        onChequeTiersChange(
-                          chequeTiers.map((old, i) =>
-                            i === rowIndex
-                              ? {
-                                  ...old,
-                                  min_qty:
-                                    Number(toEnglishDigits(event.target.value)) || 1,
-                                }
-                              : old,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  label="قیمت چکی هر واحد"
-                  error={fieldError(
-                    error,
-                    `groups.${index}.cheque_rows.${rowIndex}.price_rial`,
-                  )}
-                >
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      valueRial={row.price_rial}
-                      onChangeRial={(rial) =>
-                        onChequeTiersChange(
-                          chequeTiers.map((old, i) =>
-                            i === rowIndex ? { ...old, price_rial: rial ?? 0 } : old,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  label="حداکثر مدت چک (روز)"
-                  error={fieldError(
-                    error,
-                    `groups.${index}.cheque_rows.${rowIndex}.max_cheque_days`,
-                  )}
-                >
-                  {(props) => (
-                    <input
-                      {...props}
-                      type="number"
-                      min={1}
-                      max={365}
-                      dir="ltr"
-                      className={inputClass}
-                      value={row.max_cheque_days}
-                      onChange={(event) =>
-                        onChequeTiersChange(
-                          chequeTiers.map((old, i) =>
-                            i === rowIndex
-                              ? {
-                                  ...old,
-                                  max_cheque_days:
-                                    Number(toEnglishDigits(event.target.value)) || 0,
-                                }
-                              : old,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </Field>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    onChequeTiersChange(chequeTiers.filter((_, i) => i !== rowIndex))
-                  }
                 >
                   حذف
                 </Button>

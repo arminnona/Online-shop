@@ -8,6 +8,11 @@ import {
   checkBounceDate,
   todayJalaliIso,
 } from "@/components/admin/bounce-date-field";
+import {
+  ChequeEvents,
+  ChequeReviewPanel,
+  ChequeStepper,
+} from "@/components/admin/cheque-review";
 import { OrderDetailPanel } from "@/components/admin/order-detail";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +37,7 @@ import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 import { Money } from "@/components/ui/money";
 const BUCKETS: { key: ChequeBucket; label: string; tone: string }[] = [
+  { key: "review", label: "در انتظار بررسی", tone: "text-brand-deep" },
   { key: "all", label: "همه نقدنشده", tone: "" },
   { key: "overdue", label: "معوق", tone: "text-red-700 dark:text-red-300" },
   { key: "today", label: "امروز", tone: "text-amber-700 dark:text-amber-300" },
@@ -61,7 +67,7 @@ const ACTION_LABELS: Record<ChequeStatus, string> = {
  */
 export default function AdminChequesPage() {
   const { can } = useAuth();
-  const [bucket, setBucket] = useState<ChequeBucket>("all");
+  const [bucket, setBucket] = useState<ChequeBucket>("review");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [openOrderId, setOpenOrderId] = useState<number | null>(null);
@@ -75,12 +81,13 @@ export default function AdminChequesPage() {
       <header>
         <h1 className="text-brand text-2xl font-bold">میز چک</h1>
         <p className="text-ink-muted mt-1 text-sm">
-          چک‌های تأییدشده‌ای که هنوز نقد نشده‌اند، به ترتیب سررسید. با پاس شدن آخرین چک،
-          سفارش تحویل‌شده خودکار بسته می‌شود.
+          چک‌های تازه اول از سه مرحله می‌گذرند (مبلغ و تاریخ، صیادی، اصل چک) و نام
+          تأییدکنندهٔ هر مرحله ثبت می‌شود. بعد به ترتیب سررسید به بانک می‌روند؛ با پاس شدن
+          آخرین چک، سفارش تحویل‌شده خودکار بسته می‌شود.
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {BUCKETS.map((one) => {
           const stats = summary?.[one.key];
           const active = bucket === one.key;
@@ -289,12 +296,36 @@ function ChequeRowView({
         )}
       </td>
 
-      <td className="px-4 py-3">
-        <Badge tone={bounced ? "danger" : "warning"}>{row.cheque_status_label}</Badge>
+      <td className="min-w-40 px-4 py-3">
+        {row.review ? (
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold">{row.review.stage_label}</span>
+            <ChequeStepper stage={row.review.stage} compact />
+            <details className="text-xs">
+              <summary className="text-ink-muted cursor-pointer">تاریخچه</summary>
+              <div className="mt-2">
+                <ChequeEvents events={row.review.events} />
+              </div>
+            </details>
+          </div>
+        ) : (
+          <Badge tone={bounced ? "danger" : "warning"}>{row.cheque_status_label}</Badge>
+        )}
       </td>
 
       <td className="px-4 py-3 text-end">
-        {canManage && row.next_statuses.length > 0 && (
+        {row.review?.next_step != null && row.status !== "rejected" && (
+          <div className="flex justify-end">
+            <ChequeReviewPanel
+              paymentId={row.id}
+              review={row.review}
+              showTimeline={false}
+              actionsOnly
+            />
+          </div>
+        )}
+
+        {row.review?.next_step == null && canManage && row.next_statuses.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">
             {row.next_statuses.map((next) => (
               <Button

@@ -265,6 +265,36 @@ export function useUploadPostLogo() {
   );
 }
 
+/** آپلود و حذف مهر فروشنده روی فاکتور؛ مثل لوگوی پست جدا از ذخیرهٔ عادی تنظیم‌ها. */
+export function useUploadInvoiceStamp() {
+  return useInvalidatingMutation<File, { settings: Record<string, unknown> }>(
+    async (file) => {
+      const form = new FormData();
+      form.append("file", file);
+
+      return (
+        await api.post<{ settings: Record<string, unknown> }>(
+          "/admin/settings/invoice-stamp",
+          form,
+        )
+      ).data;
+    },
+    [pricingKeys.settings],
+  );
+}
+
+export function useDeleteInvoiceStamp() {
+  return useInvalidatingMutation<void, { settings: Record<string, unknown> }>(
+    async () =>
+      (
+        await api.delete<{ settings: Record<string, unknown> }>(
+          "/admin/settings/invoice-stamp",
+        )
+      ).data,
+    [pricingKeys.settings],
+  );
+}
+
 export function useDeletePostLogo() {
   return useInvalidatingMutation<void, { settings: Record<string, unknown> }>(
     async () =>

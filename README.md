@@ -15,10 +15,10 @@ make up          # یا روی ویندوز: .\dev.ps1 up
 
 | آدرس | چیست |
 |---|---|
-| <http://localhost:58180> | فروشگاه |
-| <http://localhost:58180/health> | وضعیت سرویس‌ها |
-| <http://localhost:58180/api/v1/health> | سلامت API (JSON) |
-| <http://localhost:58100> | API بدون عبور از Caddy (فقط dev) |
+| <http://localhost:18180> | فروشگاه |
+| <http://localhost:18180/health> | وضعیت سرویس‌ها |
+| <http://localhost:18180/api/v1/health> | سلامت API (JSON) |
+| <http://localhost:18100> | API بدون عبور از Caddy (فقط dev) |
 
 `make help` (یا `.\dev.ps1`) همه دستورها را نشان می‌دهد: `logs`، `psql`، `test`، `lint`، `migrate`، `fresh`.
 

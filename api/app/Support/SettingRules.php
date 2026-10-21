@@ -42,13 +42,32 @@ final class SettingRules
             'brand.national_id', 'brand.economic_code' => ['nullable', 'string', 'max:20'],
             'brand.address' => ['nullable', 'string', 'max:500'],
             'brand.phone' => ['nullable', 'string', 'max:20'],
+            'brand.postal_code' => ['nullable', 'string', 'max:20'],
+            'brand.website' => ['nullable', 'string', 'max:120'],
+            'invoice.stamp_path' => ['nullable', 'string', 'max:200'],
+            'invoice.footer_note' => ['nullable', 'string', 'max:500'],
+            'payment.bank_name' => ['nullable', 'string', 'max:60'],
+            'payment.account_number' => ['nullable', 'string', 'regex:/^[0-9.\-]{5,32}$/'],
+            'payment.sheba' => ['nullable', 'string', 'regex:/^IR\d{24}$/'],
             'post.sender_name' => ['nullable', 'string', 'max:80'],
             'post.sender_address' => ['nullable', 'string', 'max:300'],
-            'post.sender_phone', 'post.sender_postal_code', 'post.sender_national_id' => ['nullable', 'string', 'max:20'],
+            // تلفن فرستنده می‌تواند چند شماره و پیش‌شماره باشد: «۷۲۸۶۹۳۰۱-۷۲۸۶۹۳۱۱ (۰۲۱)».
+            'post.sender_phone' => ['nullable', 'string', 'max:60'],
+            'post.sender_postal_code', 'post.sender_national_id' => ['nullable', 'string', 'max:20'],
+            'post.sender_website' => ['nullable', 'string', 'max:120'],
+            'post.shipping_method' => ['nullable', 'string', 'max:60'],
             'post.logo_path' => ['nullable', 'string', 'max:200'],
             'payment.card_number' => ['nullable', 'string', 'regex:/^\d{16}$/'],
             'payment.card_holder', 'payment.cheque_payee' => ['nullable', 'string', 'max:100'],
             'payment.cheque_note', 'payment.receipt_note' => ['nullable', 'string', 'max:500'],
+            'cheque.default_monthly_bp' => ['required', 'integer', 'min:0', 'max:10000'],
+            'cheque.default_max_days', 'cheque.single_max_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'cheque.default_step' => ['required', 'integer', 'in:1,10,15,30'],
+            'cheque.single_max_mode' => ['required', 'string', 'in:cart,fixed'],
+            'cheque.max_count' => ['required', 'integer', 'min:0', 'max:100'],
+            'cheque.min_amount_rial' => ['required', 'integer', 'min:0', 'max:'.self::MAX_RIAL],
+            'cheque.approve_at' => ['required', 'string', 'in:terms,sayad,received'],
+            'cheque.price_visibility' => ['required', 'string', 'in:public,login,eligible'],
             default => ['nullable'],
         };
     }
@@ -78,6 +97,15 @@ final class SettingRules
         }
 
         $value = trim($value);
+
+        if ($key === 'payment.sheba') {
+            // «IR» و ۲۴ رقم؛ فاصله‌ها و رقم فارسی پاک می‌شوند.
+            $value = strtoupper(preg_replace('/[\s\-]/', '', Digits::toLatin($value)) ?? $value);
+        }
+
+        if (in_array($key, ['payment.account_number', 'brand.postal_code'], true)) {
+            $value = Digits::toLatin($value);
+        }
 
         if (in_array($key, ['payment.card_number', 'brand.phone', 'brand.national_id', 'brand.economic_code', 'post.sender_phone', 'post.sender_postal_code', 'post.sender_national_id'], true)) {
             $value = Digits::toLatin($value);

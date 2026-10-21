@@ -56,6 +56,8 @@ class WishlistController extends Controller
                 'is_available' => $free > 0,
                 'stock_label' => $free > 0 ? 'موجود' : 'ناموجود',
                 'image_url' => $product->primaryImage?->url(),
+                // نشان «چک»: برای همه، فقط می‌گوید کالا طرح چک دارد.
+                'cheque' => $this->resolver->chequePlan($product) !== null,
             ];
         })->all()]);
     }

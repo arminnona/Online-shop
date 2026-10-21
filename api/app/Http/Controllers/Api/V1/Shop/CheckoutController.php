@@ -11,12 +11,14 @@ use App\Domain\Ordering\ChequeQuote;
 use App\Domain\Ordering\PlaceOrder;
 use App\Domain\Pricing\PaymentType;
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Api\V1\Concerns\ReadsChequeInput;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
 use App\Models\Customer;
 use App\Support\ApiResponse;
 use App\Support\Digits;
 use App\Support\ErrorCode;
+use App\Support\IranId;
 use App\Support\PaymentInfo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +38,8 @@ use Illuminate\Http\Request;
  */
 class CheckoutController extends Controller
 {
+    use ReadsChequeInput;
+
     public function __construct(
         private readonly CartSession $session,
         private readonly CartContents $contents,
@@ -55,6 +59,13 @@ class CheckoutController extends Controller
 
         return ApiResponse::ok([
             'customer_name' => $customer->loadMissing('user')->user->name,
+            // کد ملی یا کد اقتصادی خریدار: روی فاکتور می‌آید و اجباری است؛ اگر قبلاً
+            // ثبت شده باشد پیش‌پر می‌شود.
+            'buyer_id' => [
+                'national_id' => $customer->national_id,
+                'economic_code' => $customer->economic_code,
+                'required' => ! $this->hasBuyerId($customer),
+            ],
             'totals' => $totals,
 
             // نقدی در برابر چکی: جمع‌ها، اهلیت، سقف باقی‌مانده و مدت چک
@@ -94,15 +105,24 @@ class CheckoutController extends Controller
     {
         $customer = $this->customer($request);
 
-        if ($request->filled('cheque_portion_rial')) {
-            $request->merge([
-                'cheque_portion_rial' => Digits::toLatin((string) $request->input('cheque_portion_rial')),
-            ]);
+        $this->normalizeCheques($request);
+
+        if ($request->filled('buyer_id')) {
+            $request->merge(['buyer_id' => preg_replace('/\D/', '', Digits::toLatin((string) $request->input('buyer_id'))) ?? '']);
         }
 
         $validated = $request->validate([
             'payment_mode' => ['nullable', 'string', 'in:cash,cheque'],
             'cheque_portion_rial' => ['nullable', 'integer', 'min:0'],
+            'cheque_term_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'cheques' => ['nullable', 'array', 'max:100'],
+            'cheques.*.amount_rial' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'cheques.*.due_date' => ['required', 'date_format:Y-m-d'],
+            'cheques.*.sayad_id' => ['required', 'string', 'size:16'],
+            'cheques.*.bank' => ['required', 'string', 'max:64'],
+            'cheques.*.number' => ['nullable', 'string', 'max:32'],
+            // عکس چک اجباری است: بررسی مبلغ، تاریخ و صیادی بدون آن ممکن نیست.
+            'cheques.*.image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'address_id' => ['nullable', 'integer'],
             'note' => ['nullable', 'string', 'max:1000'],
             // نام خریدار: اگر حساب هنوز نام ندارد الزامی است.
@@ -110,7 +130,23 @@ class CheckoutController extends Controller
                 trim((string) $customer->loadMissing('user')->user->name) === '' ? 'required' : 'nullable',
                 'string', 'min:3', 'max:100',
             ],
+            // کد ملی یا کد اقتصادی: اجباری، مگر قبلاً در حساب ثبت شده باشد.
+            'buyer_id_type' => [$this->hasBuyerId($customer) ? 'nullable' : 'required', 'in:national,economic'],
+            'buyer_id' => [$this->hasBuyerId($customer) ? 'nullable' : 'required', 'string', 'max:20'],
+        ], [
+            'buyer_id_type.required' => 'کد ملی یا کد اقتصادی را انتخاب کنید.',
+            'buyer_id.required' => 'کد ملی یا کد اقتصادی را وارد کنید.',
+            'cheques.*.amount_rial.required' => 'مبلغ چک را وارد کنید.',
+            'cheques.*.due_date.required' => 'تاریخ چک را وارد کنید.',
+            'cheques.*.sayad_id.required' => 'شناسهٔ صیادی را وارد کنید.',
+            'cheques.*.sayad_id.size' => 'شناسهٔ صیادی ۱۶ رقم است.',
+            'cheques.*.bank.required' => 'بانک را انتخاب کنید.',
+            'cheques.*.image.required' => 'عکس چک را بارگذاری کنید.',
+            'cheques.*.image.image' => 'فقط تصویر JPG و PNG و WebP پذیرفته می‌شود.',
+            'cheques.*.image.max' => 'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.',
         ]);
+
+        $this->saveBuyerId($customer, $validated['buyer_id_type'] ?? null, $validated['buyer_id'] ?? null);
 
         $sentName = trim((string) ($validated['customer_name'] ?? ''));
 
@@ -137,12 +173,15 @@ class CheckoutController extends Controller
         $order = ($this->placeOrder)(
             cart: $cart,
             customer: $customer,
-            address: $this->address($customer, $validated['address_id'] ?? null),
+            // با multipart (عکس چک) عدد به شکل متن می‌رسد.
+            address: $this->address($customer, isset($validated['address_id']) ? (int) $validated['address_id'] : null),
             note: $validated['note'] ?? null,
             idempotencyKey: $key === '' ? null : $key,
             paymentMode: PaymentType::from($validated['payment_mode'] ?? 'cash'),
             // سهم چکی را سیستم حساب می‌کند؛ فقط اگر صریح فرستاده شود سنجیده می‌شود.
             chequePortionRial: isset($validated['cheque_portion_rial']) ? (int) $validated['cheque_portion_rial'] : null,
+            chequeTermDays: isset($validated['cheque_term_days']) ? (int) $validated['cheque_term_days'] : null,
+            cheques: $this->cheques($request, $validated['cheques'] ?? []),
         );
 
         $payload = [
@@ -157,6 +196,7 @@ class CheckoutController extends Controller
                 'cash_portion_rial' => $order->cashPortionRial(),
                 'cheque_only' => $order->isChequeOnly(),
                 'cheque_max_days' => $order->cheque_max_days,
+                'cheque_term_days' => $order->cheque_term_days,
                 'payment_due_at' => $order->payment_due_at?->toIso8601String(),
             ],
         ];
@@ -165,6 +205,33 @@ class CheckoutController extends Controller
         return $order->wasRecentlyCreated
             ? ApiResponse::created($payload)
             : ApiResponse::ok($payload);
+    }
+
+    private function hasBuyerId(Customer $customer): bool
+    {
+        return trim((string) $customer->national_id) !== '' || trim((string) $customer->economic_code) !== '';
+    }
+
+    /**
+     * کد ملی یا اقتصادی ارسال‌شده را می‌سنجد و روی مشتری نگه می‌دارد تا فاکتور بیاید.
+     */
+    private function saveBuyerId(Customer $customer, ?string $type, ?string $value): void
+    {
+        if ($value === null || $value === '' || $type === null) {
+            return;
+        }
+
+        $valid = $type === 'national' ? IranId::isNationalCode($value) : IranId::isEconomicCode($value);
+
+        if (! $valid) {
+            $message = $type === 'national'
+                ? 'کد ملی معتبر نیست؛ ۱۰ رقم را درست وارد کنید.'
+                : 'کد اقتصادی معتبر نیست؛ ۱۱ تا ۱۴ رقم را وارد کنید.';
+
+            throw ApiException::unprocessable(ErrorCode::VALIDATION_FAILED, $message, ['buyer_id' => [$message]]);
+        }
+
+        $customer->update($type === 'national' ? ['national_id' => $value] : ['economic_code' => $value]);
     }
 
     /**

@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *
  * @see docs/SPEC.md بخش ۱۲
  *
+ * @property int|null $cheque_days روزی که قیمت چکی این ردیف برایش حساب شد
+ * @property float|null $cheque_percent درصد افزوده‌ی چک روی قیمت نقد
  * @property int $id
  * @property int $order_id
  * @property string $item_type
@@ -56,6 +58,8 @@ class OrderLine extends Model
         'compare_at_rial',
         'price_source',
         'price_type',
+        'cheque_days',
+        'cheque_percent',
         'gross_rial',
         'net_rial',
         'vat_rial',
@@ -72,6 +76,8 @@ class OrderLine extends Model
         return [
             'price_source' => PriceSource::class,
             'price_type' => PaymentType::class,
+            'cheque_days' => 'integer',
+            'cheque_percent' => 'float',
             'qty' => 'integer',
             'returned_qty' => 'integer',
             'base_qty' => 'integer',

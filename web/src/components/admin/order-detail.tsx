@@ -1,5 +1,6 @@
 "use client";
 
+import { ChequeReviewPanel } from "@/components/admin/cheque-review";
 import { OrderTimeline } from "@/components/shop/order-timeline";
 import { useState, type ReactNode } from "react";
 
@@ -175,6 +176,22 @@ function Header({ order }: { order: OrderDetail }) {
           )}
         </div>
       </div>
+
+      {order.placed_by_name != null && (
+        <Alert tone="info">
+          این سفارش را {order.placed_by_name} به‌جای مشتری ثبت کرده است.
+        </Alert>
+      )}
+
+      {order.beyond_standard === true && (
+        <Alert tone="error" title="ثبت‌شده با حالت غیراستاندارد چک">
+          <ul className="mt-1 list-disc space-y-1 ps-5">
+            {(order.beyond_notes ?? []).map((entry) => (
+              <li key={entry}>{entry}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
 
       {order.customer_note !== null && (
         <Alert tone="info" title="یادداشت مشتری">
@@ -918,7 +935,14 @@ function PaymentCard({
           {payment.cheque.bank !== null && ` — ${payment.cheque.bank}`}
           {payment.cheque.due_date !== null &&
             ` — سررسید ${formatJalaliShort(payment.cheque.due_date)}`}
+          {payment.cheque.sayad_id !== null && ` — صیاد ${payment.cheque.sayad_id}`}
         </p>
+      )}
+
+      {payment.cheque?.review !== undefined && payment.cheque.review.step !== null && (
+        <div className="bg-page-tint/60 rounded-2xl p-3">
+          <ChequeReviewPanel paymentId={payment.id} review={payment.cheque.review} />
+        </div>
       )}
 
       {payment.cheque?.status === "bounced" && (
@@ -984,20 +1008,23 @@ function PaymentCard({
       {reject.isError && <Alert tone="error">{errorMessage(reject.error)}</Alert>}
 
       {/* بررسی فقط یک بار ممکن است؛ تغییر نظر با پرداخت تازه. */}
-      {canReview && payment.status === "pending" && !rejecting && (
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setRejecting(true)}>
-            رد
-          </Button>
-          <Button
-            size="sm"
-            loading={approve.isPending}
-            onClick={() => setConfirmApprove(true)}
-          >
-            تأیید
-          </Button>
-        </div>
-      )}
+      {canReview &&
+        payment.status === "pending" &&
+        !rejecting &&
+        payment.cheque?.review?.step == null && (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setRejecting(true)}>
+              رد
+            </Button>
+            <Button
+              size="sm"
+              loading={approve.isPending}
+              onClick={() => setConfirmApprove(true)}
+            >
+              تأیید
+            </Button>
+          </div>
+        )}
 
       <ConfirmDialog
         open={confirmApprove}
@@ -1137,6 +1164,7 @@ function PaymentCard({
       {canManageCheques &&
         payment.cheque !== null &&
         payment.cheque.status !== null &&
+        payment.cheque.review?.next_step == null &&
         chequeNext[payment.cheque.status].length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">
             {chequeNext[payment.cheque.status].map((next) => (

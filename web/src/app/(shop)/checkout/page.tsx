@@ -2,7 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+
+import {
+  ChequeBuilder,
+  draftDueDate,
+  presetCheques,
+  type ChequeDraft,
+} from "@/components/shop/cheque/cheque-builder";
+import {
+  useCartChequeAt,
+  useCartTerm,
+} from "@/components/shop/cheque/cart-cheque-planner";
+import { weightedDay } from "@/lib/cheque-math";
 
 import {
   ChequeReasonNote,
@@ -19,7 +31,9 @@ import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { toPersianDigits } from "@/lib/format";
+import { toEnglishDigits, toPersianDigits } from "@/lib/format";
+import { uuid } from "@/lib/uuid";
+import { isValidBuyerId, type BuyerIdType } from "@/lib/iran-id";
 
 import { Money } from "@/components/ui/money";
 /**
@@ -46,8 +60,27 @@ export default function CheckoutPage() {
   const [addressId, setAddressId] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [nameInput, setNameInput] = useState<string | null>(null);
+  // کد ملی یا اقتصادی: اجباری و روی فاکتور می‌آید؛ اگر قبلاً ثبت شده، پیش‌پر است.
+  const [idTypeInput, setIdTypeInput] = useState<BuyerIdType | null>(null);
+  const [idInput, setIdInput] = useState<string | null>(null);
+  // مرحلهٔ ۲: اطلاعات و آدرس. مرحلهٔ ۳: روش پرداخت و چک. (۱ سبد است و ۴ صفحهٔ سفارش.)
+  const [step, setStep] = useState<2 | 3>(2);
 
   const [mode] = useEffectivePaymentMode(info.data?.cheque);
+  const [termDays] = useCartTerm(info.data?.cheque);
+  const atTerm = useCartChequeAt(info.data?.cheque);
+  const [drafts, setDrafts] = useState<ChequeDraft[] | null>(null);
+  const defaultPortion =
+    atTerm?.chequeRial ?? info.data?.cheque?.cheque_portion_rial ?? 0;
+  const defaultSingleMax = info.data?.cheque?.single_max_days ?? termDays;
+  // چک پیش‌فرض یک بار برای هر مبلغ و روز ساخته می‌شود تا کلیدش ثابت بماند.
+  const defaultCheques = useMemo(
+    () =>
+      defaultPortion > 0
+        ? presetCheques(1, defaultPortion, termDays, defaultSingleMax)
+        : [],
+    [defaultPortion, termDays, defaultSingleMax],
+  );
 
   // کلید یکتای ثبت سفارش: تا وقتی سبد و آدرس و یادداشت همان است ثابت
   // می‌ماند (تا ارسال دوباره سفارش تکراری نسازد) و فقط بعد از موفقیت یا
@@ -90,29 +123,63 @@ export default function CheckoutPage() {
   const customerName = (nameInput ?? data.customer_name ?? "").trim();
   const nameInvalid = customerName.length < 3;
 
-  // خرید چکی: کل سفارش با قیمت چکی حساب می‌شود. سهم چکی را **سیستم**
+  const savedId = data.buyer_id;
+  const idType: BuyerIdType =
+    idTypeInput ??
+    (savedId?.national_id || !savedId?.economic_code ? "national" : "economic");
+  const idValue = toEnglishDigits(
+    idInput ??
+      (idType === "national"
+        ? (savedId?.national_id ?? "")
+        : (savedId?.economic_code ?? "")),
+  ).replace(/\D/g, "");
+  const idInvalid = !isValidBuyerId(idType, idValue);
+
+  // خرید اعتباری: کل سفارش با قیمت چکی حساب می‌شود. سهم چکی را **سیستم**
   // تعیین می‌کند (کمینه‌ی جمع چکی و سقف باقی‌مانده)؛ مشتری انتخابی ندارد.
   // اگر کل سفارش در سقف بجا شود، سفارش فقط‌چکی است و سهم نقدی ندارد.
   const cheque = data.cheque ?? null;
   const isCheque =
     mode === "cheque" && cheque !== null && cheque.cheque_total_rial !== null;
-  const chequeTotal = cheque?.cheque_total_rial ?? 0;
-  const chequePortion = cheque?.cheque_portion_rial ?? 0;
-  const cashPortion = cheque?.cash_portion_rial ?? 0;
-  const chequeOnly = isCheque && cheque?.cheque_only === true;
+  // مبلغ‌ها در تاریخ تسویهٔ انتخاب‌شده در سبد (همان حساب سرور، در مرورگر).
+  const chequeTotal = atTerm?.totalRial ?? cheque?.cheque_total_rial ?? 0;
+  const chequePortion = atTerm?.chequeRial ?? cheque?.cheque_portion_rial ?? 0;
+  const cashPortion = atTerm?.cashRial ?? cheque?.cash_portion_rial ?? 0;
+  const chequeOnly = isCheque && cashPortion === 0;
+  const singleMax = cheque?.single_max_days ?? termDays;
+
+  const chequeList = drafts ?? defaultCheques;
+  const scheduled = chequeList.map((d) => ({ amount: d.amount ?? 0, day: d.day }));
+  const chequesSum = scheduled.reduce((t, c) => t + c.amount, 0);
+  const chequesReady =
+    !isCheque ||
+    (chequesSum === chequePortion &&
+      weightedDay(scheduled) <= termDays + 1e-9 &&
+      chequeList.every(
+        (d) =>
+          (d.amount ?? 0) > 0 &&
+          d.day >= 0 &&
+          d.day <= singleMax &&
+          d.sayad.length === 16 &&
+          d.bank !== "" &&
+          d.image !== null,
+      ));
+
+  // مرحلهٔ اطلاعات کامل است؟ بدون آن، «ادامه» باز نمی‌شود.
+  const infoBlocked = chosen === null || nameInvalid || idInvalid;
 
   const blocked =
     data.blocked_lines.length > 0 ||
     data.totals.below_minimum ||
-    chosen === null ||
-    nameInvalid ||
-    (isCheque && chequePortion < 1);
+    infoBlocked ||
+    (isCheque && chequePortion < 1) ||
+    !chequesReady;
 
-  const signature = `${chosen}|${note}|${customerName}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${mode}|${isCheque ? chequePortion : 0}`;
+  const signature = `${chosen}|${note}|${customerName}|${idType}:${idValue}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${mode}|${isCheque ? `${chequePortion}|${termDays}|${chequeList.map((d) => `${d.amount}@${d.day}#${d.sayad}`).join(",")}` : 0}`;
 
   const submit = () => {
     if (keyRef.current === null || keyRef.current.signature !== signature) {
-      keyRef.current = { key: crypto.randomUUID(), signature };
+      keyRef.current = { key: uuid(), signature };
     }
 
     place.mutate(
@@ -120,8 +187,21 @@ export default function CheckoutPage() {
         addressId: chosen,
         note,
         customerName,
+        buyerIdType: idType,
+        buyerId: idValue,
         idempotencyKey: keyRef.current.key,
         paymentMode: isCheque ? "cheque" : "cash",
+        chequeTermDays: isCheque ? termDays : null,
+        cheques: isCheque
+          ? chequeList.map((d) => ({
+              amount_rial: d.amount ?? 0,
+              due_date: draftDueDate(d.day),
+              sayad_id: d.sayad,
+              bank: d.bank,
+              number: d.number,
+              image: d.image,
+            }))
+          : [],
       },
       {
         // پرداخت در صفحه سفارش انجام می‌شود، پس مستقیم همان‌جا
@@ -140,9 +220,11 @@ export default function CheckoutPage() {
 
   return (
     <div className="space-y-6">
-      <Steps current={2} />
+      <Steps current={step} />
 
-      <h1 className="text-2xl font-bold">ثبت سفارش</h1>
+      <h1 className="text-2xl font-bold">
+        {step === 2 ? "اطلاعات و آدرس" : "چک و تسویه"}
+      </h1>
 
       {data.blocked_lines.length > 0 && (
         <Alert tone="warning">
@@ -168,147 +250,265 @@ export default function CheckoutPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
         <div className="space-y-6">
-          <section className="space-y-2">
-            <Field
-              label="نام و نام خانوادگی گیرنده/خریدار"
-              required
-              error={
-                fieldError(place.error, "customer_name") ??
-                (nameInput !== null && nameInvalid
-                  ? "نام باید حداقل ۳ نویسه باشد."
-                  : undefined)
-              }
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  className={inputClass}
-                  maxLength={100}
-                  autoComplete="name"
-                  value={nameInput ?? data.customer_name ?? ""}
-                  onChange={(event) => setNameInput(event.target.value)}
-                />
-              )}
-            </Field>
-          </section>
+          {step === 2 && (
+            <>
+              <section className="space-y-2">
+                <Field
+                  label="نام و نام خانوادگی گیرنده/خریدار"
+                  required
+                  error={
+                    fieldError(place.error, "customer_name") ??
+                    (nameInput !== null && nameInvalid
+                      ? "نام باید حداقل ۳ نویسه باشد."
+                      : undefined)
+                  }
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={inputClass}
+                      maxLength={100}
+                      autoComplete="name"
+                      value={nameInput ?? data.customer_name ?? ""}
+                      onChange={(event) => setNameInput(event.target.value)}
+                    />
+                  )}
+                </Field>
 
-          <section className="space-y-3">
-            <h2 className="flex items-center gap-2 font-bold">
-              <IconPin className="text-brand-fg size-4.5" />
-              آدرس تحویل
-            </h2>
+                <div className="space-y-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="نوع شناسهٔ خریدار"
+                    className="border-line inline-flex rounded-2xl border p-0.5"
+                  >
+                    {(
+                      [
+                        ["national", "کد ملی"],
+                        ["economic", "کد اقتصادی"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={idType === value}
+                        onClick={() => {
+                          setIdTypeInput(value);
+                          setIdInput(null);
+                        }}
+                        className={cn(
+                          "rounded-xl px-4 py-1.5 text-sm transition",
+                          idType === value
+                            ? "bg-brand text-white"
+                            : "text-ink-muted hover:bg-page-tint",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
 
-            {data.addresses.length === 0 ? (
-              <Alert tone="info">
-                آدرسی ثبت نکرده‌اید.{" "}
-                <Link href="/account/addresses" className="font-medium underline">
-                  افزودن آدرس
-                </Link>
-              </Alert>
-            ) : (
-              /*
+                  <Field
+                    label={idType === "national" ? "کد ملی خریدار" : "کد اقتصادی خریدار"}
+                    required
+                    hint="روی فاکتور شما چاپ می‌شود."
+                    error={
+                      fieldError(place.error, "buyer_id") ??
+                      (idInput !== null && idInvalid
+                        ? idType === "national"
+                          ? "کد ملی معتبر نیست؛ ۱۰ رقم را درست وارد کنید."
+                          : "کد اقتصادی معتبر نیست؛ ۱۱ تا ۱۴ رقم را وارد کنید."
+                        : undefined)
+                    }
+                  >
+                    {(props) => (
+                      <input
+                        {...props}
+                        className={inputClass}
+                        dir="ltr"
+                        inputMode="numeric"
+                        maxLength={idType === "national" ? 10 : 14}
+                        value={idValue}
+                        onChange={(event) =>
+                          setIdInput(
+                            toEnglishDigits(event.target.value).replace(/\D/g, ""),
+                          )
+                        }
+                      />
+                    )}
+                  </Field>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="flex items-center gap-2 font-bold">
+                  <IconPin className="text-brand-fg size-4.5" />
+                  آدرس تحویل
+                </h2>
+
+                {data.addresses.length === 0 ? (
+                  <Alert tone="info">
+                    آدرسی ثبت نکرده‌اید.{" "}
+                    <Link href="/account/addresses" className="font-medium underline">
+                      افزودن آدرس
+                    </Link>
+                  </Alert>
+                ) : (
+                  /*
                 گروه رادیویی واقعی و نه چند دکمه با aria-pressed:
                 انتخاب یکی از چند، معنای رادیو است و صفحه‌خوان همین را
                 می‌خواند — «۲ از ۳» را خودش می‌گوید.
               */
-              <ul role="radiogroup" aria-label="آدرس تحویل" className="space-y-2">
-                {data.addresses.map((address) => {
-                  const on = chosen === address.id;
+                  <ul role="radiogroup" aria-label="آدرس تحویل" className="space-y-2">
+                    {data.addresses.map((address) => {
+                      const on = chosen === address.id;
 
-                  return (
-                    <li key={address.id}>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => setAddressId(address.id)}
-                        className={cn(
-                          "flex w-full items-start gap-3 rounded-3xl border p-4 text-start text-sm transition",
-                          on
-                            ? "border-brand bg-brand-tint"
-                            : "border-line hover:border-brand/40 hover:bg-page-tint",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition",
-                            on ? "border-brand bg-brand text-white" : "border-line",
-                          )}
-                          aria-hidden
-                        >
-                          {on && <IconCheck className="size-3" />}
-                        </span>
-
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium">
-                              {address.province} — {address.city}
-                            </span>
-                            {address.is_default && (
-                              <span className="pill bg-page-tint text-ink-muted">
-                                پیش‌فرض
-                              </span>
+                      return (
+                        <li key={address.id}>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => setAddressId(address.id)}
+                            className={cn(
+                              "flex w-full items-start gap-3 rounded-3xl border p-4 text-start text-sm transition",
+                              on
+                                ? "border-brand bg-brand-tint"
+                                : "border-line hover:border-brand/40 hover:bg-page-tint",
                             )}
-                          </span>
-
-                          <span className="text-ink-muted mt-1 block leading-6">
-                            {address.address}
-                          </span>
-
-                          {address.phone !== null && (
-                            <span className="text-ink-muted block" dir="ltr" data-numeric>
-                              {address.phone}
+                          >
+                            <span
+                              className={cn(
+                                "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition",
+                                on ? "border-brand bg-brand text-white" : "border-line",
+                              )}
+                              aria-hidden
+                            >
+                              {on && <IconCheck className="size-3" />}
                             </span>
-                          )}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
 
-          {cheque !== null && cheque.reason !== "group_not_allowed" && (
-            <section className="space-y-3">
-              <PaymentModeSwitch cheque={cheque} showHints={false} />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium">
+                                  {address.province} — {address.city}
+                                </span>
+                                {address.is_default && (
+                                  <span className="pill bg-page-tint text-ink-muted">
+                                    پیش‌فرض
+                                  </span>
+                                )}
+                              </span>
 
-              {isCheque && (
-                <div className="glass-card space-y-3 rounded-3xl p-4">
-                  <h2 className="font-bold">پرداخت چکی</h2>
+                              <span className="text-ink-muted mt-1 block leading-6">
+                                {address.address}
+                              </span>
 
-                  <dl className="space-y-1.5 text-sm">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <dt className="font-medium">مبلغ چک</dt>
-                      <dd className="text-brand-fg font-bold" data-numeric>
-                        <Money rial={chequePortion} />
-                      </dd>
-                    </div>
-                    {!chequeOnly && <Row label="مبلغ نقدی" rial={cashPortion} />}
-                    <div className="border-line flex items-baseline justify-between border-t pt-2">
-                      <dt className="font-medium">جمع کل با قیمت چکی</dt>
-                      <dd className="text-brand-fg font-bold" data-numeric>
-                        <Money rial={chequeTotal} />
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
+                              {address.phone !== null && (
+                                <span
+                                  className="text-ink-muted block"
+                                  dir="ltr"
+                                  data-numeric
+                                >
+                                  {address.phone}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-bold">یادداشت برای فروشنده</h2>
+                <textarea
+                  rows={3}
+                  className={inputClass}
+                  placeholder="اختیاری"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </section>
+
+              <Button
+                className="h-12 w-full justify-center rounded-2xl text-base"
+                disabled={infoBlocked}
+                onClick={() => {
+                  setStep(3);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                ادامه
+              </Button>
+
+              {infoBlocked && (
+                <p className="text-ink-muted -mt-3 text-center text-xs">
+                  نام، کد ملی یا اقتصادی و آدرس تحویل را کامل کنید.
+                </p>
               )}
-
-              {mode === "cheque" && !isCheque && <ChequeReasonNote cheque={cheque} />}
-            </section>
+            </>
           )}
 
-          <section className="space-y-2">
-            <h2 className="font-bold">یادداشت برای فروشنده</h2>
-            <textarea
-              rows={3}
-              className={inputClass}
-              placeholder="اختیاری"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </section>
+          {step === 3 && (
+            <>
+              {cheque === null || cheque.reason === "group_not_allowed" ? (
+                <Alert tone="info">
+                  پرداخت این سفارش نقدی است. بعد از ثبت، در صفحهٔ سفارش فیش پرداخت را ثبت
+                  می‌کنید.
+                </Alert>
+              ) : (
+                <section className="space-y-3">
+                  <PaymentModeSwitch cheque={cheque} showHints={false} />
+
+                  {isCheque && (
+                    <>
+                      <div className="glass-card flex flex-wrap items-center gap-3 rounded-3xl p-4 text-sm">
+                        <span className="text-ink-muted">مدت انتخابی در سبد:</span>
+                        <b>{toPersianDigits(termDays)} روز</b>
+                        <Link
+                          href="/cart"
+                          className="text-brand-deep text-xs font-semibold underline"
+                        >
+                          تغییر مدت
+                        </Link>
+                        {!chequeOnly && (
+                          <span className="ms-auto text-xs">
+                            سهم نقد (بیشتر از سقف اعتبار چک): <Money rial={cashPortion} />
+                          </span>
+                        )}
+                      </div>
+
+                      <ChequeBuilder
+                        portion={chequePortion}
+                        termDays={termDays}
+                        singleMaxDays={singleMax}
+                        maxCount={cheque?.max_count ?? 0}
+                        minAmount={cheque?.min_amount_rial ?? 0}
+                        drafts={chequeList}
+                        onChange={setDrafts}
+                        serverError={(field) => fieldError(place.error, field)}
+                      />
+                    </>
+                  )}
+
+                  {mode === "cheque" && !isCheque && <ChequeReasonNote cheque={cheque} />}
+                </section>
+              )}
+
+              <Button
+                variant="secondary"
+                className="h-11 w-full justify-center rounded-2xl"
+                onClick={() => {
+                  setStep(2);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                بازگشت به اطلاعات
+              </Button>
+            </>
+          )}
         </div>
 
         <aside className="glass-card bg-brand-tint border-brand-line space-y-3 rounded-3xl p-4 lg:sticky lg:top-40">
@@ -342,33 +542,46 @@ export default function CheckoutPage() {
             </div>
           </dl>
 
-          {chosen === null && data.addresses.length > 0 && (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              یک آدرس تحویل انتخاب کنید.
-            </p>
+          {step === 3 && (
+            <>
+              {chosen === null && data.addresses.length > 0 && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  یک آدرس تحویل انتخاب کنید.
+                </p>
+              )}
+
+              {isCheque && !chequesReady && (
+                <p className="text-xs text-amber-700">
+                  چک‌ها را کامل کنید: جمع برابر مبلغ چکی، رأس در محدوده، صیادی ۱۶ رقمی،
+                  بانک و عکس هر چک.
+                </p>
+              )}
+
+              {place.isError && (
+                <Alert tone="error">{placeErrorMessage(place.error)}</Alert>
+              )}
+
+              <Button
+                className="h-12 w-full justify-center rounded-2xl"
+                loading={place.isPending}
+                disabled={blocked}
+                onClick={submit}
+              >
+                ثبت سفارش
+              </Button>
+
+              <p className="text-ink-muted text-xs leading-6">
+                موجودی از همان لحظه ثبت برای شما رزرو می‌شود.
+              </p>
+            </>
           )}
-
-          {place.isError && <Alert tone="error">{placeErrorMessage(place.error)}</Alert>}
-
-          <Button
-            className="h-12 w-full justify-center rounded-2xl"
-            loading={place.isPending}
-            disabled={blocked}
-            onClick={submit}
-          >
-            ثبت سفارش
-          </Button>
-
-          <p className="text-ink-muted text-xs leading-6">
-            موجودی از همان لحظه ثبت برای شما رزرو می‌شود.
-          </p>
         </aside>
       </div>
     </div>
   );
 }
 
-/** خطاهای خرید چکی را روشن‌تر از متن عمومی نشان می‌دهد. */
+/** خطاهای خرید اعتباری را روشن‌تر از متن عمومی نشان می‌دهد. */
 function placeErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "CHEQUE_PRICE_MISSING") {
@@ -380,7 +593,7 @@ function placeErrorMessage(error: unknown): string {
     }
 
     if (error.code === "CHEQUE_NOT_ALLOWED") {
-      return error.message !== "" ? error.message : "خرید چکی برای شما ممکن نیست.";
+      return error.message !== "" ? error.message : "خرید اعتباری برای شما ممکن نیست.";
     }
   }
 

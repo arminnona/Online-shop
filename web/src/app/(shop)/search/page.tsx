@@ -1,22 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
+import { FilterLayout, type SortOption } from "@/components/shop/filters/filter-layout";
+import {
+  activeFilterCount,
+  useListFilters,
+} from "@/components/shop/filters/use-list-filters";
 import { IconArrowLeft, IconSearch } from "@/components/shop/icons";
-import { CardGrid, CardGridSkeleton } from "@/components/shop/product-card";
+import { CardGridSkeleton, ProductCard } from "@/components/shop/product-card";
 import { Alert } from "@/components/ui/alert";
+import { Pagination } from "@/components/ui/pagination";
 import { errorMessage } from "@/lib/api/errors";
-import { useShopCategories, useShopSearch } from "@/lib/api/shop";
+import { useShopCategories, useShopSearch, type ShopCard } from "@/lib/api/shop";
+import { cn } from "@/lib/cn";
 import { toPersianDigits } from "@/lib/format";
 
 /**
  * نتیجه جستجو.
  *
- * عبارت در **آدرس** است و نه در state: نتیجه جستجو باید قابل اشتراک و
+ * عبارت و **فیلترها** در آدرس‌اند و نه در state: نتیجه جستجو باید قابل اشتراک و
  * قابل بوکمارک باشد، و دکمه بازگشت مرورگر باید کار کند.
+ *
+ * فیلترها همان قالب مشترک فهرست‌هاست (`FilterLayout`): روی دسکتاپ ستون راست با
+ * هیستوگرام قیمت، دسته‌ها با نوار نسبت، برندها و کلیدها؛ روی گوشی یک ردیف ساده
+ * بالای نتیجه و برگهٔ پایین برای بقیه.
  *
  * یکسان‌سازی «ی/ي» و «ک/ك» و ارقام سمت سرور انجام می‌شود، پس همان
  * قاعده روی داده ذخیره‌شده هم اعمال است (SPEC بخش ۱۸).
@@ -30,12 +40,23 @@ export default function SearchPage() {
   );
 }
 
-function Results() {
-  const params = useSearchParams();
-  const term = params.get("q") ?? "";
+const SORTS: SortOption[] = [
+  { value: undefined, label: "مرتبط‌ترین" },
+  { value: "price_asc", label: "ارزان‌ترین" },
+  { value: "price_desc", label: "گران‌ترین" },
+  { value: "name", label: "الفبا" },
+];
 
-  const result = useShopSearch(term);
+const SORT_KEYS = SORTS.flatMap((one) => (one.value === undefined ? [] : [one.value]));
+
+function Results() {
+  const { filters, change, reset } = useListFilters(SORT_KEYS);
+  const term = filters.q;
+
+  const result = useShopSearch(filters);
   const items = result.data?.items ?? [];
+  const total = Number(result.data?.meta.total ?? items.length);
+  const hasFilters = activeFilterCount(filters) > 0;
 
   return (
     <div className="space-y-6">
@@ -52,7 +73,7 @@ function Results() {
           </h1>
           {term !== "" && !result.isLoading && (
             <p className="text-ink-muted text-sm" data-numeric>
-              {toPersianDigits(items.length)} کالا پیدا شد
+              {toPersianDigits(total)} کالا پیدا شد
             </p>
           )}
         </div>
@@ -62,14 +83,75 @@ function Results() {
 
       {term === "" ? (
         <NothingYet />
-      ) : result.isLoading ? (
-        <CardGridSkeleton count={5} />
-      ) : items.length === 0 ? (
-        <NoResults term={term} />
       ) : (
-        <CardGrid items={items} />
+        <FilterLayout
+          facets={result.data?.facets}
+          filters={filters}
+          change={change}
+          reset={reset}
+          sorts={SORTS}
+          total={total}
+          config={{
+            price: true,
+            category: true,
+            brand: true,
+            toggles: ["in_stock", "discounted", "cheque"],
+          }}
+        >
+          {result.isLoading ? (
+            <CardGridSkeleton count={4} />
+          ) : items.length === 0 ? (
+            hasFilters ? (
+              <Alert tone="info">
+                با این فیلترها کالایی پیدا نشد.{" "}
+                <button
+                  type="button"
+                  className="text-brand font-bold underline"
+                  onClick={reset}
+                >
+                  پاک کردن فیلترها
+                </button>
+              </Alert>
+            ) : (
+              <NoResults term={term} />
+            )
+          ) : (
+            <div
+              className={cn(
+                "space-y-5 transition-opacity duration-300",
+                result.isPlaceholderData && "opacity-60",
+              )}
+            >
+              <ResultGrid items={items} />
+              <Pagination
+                page={Number(result.data?.meta.page ?? 1)}
+                lastPage={Number(result.data?.meta.last_page ?? 1)}
+                total={total}
+                noun="کالا"
+                onChange={(page) => change({ page })}
+              />
+            </div>
+          )}
+        </FilterLayout>
       )}
     </div>
+  );
+}
+
+/** شبکهٔ کالا در ستون باریک‌تر؛ هر کارت با کمی تأخیر وارد می‌شود. */
+function ResultGrid({ items }: { items: ShopCard[] }) {
+  return (
+    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      {items.map((item, index) => (
+        <li
+          key={`${item.type}-${item.id}`}
+          className="animate-fade-up flex"
+          style={{ animationDelay: `${Math.min(index, 11) * 35}ms` }}
+        >
+          <ProductCard item={item} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

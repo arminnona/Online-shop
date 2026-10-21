@@ -64,7 +64,7 @@ class SettingController extends Controller
 
             // مسیر لوگو فقط با آپلود عوض می‌شود؛ فرم تنظیم‌ها مقدار کهنه‌اش را
             // نباید روی فایل تازه بنویسد.
-            if ($key === 'post.logo_path') {
+            if (in_array($key, ['post.logo_path', 'invoice.stamp_path'], true)) {
                 continue;
             }
 
@@ -131,6 +131,43 @@ class SettingController extends Controller
 
         $old = trim((string) $this->settings->get('post.logo_path'));
         $this->settings->set('post.logo_path', $stored->path);
+
+        if ($old !== '') {
+            $this->images->forget($old);
+        }
+
+        return ApiResponse::ok(['settings' => $this->settings->all()]);
+    }
+
+    /**
+     * مهر فروشنده روی فاکتور؛ مثل لوگوی پست فقط با آپلود عوض می‌شود.
+     */
+    public function uploadInvoiceStamp(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:2048'],
+        ], [
+            'file.required' => 'فایل مهر را انتخاب کنید.',
+            'file.max' => 'حجم مهر بیش از ۲ مگابایت است.',
+        ]);
+
+        $stored = $this->images->store($request->file('file'), 'settings');
+
+        $old = trim((string) $this->settings->get('invoice.stamp_path'));
+        $this->settings->set('invoice.stamp_path', $stored->path);
+
+        if ($old !== '') {
+            $this->images->forget($old);
+        }
+
+        return ApiResponse::ok(['settings' => $this->settings->all()]);
+    }
+
+    public function deleteInvoiceStamp(): JsonResponse
+    {
+        $old = trim((string) $this->settings->get('invoice.stamp_path'));
+
+        $this->settings->set('invoice.stamp_path', '');
 
         if ($old !== '') {
             $this->images->forget($old);

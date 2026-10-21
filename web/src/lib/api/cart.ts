@@ -43,8 +43,10 @@ export interface CartLine {
   available: number | null;
   /** دلیل اینکه این ردیف خریدنی نیست، یا null. */
   problem: string | null;
-  /** قیمت چکی هر واحد انتخابی؛ فقط برای مشتری مجاز به خرید چکی. */
+  /** قیمت چکی هر واحد انتخابی؛ فقط برای مشتری مجاز به خرید اعتباری. */
   cheque_price?: { unit_price_rial: number; max_cheque_days: number | null } | null;
+  /** امکان خرید اعتباری (نشان «چک»)؛ برای همه، جدا از دیدن قیمت چکی. */
+  cheque_available?: boolean;
 }
 
 export type ChequeReason = "group_not_allowed" | "bounced_unsettled" | "no_limit";
@@ -68,12 +70,29 @@ export interface ChequeQuote {
   /** بقیه‌ی سفارش که نقدی است (۰ یعنی سفارش فقط‌چکی). */
   cash_portion_rial: number;
   cheque_only: boolean;
+  /** جمع چکی اگر سقف اعتبار کل سفارش را می‌پوشاند (در سقف روز). */
+  full_cheque_total_rial?: number | null;
+  /** سقف روز سبد (رأس): میانگین وزنی سقف کالاها بر اساس مبلغ. */
+  ceiling_days?: number | null;
+  /** دورترین روزی که یک چک می‌تواند داشته باشد. */
+  single_max_days?: number | null;
+  /** صفر یعنی بی‌محدودیت. */
+  max_count?: number;
+  min_amount_rial?: number;
+  shipping_rial?: number;
   lines: {
     id: number;
     name: string;
+    buyable?: boolean;
     cheque_available: boolean;
     max_cheque_days: number | null;
+    base_qty?: number;
+    cash_unit_rial?: number | null;
+    points?: { day: number; percent: number }[] | null;
+    step?: number | null;
   }[];
+  /** گام انتخاب مدت سبد: بزرگ‌ترین گام کالاها (خود سقف همیشه مجاز است). */
+  step?: number;
 }
 
 export interface CartTotals {
@@ -110,6 +129,12 @@ export interface CheckoutAddress {
 
 export interface CheckoutInfo {
   customer_name: string | null;
+  /** کد ملی یا اقتصادی خریدار برای فاکتور؛ `required` یعنی هنوز ثبت نشده است. */
+  buyer_id?: {
+    national_id: string | null;
+    economic_code: string | null;
+    required: boolean;
+  };
   totals: CartTotals;
   cheque?: ChequeQuote | null;
   blocked_lines: { name: string; problem: string | null }[];
@@ -131,6 +156,7 @@ export interface PlacedOrder {
   cash_portion_rial?: number;
   cheque_only?: boolean;
   cheque_max_days?: number | null;
+  cheque_term_days?: number | null;
 }
 
 /* ─── کلیدهای کش ─────────────────────────────────────────────────────── */
@@ -244,6 +270,16 @@ export function useClearCart() {
   );
 }
 
+export interface PlaceCheque {
+  amount_rial: number;
+  /** "YYYY-MM-DD" میلادی */
+  due_date: string;
+  sayad_id: string;
+  bank: string;
+  number?: string;
+  image?: File | null;
+}
+
 export function usePlaceOrder() {
   const queryClient = useQueryClient();
 
@@ -254,24 +290,76 @@ export function usePlaceOrder() {
       addressId?: number | null;
       note?: string;
       customerName?: string;
+      buyerIdType?: "national" | "economic";
+      buyerId?: string;
       idempotencyKey?: string;
       paymentMode?: "cash" | "cheque";
+      /** تاریخ تسویه (رأس) سفارش چکی */
+      chequeTermDays?: number | null;
+      cheques?: PlaceCheque[];
     }
   >({
-    mutationFn: async ({ addressId, note, customerName, idempotencyKey, paymentMode }) =>
-      (
-        await api.post<{ order: PlacedOrder }>(
-          "/shop/checkout",
-          {
-            address_id: addressId ?? undefined,
-            note: note === "" ? undefined : note,
-            customer_name: customerName === "" ? undefined : customerName,
-            // سهم چکی را سرور حساب می‌کند.
-            payment_mode: paymentMode,
-          },
-          { idempotencyKey },
-        )
-      ).data.order,
+    mutationFn: async ({
+      addressId,
+      note,
+      customerName,
+      buyerIdType,
+      buyerId,
+      idempotencyKey,
+      paymentMode,
+      chequeTermDays,
+      cheques = [],
+    }) => {
+      const fields: Record<string, unknown> = {
+        address_id: addressId ?? undefined,
+        note: note === "" ? undefined : note,
+        customer_name: customerName === "" ? undefined : customerName,
+        buyer_id_type: buyerId === undefined || buyerId === "" ? undefined : buyerIdType,
+        buyer_id: buyerId === "" ? undefined : buyerId,
+        // سهم چکی را سرور حساب می‌کند.
+        payment_mode: paymentMode,
+        cheque_term_days:
+          paymentMode === "cheque" ? (chequeTermDays ?? undefined) : undefined,
+      };
+
+      // چک‌ها با عکس → multipart؛ بدون عکس همان JSON.
+      const withImages = cheques.some((cheque) => cheque.image != null);
+      let body: unknown;
+
+      if (withImages) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(fields)) {
+          if (value !== undefined && value !== null) form.append(key, String(value));
+        }
+        cheques.forEach((cheque, index) => {
+          form.append(`cheques[${index}][amount_rial]`, String(cheque.amount_rial));
+          form.append(`cheques[${index}][due_date]`, cheque.due_date);
+          form.append(`cheques[${index}][sayad_id]`, cheque.sayad_id);
+          form.append(`cheques[${index}][bank]`, cheque.bank);
+          if (cheque.number) form.append(`cheques[${index}][number]`, cheque.number);
+          if (cheque.image) form.append(`cheques[${index}][image]`, cheque.image);
+        });
+        body = form;
+      } else {
+        body = {
+          ...fields,
+          cheques:
+            cheques.length === 0
+              ? undefined
+              : cheques.map((cheque) => ({
+                  amount_rial: cheque.amount_rial,
+                  due_date: cheque.due_date,
+                  sayad_id: cheque.sayad_id,
+                  bank: cheque.bank,
+                  number: cheque.number === "" ? undefined : cheque.number,
+                })),
+        };
+      }
+
+      return (
+        await api.post<{ order: PlacedOrder }>("/shop/checkout", body, { idempotencyKey })
+      ).data.order;
+    },
     onSuccess: () => {
       /*
        | ثبت سفارش سبد را خالی می‌کند، موجودی را رزرو می‌کند و یک سفارش

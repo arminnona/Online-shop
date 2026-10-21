@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   IconArrowLeft,
@@ -204,6 +204,7 @@ function Lightbox({
   }, [index, images.length, onMove, onClose]);
 
   const shown = images[index];
+  const swipeFrom = useRef<number | null>(null);
 
   return (
     <div
@@ -226,34 +227,52 @@ function Lightbox({
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-1 items-center gap-2 px-2 pb-6">
-        {images.length > 1 && (
-          <button
-            type="button"
-            aria-label="تصویر قبلی"
-            onClick={() => onMove((index - 1 + images.length) % images.length)}
-            className="shrink-0 rounded-2xl p-3 text-white hover:bg-white/10"
-          >
-            <IconArrowRight />
-          </button>
-        )}
-
+      {/*
+        تصویر **تمام‌عرض** است و پیکان‌ها روی آن می‌نشینند (نه دو طرفش):
+        روی گوشی دو دکمهٔ کنار تصویر نزدیک یک‌سوم عرض را می‌خوردند. روی
+        گوشی با کشیدن انگشت هم می‌شود بین تصویرها رفت.
+      */}
+      <div
+        className="relative flex min-h-0 flex-1 items-center pb-6"
+        onTouchStart={(event) => {
+          swipeFrom.current = event.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(event) => {
+          const from = swipeFrom.current;
+          const to = event.changedTouches[0]?.clientX;
+          swipeFrom.current = null;
+          if (from === null || to === undefined || images.length < 2) return;
+          // راست‌به‌چپ: کشیدن به چپ یعنی تصویر بعدی.
+          if (from - to > 50) onMove((index + 1) % images.length);
+          if (to - from > 50) onMove((index - 1 + images.length) % images.length);
+        }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element -- همان دلیل بالا. */}
         <img
           src={shown.url}
           alt={shown.alt ?? name}
-          className="mx-auto max-h-full min-h-0 flex-1 object-contain"
+          className="max-h-full min-h-0 w-full flex-1 object-contain"
         />
 
         {images.length > 1 && (
-          <button
-            type="button"
-            aria-label="تصویر بعدی"
-            onClick={() => onMove((index + 1) % images.length)}
-            className="shrink-0 rounded-2xl p-3 text-white hover:bg-white/10"
-          >
-            <IconArrowLeft />
-          </button>
+          <>
+            <button
+              type="button"
+              aria-label="تصویر قبلی"
+              onClick={() => onMove((index - 1 + images.length) % images.length)}
+              className="absolute start-2 top-1/2 -translate-y-1/2 rounded-full bg-black/45 p-2.5 text-white hover:bg-black/65"
+            >
+              <IconArrowRight />
+            </button>
+            <button
+              type="button"
+              aria-label="تصویر بعدی"
+              onClick={() => onMove((index + 1) % images.length)}
+              className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-black/45 p-2.5 text-white hover:bg-black/65"
+            >
+              <IconArrowLeft />
+            </button>
+          </>
         )}
       </div>
     </div>

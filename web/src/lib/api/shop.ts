@@ -15,6 +15,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, type ApiMeta } from "@/lib/api/client";
+import type { ShopBanner } from "@/lib/api/banners";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -39,6 +40,15 @@ export interface ChequePrice {
   /** حداکثر مدت چک به روز. */
   max_cheque_days: number | null;
   price_source: string;
+  /** قیمت چکیِ یک‌ماهه (۳۰ روز یا سقف اگر کوتاه‌تر است)، برای کاشی‌ها؛ `unit_price_rial` قیمت سقف است. */
+  one_month_rial?: number;
+  one_month_days?: number | null;
+  /** قیمت نقدِ پایهٔ قیمت چکی (بدون جشنواره)؛ فقط در صفحهٔ کالا */
+  cash_unit_rial?: number | null;
+  /** نقطه‌های طرح چک (روز ← درصد)؛ فقط در صفحهٔ کالا */
+  points?: { day: number; percent: number }[];
+  /** گام انتخاب مدت */
+  step?: number;
 }
 
 /** کارت کالا — همان چیزی که هر فهرست فروشگاه نشان می‌دهد. */
@@ -52,6 +62,8 @@ export interface ShopCard {
   compare_at_rial: number | null;
   price_source: string;
   cheque_price?: ChequePrice | null;
+  /** امکان خرید اعتباری (نشان «چک»)؛ برای همه، جدا از دیدن قیمت چکی. */
+  cheque_available?: boolean;
   is_available: boolean;
   image: ShopImage | null;
   unit_name: string | null;
@@ -107,6 +119,10 @@ export interface ShopProduct {
   compare_at_rial: number | null;
   price_source: string;
   cheque_price?: ChequePrice | null;
+  /** امکان خرید اعتباری (نشان «چک»)؛ برای همه. */
+  cheque_available?: boolean;
+  /** خرید اعتباری برای این بیننده فعال است؟ (قیمت را ممکن است همه ببینند، خرید را نه) */
+  cheque_can_buy?: boolean;
   is_tax_exempt: boolean;
   is_available: boolean;
   /** عدد دقیق فقط در صفحه محصول می‌آید. */
@@ -133,6 +149,10 @@ export interface ShopPackage {
   compare_at_rial: number | null;
   price_source: string;
   cheque_price?: ChequePrice | null;
+  /** امکان خرید اعتباری (نشان «چک»)؛ برای همه. */
+  cheque_available?: boolean;
+  /** خرید اعتباری برای این بیننده فعال است؟ */
+  cheque_can_buy?: boolean;
   is_available: boolean;
   available_qty: number;
   credit_per_unit_rial: number | null;
@@ -162,6 +182,9 @@ export interface FestivalSection {
     compare_at_rial: number | null;
     discount_rial: number;
     ends_at: string | null;
+    image?: ShopImage | null;
+    /** امکان خرید اعتباری (نشان «چک»)؛ برای همه. */
+    cheque_available?: boolean;
   }[];
   ends_at: string | null;
 }
@@ -204,7 +227,8 @@ export const shopKeys = {
   suggest: (term: string) => ["shop", "suggest", term] as const,
   festival: ["shop", "festival"] as const,
   chequeTerms: ["shop", "cheque", "terms"] as const,
-  cheque: (page: number, perPage: number) => ["shop", "cheque", page, perPage] as const,
+  cheque: (query: string) => ["shop", "cheque", query] as const,
+  priceList: (params: Record<string, unknown>) => ["shop", "price-list", params] as const,
 };
 
 /* ─── خواندن ─────────────────────────────────────────────────────────── */
@@ -225,6 +249,7 @@ export function useHome() {
     queryFn: async () =>
       (
         await api.get<{
+          banners: ShopBanner[];
           categories: ShopCategory[];
           newest: ShopCard[];
           packages: ShopCard[];
@@ -315,16 +340,72 @@ export function useShopPackage(slug: string, initialData?: ShopPackage) {
   });
 }
 
-export function useShopSearch(term: string) {
+/**
+ * فست‌های یک فهرست: پخش قیمت، دسته‌ها، برندها، تعداد کلیدها و مدت‌های چک.
+ *
+ * هر بخش **بدون فیلتر خودش** شمرده شده (سرور، `CardFacets`)، پس با انتخاب یک
+ * دسته، دسته‌های دیگر صفر نمی‌شوند و هیستوگرام روی کل پخش قیمت می‌ماند.
+ */
+export interface ListFacets {
+  /** null یعنی قیمت در این فهرست فیلترشدنی نیست (لیست قیمت) یا کالایی نیست. */
+  price: { min: number; max: number; buckets: number[] } | null;
+  categories: { slug: string; name: string; count: number }[];
+  brands: { name: string; count: number }[];
+  counts: { in_stock: number; discounted: number; cheque: number };
+  /** برای هر ماه، تعداد کالاهایی که دست‌کم آن مدت چک دارند. */
+  days: { days: number; count: number }[];
+}
+
+/** فیلترهای مشترک جستجو، خرید اعتباری و لیست قیمت. قیمت‌ها به ریال. */
+export interface ListFilters {
+  q: string;
+  category?: string;
+  brands: string[];
+  inStock: boolean;
+  discounted: boolean;
+  cheque: boolean;
+  minRial?: number;
+  maxRial?: number;
+  minDays?: number;
+  sort?: string;
+  page: number;
+}
+
+/** فیلترها به پارامترهای API. */
+export function listQuery(
+  filters: ListFilters,
+): Record<string, string | number | undefined> {
+  return {
+    q: filters.q.trim() || undefined,
+    category: filters.category || undefined,
+    brands: filters.brands.length > 0 ? filters.brands.join(",") : undefined,
+    in_stock: filters.inStock ? 1 : undefined,
+    discounted: filters.discounted ? 1 : undefined,
+    cheque: filters.cheque ? 1 : undefined,
+    min_price: filters.minRial,
+    max_price: filters.maxRial,
+    min_days: filters.minDays,
+    sort: filters.sort,
+    page: filters.page > 1 ? filters.page : undefined,
+  };
+}
+
+export function useShopSearch(filters: ListFilters) {
+  const query = listQuery(filters);
+
   return useQuery({
-    queryKey: shopKeys.search(term),
-    enabled: term.trim() !== "",
-    queryFn: async () =>
-      (
-        await api.get<{ term: string; items: ShopCard[] }>("/shop/search", {
-          query: { q: term },
-        })
-      ).data,
+    queryKey: shopKeys.search(JSON.stringify(query)),
+    enabled: filters.q.trim() !== "",
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const result = await api.get<{
+        term: string;
+        items: ShopCard[];
+        facets?: ListFacets;
+      }>("/shop/search", { query });
+
+      return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
   });
 }
 
@@ -333,6 +414,8 @@ export type SearchSuggestion = {
   name: string;
   slug: string;
   thumb_url: string | null;
+  /** امکان خرید اعتباری (نشان «چک»)؛ برای همه. */
+  cheque?: boolean;
 };
 
 /**
@@ -366,7 +449,7 @@ export function useFestival() {
 }
 
 /**
- * کالاهای قابل خرید چکی.
+ * کالاهای قابل خرید اعتباری.
  *
  * **فهرست را همه می‌گیرند؛ قیمت را نه.** `can_see_prices` می‌گوید
  * عددهای چکی در پاسخ هست یا نه، و `signed_in` سه حالت را از هم جدا
@@ -379,17 +462,86 @@ export function useFestival() {
  * همین یک هوک هم نوار صفحه اصلی را می‌دهد و هم صفحه فهرست کامل؛ فرقشان
  * `perPage` است.
  */
-export function useChequeItems(page = 1, perPage = 12) {
+export function useChequeItems(page = 1, perPage = 12, filters?: ListFilters) {
+  const query = {
+    ...(filters === undefined ? {} : listQuery(filters)),
+    page,
+    per_page: perPage,
+  };
+
   return useQuery({
-    queryKey: shopKeys.cheque(page, perPage),
+    queryKey: shopKeys.cheque(JSON.stringify(query)),
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const result = await api.get<{
         is_visible: boolean;
         can_see_prices: boolean;
+        /** خرید اعتباری برای این بیننده فعال است؟ (دیدن قیمت جداست) */
+        can_buy?: boolean;
         signed_in: boolean;
         items: ShopCard[];
-      }>("/shop/cheque", { query: { page, per_page: perPage } });
+        facets?: ListFacets;
+      }>("/shop/cheque", { query });
+
+      return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
+  });
+}
+
+/** یک ردیف «لیست کالا». */
+export interface PriceListRow {
+  id: number;
+  type: ItemType;
+  name: string;
+  slug: string;
+  sku: string | null;
+  unit_name: string | null;
+  /** موجودی قابل فروش؛ ۰ یعنی ناموجود. */
+  stock: number;
+  cash_rial: number;
+  compare_at_rial: number | null;
+  cheque_available: boolean;
+  /** قیمت چکی ماهانه؛ خالی اگر بیننده اجازهٔ دیدن ندارد یا کالا چکی نیست. */
+  cheque: {
+    max_days: number;
+    months: { days: number; price_rial: number }[];
+    max_price_rial: number;
+  } | null;
+}
+
+/**
+ * «لیست کالا»: همهٔ کالاها با قیمت نقد و قیمت چکی در ماه‌های مختلف.
+ * `max_months` تعداد ستون‌های ماه است؛ `can_view_cheque_prices` یعنی عددهای چکی
+ * در پاسخ هست یا نه (تنظیم `cheque.price_visibility`).
+ */
+export function usePriceList(params: {
+  q?: string;
+  page?: number;
+  perPage?: number;
+  onlyCheque?: boolean;
+  /** فیلترهای صفحهٔ لیست قیمت (دسته، برند، موجودی، چکی، مدت). */
+  filters?: ListFilters;
+}) {
+  const query = {
+    ...(params.filters === undefined ? {} : listQuery(params.filters)),
+    q: params.q || params.filters?.q.trim() || undefined,
+    page: params.page ?? params.filters?.page ?? 1,
+    per_page: params.perPage ?? 50,
+    only_cheque: params.onlyCheque ? 1 : undefined,
+  };
+
+  return useQuery({
+    queryKey: shopKeys.priceList(query),
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const result = await api.get<{
+        items: PriceListRow[];
+        max_months: number;
+        can_view_cheque_prices: boolean;
+        can_buy_cheque: boolean;
+        signed_in: boolean;
+        facets?: ListFacets;
+      }>("/shop/price-list", { query });
 
       return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
     },
@@ -431,7 +583,7 @@ export interface ChequeTerms {
 }
 
 /**
- * شرایط خرید چکی.
+ * شرایط خرید اعتباری.
  *
  * برای مهمان هم جواب می‌دهد (با `me: null`)، چون صفحهٔ شرایط دقیقاً
  * همان جایی است که مهمان باید بفهمد ثبت‌نام به چه دردش می‌خورد.

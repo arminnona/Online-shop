@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Shop;
 
 use App\Domain\Catalog\AttributeType;
+use App\Domain\Catalog\CardFacets;
 use App\Domain\Catalog\PackageCapacity;
 use App\Domain\Catalog\PackageShares;
 use App\Domain\Catalog\ShopCards;
@@ -15,6 +16,7 @@ use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvePrice;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeDefinition;
+use App\Models\Banner;
 use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\Media;
@@ -96,6 +98,11 @@ class CatalogController extends Controller
 
     private ?int $defaultGroup = null;
 
+    /** سقف نامزدهای جستجو که کارت می‌شوند؛ فیلتر و مرتب‌سازی روی همین‌هاست. */
+    private const SEARCH_PRODUCTS = 150;
+
+    private const SEARCH_PACKAGES = 60;
+
     public function __construct(
         private readonly ShopCards $cards,
         private readonly ResolvePrice $resolver,
@@ -152,6 +159,12 @@ class CatalogController extends Controller
         $groupId = $this->groupId($request);
 
         return ApiResponse::ok([
+            // بنرهای فعال، به ترتیبی که ادمین چیده. خالی یعنی فرانت بنر
+            // پیش‌فرض خودش را نشان می‌دهد.
+            'banners' => Banner::query()->where('is_active', true)->ordered()->get()
+                ->map(fn (Banner $banner): array => $banner->toShop())
+                ->all(),
+
             'categories' => $this->rootCategories(),
 
             // جدیدترین‌ها: ترتیب شناسه، نه `created_at`. دو کالای یک
@@ -396,6 +409,9 @@ class CatalogController extends Controller
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
                 'cheque_price' => $this->chequePayload($product, $groupId, $request),
+                'cheque_available' => $this->resolver->chequePlan($product) !== null,
+                // خرید چکی برای این بیننده فعال است؟ (قیمت را ممکن است همه ببینند، خرید را نه)
+                'cheque_can_buy' => $this->eligibility->canSeeChequePrices($request->user()?->customer),
                 'is_tax_exempt' => $product->is_tax_exempt,
 
                 'is_available' => $available > 0,
@@ -447,6 +463,8 @@ class CatalogController extends Controller
                 'compare_at_rial' => $price->compareAtRial(),
                 'price_source' => $price->source->value,
                 'cheque_price' => $this->chequePayload($package, $groupId, $request),
+                'cheque_available' => $this->resolver->chequePlan($package) !== null,
+                'cheque_can_buy' => $this->eligibility->canSeeChequePrices($request->user()?->customer),
 
                 'is_available' => $capacity > 0,
                 /*
@@ -492,15 +510,53 @@ class CatalogController extends Controller
             return ApiResponse::ok(['items' => [], 'term' => $term]);
         }
 
-        $products = $this->shopProducts($groupId)->search($term)->limit(40)->get();
-        $packages = $this->shopPackages($groupId)->search($term)->limit(20)->get();
+        $products = $this->shopProducts($groupId)->search($term)->limit(self::SEARCH_PRODUCTS)->get();
+        $packages = $this->shopPackages($groupId)->search($term)->limit(self::SEARCH_PACKAGES)->get();
+
+        $canSee = $this->canSeeCheque($request);
+
+        // دسته و برند روی کارت نیستند؛ برای فیلتر و فست موقتاً اضافه می‌شوند.
+        $meta = [];
+
+        foreach ($products as $product) {
+            $meta['product:'.$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand];
+        }
+
+        $cards = array_map(
+            static fn (array $card): array => [...$card, ...($meta[$card['type'].':'.$card['id']] ?? ['_cat' => null, '_brand' => null])],
+            [
+                ...$this->cards->forMany($products, $groupId, $canSee),
+                ...$this->cards->forMany($packages, $groupId, $canSee),
+            ],
+        );
+
+        // فیلتر دسته و برند و قیمت و … روی کارت‌های قیمت‌خورده: قیمت ستون دیتابیس
+        // نیست (همان دلیل مرتب‌سازی قیمتی دسته). پکیج دسته ندارد، پس با فیلتر
+        // دسته بیرون می‌ماند.
+        $facets = CardFacets::fromRequest($request);
+        $facetPayload = $facets->facets($cards);
+        $cards = CardFacets::strip($facets->filter($cards));
+
+        match ($request->string('sort')->toString()) {
+            'price_asc' => usort($cards, static fn (array $x, array $y): int => $x['unit_price_rial'] <=> $y['unit_price_rial']),
+            'price_desc' => usort($cards, static fn (array $x, array $y): int => $y['unit_price_rial'] <=> $x['unit_price_rial']),
+            'name' => usort($cards, static fn (array $x, array $y): int => strcmp((string) $x['name'], (string) $y['name'])),
+            default => null, // ارتباط: همان ترتیب جستجو
+        };
+
+        $perPage = min(100, max(6, $request->integer('per_page', 48)));
+        $page = min(1000, max(1, $request->integer('page', 1)));
+        $total = count($cards);
 
         return ApiResponse::ok([
             'term' => $term,
-            'items' => [
-                ...$this->cards->forMany($products, $groupId, $this->canSeeCheque($request)),
-                ...$this->cards->forMany($packages, $groupId, $this->canSeeCheque($request)),
-            ],
+            'items' => array_slice($cards, ($page - 1) * $perPage, $perPage),
+            'facets' => $facetPayload,
+        ], [
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
         ]);
     }
 
@@ -530,7 +586,7 @@ class CatalogController extends Controller
             ->with('primaryImage')
             ->search($term)
             ->limit(5)
-            ->get(['id', 'name', 'slug']);
+            ->get();
 
         return ApiResponse::ok([
             'products' => $products->map(function (Product $product): array {
@@ -544,6 +600,8 @@ class CatalogController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'thumb_url' => $image?->thumbUrl(),
+                    // نشان «چک»: برای همه، فقط می‌گوید کالا طرح چک دارد.
+                    'cheque' => $this->resolver->chequePlan($product) !== null,
                 ];
             })->all(),
         ]);
@@ -971,7 +1029,7 @@ class CatalogController extends Controller
      */
     private function canSeeCheque(Request $request): bool
     {
-        return $this->eligibility->canSeeChequePrices($request->user()?->customer);
+        return $this->eligibility->canViewChequePrices($request->user()?->customer);
     }
 
     /**
@@ -987,10 +1045,15 @@ class CatalogController extends Controller
 
         $price = $this->resolver->for($item, $groupId, 1, PaymentType::Cheque);
 
+        // نمودار صفحهٔ کالا: قیمت نقدِ پایه و نقطه‌های طرح؛ قیمت هر روز را
+        // خود فرانت با همان فرمول سرور حساب می‌کند (`cheque-math.ts`).
         return $price === null ? null : [
             'unit_price_rial' => $price->unitPriceRial,
             'max_cheque_days' => $price->maxChequeDays,
             'price_source' => $price->source->value,
+            'cash_unit_rial' => $price->cashUnitRial,
+            'points' => $this->resolver->chequePlan($item)?->toArray()['points'] ?? [],
+            'step' => $price->chequeStep ?? 1,
         ];
     }
 

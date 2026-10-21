@@ -99,6 +99,24 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** آمیزهٔ دو رنگ در sRGB؛ `weight` سهم رنگ اول است (۰ تا ۱). */
+export function mixHex(a: string, b: string, weight: number): string {
+  const na = parseInt(a.slice(1), 16);
+  const nb = parseInt(b.slice(1), 16);
+  const channel = (shift: number) => {
+    const value = ((na >> shift) & 255) * weight + ((nb >> shift) & 255) * (1 - weight);
+    return Math.round(value).toString(16).padStart(2, "0");
+  };
+  return `#${channel(16)}${channel(8)}${channel(0)}`;
+}
+
+/** همان رنگ با شفافیت؛ `#rrggbbaa`. */
+function withAlpha(hex: string, alpha: number): string {
+  return `${hex}${Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, "0")}`;
+}
+
 /** سفید یا مشکیِ تیره، هرکدام که روی رنگ خواناتر است. */
 export function onColor(hex: string): string {
   return contrast(hex, "#ffffff") >= contrast(hex, "#10242b") ? "#ffffff" : "#10242b";
@@ -170,13 +188,33 @@ export function shopPalette(base: string): ThemeVars {
   const brand = darkenForWhite(base);
   const bl = hexToHsl(brand)[2];
 
+  const soft = hslToHex(h, clamp(s, 0.25, 0.85), clamp(bl + 0.14, 0.3, 0.5));
+  const deep = hslToHex(h, clamp(s, 0.2, 0.8), clamp(bl * 0.55, 0.06, 0.2));
+
   return {
     "--st-brand": brand,
-    "--st-soft": hslToHex(h, clamp(s, 0.25, 0.85), clamp(bl + 0.14, 0.3, 0.5)),
+    "--st-soft": soft,
     // تیره‌تر از برند، برای گرادیان پابرگ و نوار بالای هدر.
-    "--st-deep": hslToHex(h, clamp(s, 0.2, 0.8), clamp(bl * 0.55, 0.06, 0.2)),
+    "--st-deep": deep,
     // متن روی برند (خود برند را تیره نگه می‌داریم، پس معمولاً سفید).
     "--st-on": onColor(brand),
+
+    /*
+     | رنگ‌های مشتق‌شده، از پیش حساب‌شده.
+     |
+     | `globals.css` همین‌ها را با `color-mix` هم می‌سازد، ولی Safari 16
+     | (آیفون‌هایی که به iOS 17 نمی‌رسند، مثل آیفون X) `color-mix`ی را که
+     | داخل یک متغیر CSS به متغیر دیگری اشاره کند، نمی‌فهمد و کل
+     | پس‌زمینه را دور می‌اندازد — هدر و دکمه‌های برندی سفید می‌شدند.
+     | هگز ساده همه‌جا کار می‌کند؛ `color-mix` فقط پشتوانه است.
+     */
+    "--st-tint": mixHex(brand, "#ffffff", 0.07),
+    "--st-tint-2": mixHex(brand, "#ffffff", 0.14),
+    "--st-line": mixHex(brand, "#d7deec", 0.16),
+    "--st-ring": withAlpha(brand, 0.32),
+    "--st-glow": withAlpha(brand, 0.45),
+    "--st-wash-glow": withAlpha(soft, 0.45),
+    "--st-wash-end": mixHex(brand, deep, 0.88),
   };
 }
 
@@ -191,7 +229,9 @@ export function buildThemeCache(shop: string | null, admin: string | null): Them
   const sh = normalizeHex(shop);
   const ad = normalizeHex(admin);
   return {
-    shop: sh !== null && sh !== DEFAULT_SHOP_COLOR ? shopPalette(sh) : {},
+    // فروشگاه **همیشه** پالت می‌گیرد، حتی با رنگ پیش‌فرض: رنگ‌های
+    // مشتق‌شدهٔ هگز (بالا) جایگزین `color-mix` روی Safari 16 هستند.
+    shop: shopPalette(sh ?? DEFAULT_SHOP_COLOR),
     admin: ad !== null && ad !== DEFAULT_ADMIN_COLOR ? adminPalette(ad) : {},
   };
 }
@@ -231,8 +271,23 @@ export function writeThemeCache(cache: ThemeCache): void {
   }
 }
 
+/**
+ * فروشگاه همیشه روشن است و حالت تاریکِ سیستم را دنبال نمی‌کند.
+ *
+ * پالت تاریک فروشگاه یک سرمه‌ای ثابت است که از رنگ برند نمی‌آید؛ روی
+ * گوشی‌ای که حالت تاریک دارد (آیفون، شب‌ها خودکار)، رنگ تمی که ادمین
+ * انتخاب کرده عملاً از صفحه می‌رفت و مشتری سایت دیگری می‌دید. پنل ادمین
+ * همچنان از سیستم پیروی می‌کند.
+ */
+export function applyColorScheme(inAdmin: boolean): void {
+  const root = document.documentElement;
+
+  if (inAdmin) delete root.dataset.theme;
+  else root.dataset.theme = "light";
+}
+
 /** اسکریپت ضدپرش: کش را بدون ریاضی روی <html> می‌نویسد. */
 export const THEME_BOOT_SCRIPT =
-  '(function(){try{var c=JSON.parse(localStorage.getItem("' +
+  '(function(){try{var r=document.documentElement,a=location.pathname.indexOf("/admin")===0;if(!a)r.setAttribute("data-theme","light");var c=JSON.parse(localStorage.getItem("' +
   THEME_CACHE_KEY +
-  '")||"null");if(!c)return;var r=document.documentElement,a=location.pathname.indexOf("/admin")===0,o=(a?c.admin:c.shop)||{},k;for(k in o)r.style.setProperty(k,o[k]);}catch(e){}})();';
+  '")||"null");if(!c)return;var o=(a?c.admin:c.shop)||{},k;for(k in o)r.style.setProperty(k,o[k]);}catch(e){}})();';

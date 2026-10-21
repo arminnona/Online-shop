@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Catalog;
 
 use App\Domain\Inventory\FreeStock;
+use App\Domain\Pricing\ChequePlan;
 use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvedPrice;
 use App\Domain\Pricing\ResolvePrice;
@@ -93,7 +94,11 @@ final class ShopCards
                 'price_source' => $price->source->value,
 
                 // خالی: قیمت چکی نیست (مشتری مجاز نیست، یا کالا قیمت چکی ندارد).
-                'cheque_price' => $this->chequePayload($chequePrices[$id] ?? null),
+                'cheque_price' => $this->chequePayload($chequePrices[$id] ?? null, $item),
+
+                // امکان خرید چکی برای **همه** (نشان «چک»)؛ فقط می‌گوید کالا طرح چک دارد و
+                // قیمت نمی‌دهد. قیمت همچنان فقط برای مشتریِ مجاز در `cheque_price` می‌آید.
+                'cheque_available' => $this->resolver->chequePlan($item) !== null,
 
                 // عدد دقیق موجودی در فهرست نمی‌آید: رقیب لازم نیست
                 // بداند انبار چقدر است. فقط «هست یا نیست».
@@ -149,18 +154,40 @@ final class ShopCards
     }
 
     /**
-     * @return array{unit_price_rial: int, max_cheque_days: int|null, price_source: string}|null
+     * موجودیِ قابل فروش هر کالا/پکیج، با کلید «نوع:شناسه» (برای «لیست کالا»).
+     *
+     * @param  EloquentCollection<int, Product|Package>  $items
+     * @return array<string, int>
      */
-    private function chequePayload(?ResolvedPrice $price): ?array
+    public function availabilityFor(EloquentCollection $items): array
+    {
+        return $this->availability($items);
+    }
+
+    /**
+     * `unit_price_rial` قیمت در سقف مدت کالاست؛ `one_month_*` قیمت چکیِ یک‌ماهه
+     * (۳۰ روز، یا سقف اگر کوتاه‌تر است) برای نمایش روی کاشی‌ها، که عدد سقف
+     * برای کالای بلندمدت بالا و گمراه‌کننده بود.
+     *
+     * @return array{unit_price_rial: int, max_cheque_days: int|null, price_source: string, one_month_rial: int, one_month_days: int|null}|null
+     */
+    private function chequePayload(?ResolvedPrice $price, Product|Package $item): ?array
     {
         if ($price === null) {
             return null;
         }
 
+        $plan = $this->resolver->chequePlan($item);
+        $days = $plan === null ? null : min(30, $plan->maxDays());
+
         return [
             'unit_price_rial' => $price->unitPriceRial,
             'max_cheque_days' => $price->maxChequeDays,
             'price_source' => $price->source->value,
+            'one_month_rial' => $plan === null || $price->cashUnitRial === null
+                ? $price->unitPriceRial
+                : ChequePlan::unitPrice($price->cashUnitRial, $plan->percentAt((int) $days)),
+            'one_month_days' => $days,
         ];
     }
 

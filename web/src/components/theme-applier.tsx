@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 import { useBrand } from "@/lib/api/shop";
 import {
+  applyColorScheme,
   applyTheme,
   buildThemeCache,
   readThemeCache,
@@ -26,6 +27,8 @@ export function ThemeApplier() {
   const loaded = brand.data !== undefined;
   const shop = brand.data?.shop_color ?? null;
   const admin = brand.data?.admin_color ?? null;
+
+  useEffect(() => applyColorScheme(inAdmin), [inAdmin]);
 
   useEffect(() => {
     if (loaded) {

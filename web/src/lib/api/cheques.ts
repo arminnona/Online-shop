@@ -10,9 +10,11 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api, type ApiMeta } from "@/lib/api/client";
+import type { ChequeReview } from "@/components/admin/cheque-review";
 import type { ChequeStatus } from "@/lib/api/orders";
 
-export type ChequeBucket = "all" | "overdue" | "today" | "week" | "later" | "bounced";
+export type ChequeBucket =
+  "review" | "all" | "overdue" | "today" | "week" | "later" | "bounced";
 
 export interface ChequeRow {
   id: number;
@@ -41,6 +43,11 @@ export interface ChequeRow {
 
   document_url: string | null;
   document_thumb_url: string | null;
+
+  /** وضعیت بررسی پرداخت: pending | approved | rejected */
+  status?: string;
+  /** مرحله‌ها و خط زمانی تصمیم‌ها */
+  review?: ChequeReview;
 }
 
 export interface ChequeSummary {

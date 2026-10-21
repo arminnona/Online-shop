@@ -9,6 +9,7 @@ use App\Domain\Pricing\ResolvePrice;
 use App\Models\CustomerGroup;
 use App\Models\Package;
 use App\Models\Product;
+use App\Support\Settings;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\UnitSeeder;
 use Illuminate\Database\QueryException;
@@ -79,33 +80,46 @@ it('uses the base cheque price and its days', function (): void {
         ->and($price->maxChequeDays)->toBe(60);
 });
 
-it('picks the cheaper of base cheque and group cheque tier, with that price days', function (): void {
-    $this->product->update(['base_cheque_price_rial' => 1_200_000, 'base_cheque_max_days' => 60]);
-    typedTier($this->product, $this->wholesale, PaymentType::Cheque, 1, 1_100_000, 45);
+it('builds the cheque price on the group cash tier, not on separate cheque tiers', function (): void {
+    // طرح ۲۰٪ در ۶۰ روز؛ پله‌ی نقدی گروه عمده ۹۰۰ هزار
+    $this->product->update(['cheque_mode' => 'manual', 'cheque_points' => [['day' => 60, 'percent' => 20]]]);
+    typedTier($this->product, $this->wholesale, PaymentType::Cash, 1, 900_000);
 
     $price = $this->resolver->for($this->product->refresh(), $this->wholesale->id, 1, PaymentType::Cheque);
 
-    expect($price->unitPriceRial)->toBe(1_100_000)
+    expect($price->unitPriceRial)->toBe(1_080_000)
+        ->and($price->cashUnitRial)->toBe(900_000)
         ->and($price->source)->toBe(PriceSource::GroupTier)
-        ->and($price->maxChequeDays)->toBe(45)
-        ->and($price->compareAtRial())->toBe(1_200_000);
+        ->and($price->maxChequeDays)->toBe(60)
+        ->and($price->compareAtRial())->toBeNull();
+
+    // روزشمار: روز ۳۰، نصف سود
+    expect($this->resolver->for($this->product, $this->wholesale->id, 1, PaymentType::Cheque, 30)->unitPriceRial)->toBe(990_000);
 });
 
-it('falls back to the default group cheque tier independently of cash rows', function (): void {
-    // گروه عمده فقط پله نقدی دارد؛ برای چکی باید به گروه پیش‌فرض برسد.
-    typedTier($this->product, $this->wholesale, PaymentType::Cash, 1, 950_000);
-    typedTier($this->product, $this->defaultGroup, PaymentType::Cheque, 1, 1_050_000, 30);
+it('follows the default plan from settings and stays off when switched off', function (): void {
+    app(Settings::class)->set('cheque.default_monthly_bp', 300);
+    app(Settings::class)->set('cheque.default_max_days', 90);
+    $this->product->update(['cheque_mode' => 'default']);
 
-    $price = $this->resolver->for($this->product->refresh(), $this->wholesale->id, 1, PaymentType::Cheque);
+    $price = $this->resolver->for($this->product->refresh(), null, 1, PaymentType::Cheque, 45);
 
-    expect($price->unitPriceRial)->toBe(1_050_000)
-        ->and($price->source)->toBe(PriceSource::DefaultTier);
+    // ۳٪ ماهانه × ۴۵ روز = ۴٫۵٪
+    expect($price->unitPriceRial)->toBe(1_045_000)
+        ->and($price->maxChequeDays)->toBe(90);
 
-    // و گروهی که پله چکی خودش را دارد، به پیش‌فرض نمی‌افتد.
-    typedTier($this->product, $this->wholesale, PaymentType::Cheque, 5, 990_000, 90);
+    $this->product->update(['cheque_mode' => 'off', 'base_cheque_price_rial' => 1_200_000, 'base_cheque_max_days' => 30]);
 
-    expect($this->resolver->for($this->product->refresh(), $this->wholesale->id, 1, PaymentType::Cheque))->toBeNull();
-    expect($this->resolver->for($this->product, $this->wholesale->id, 5, PaymentType::Cheque)->unitPriceRial)->toBe(990_000);
+    expect($this->resolver->for($this->product->refresh(), null, 1, PaymentType::Cheque))->toBeNull();
+});
+
+it('interpolates between manual points by the day', function (): void {
+    $this->product->update(['cheque_mode' => 'manual', 'cheque_points' => [['day' => 30, 'percent' => 10], ['day' => 60, 'percent' => 18]]]);
+    $this->product->refresh();
+
+    expect($this->resolver->for($this->product, null, 1, PaymentType::Cheque, 15)->unitPriceRial)->toBe(1_050_000)
+        ->and($this->resolver->for($this->product, null, 1, PaymentType::Cheque, 45)->unitPriceRial)->toBe(1_140_000)
+        ->and($this->resolver->for($this->product, null, 1, PaymentType::Cheque, 90)->unitPriceRial)->toBe(1_180_000);
 });
 
 it('does not apply or compare the festival for cheque prices', function (): void {
@@ -125,20 +139,6 @@ it('does not apply or compare the festival for cheque prices', function (): void
 
     expect($cheque->unitPriceRial)->toBe(1_300_000)
         ->and($cheque->source)->toBe(PriceSource::Base);
-});
-
-it('selects min-qty tiers per payment type independently', function (): void {
-    typedTier($this->product, $this->wholesale, PaymentType::Cash, 10, 900_000);
-    typedTier($this->product, $this->wholesale, PaymentType::Cheque, 5, 1_050_000, 30);
-    typedTier($this->product, $this->wholesale, PaymentType::Cheque, 20, 1_000_000, 60);
-    $this->product->refresh();
-
-    expect($this->resolver->for($this->product, $this->wholesale->id, 9)->unitPriceRial)->toBe(1_000_000)
-        ->and($this->resolver->for($this->product, $this->wholesale->id, 10)->unitPriceRial)->toBe(900_000);
-
-    expect($this->resolver->for($this->product, $this->wholesale->id, 4, PaymentType::Cheque))->toBeNull();
-    expect($this->resolver->for($this->product, $this->wholesale->id, 5, PaymentType::Cheque)->unitPriceRial)->toBe(1_050_000);
-    expect($this->resolver->for($this->product, $this->wholesale->id, 25, PaymentType::Cheque)->maxChequeDays)->toBe(60);
 });
 
 it('resolves many items for cheque, with null for those without a cheque price', function (): void {

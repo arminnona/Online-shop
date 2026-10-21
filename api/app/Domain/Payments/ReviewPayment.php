@@ -11,7 +11,9 @@ use App\Domain\Ordering\RecognizeOrderEarnings;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
+use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,7 +37,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReviewPayment
 {
-    public function __construct(private readonly AdvanceStage $advanceStage) {}
+    public function __construct(
+        private readonly AdvanceStage $advanceStage,
+        private readonly Settings $settings,
+    ) {}
 
     public function approve(Payment $payment, ?int $userId = null): Payment
     {
@@ -85,6 +90,7 @@ final class ReviewPayment
 
             if ($status === PaymentStatus::Approved) {
                 $this->assertApprovable($order, $payment);
+                $this->catchUpChequeSteps($payment, $userId);
             }
 
             $payment->update([
@@ -135,6 +141,39 @@ final class ReviewPayment
                 ErrorCode::PAYMENT_AMOUNT_MISMATCH,
             );
         }
+    }
+
+    /**
+     * تأیید یک‌جای چکِ مرحله‌دار (از صفحه‌ی پرداخت‌ها یا ربات): مرحله‌های
+     * باقی‌مانده تا مرحله‌ی تأیید پرداخت، به نام همین کاربر ثبت می‌شوند تا خط
+     * زمانی چک جای خالی نداشته باشد.
+     */
+    private function catchUpChequeSteps(Payment $payment, ?int $userId): void
+    {
+        $target = ChequeStep::approvalStep($this->settings);
+        $step = $payment->cheque_step;
+
+        if ($step === null || $step->isAtLeast($target)) {
+            return;
+        }
+
+        while (! $step->isAtLeast($target)) {
+            $step = $step->next();
+
+            if ($step === null) {
+                break;
+            }
+
+            PaymentChequeEvent::query()->create([
+                'payment_id' => $payment->id,
+                'action' => 'approve',
+                'step' => $step,
+                'user_id' => $userId,
+                'note' => 'تأیید یک‌جای پرداخت',
+            ]);
+        }
+
+        $payment->update(['cheque_step' => $target]);
     }
 
     /**

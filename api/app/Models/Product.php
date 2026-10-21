@@ -45,6 +45,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int|null $credit_cap_per_unit_rial
  * @property int|null $base_cheque_price_rial
  * @property int|null $base_cheque_max_days
+ * @property string|null $cheque_mode
+ * @property list<array{day: int, percent: float}>|null $cheque_points
+ * @property int|null $cheque_step گام انتخاب مدت؛ خالی یعنی گام تنظیمات
  * @property AllocationStrategyType $allocation_strategy
  * @property int $allocation_cursor
  * @property int $reserved_for_packages
@@ -97,6 +100,9 @@ class Product extends Model
         'base_price_rial',
         'base_cheque_price_rial',
         'base_cheque_max_days',
+        'cheque_mode',
+        'cheque_points',
+        'cheque_step',
         'credit_cap_per_unit_rial',
         'allocation_strategy',
         'reserved_for_packages',
@@ -121,6 +127,8 @@ class Product extends Model
             'base_price_rial' => 'integer',
             'base_cheque_price_rial' => 'integer',
             'base_cheque_max_days' => 'integer',
+            'cheque_points' => 'array',
+            'cheque_step' => 'integer',
             'credit_cap_per_unit_rial' => 'integer',
             'allocation_cursor' => 'integer',
             'reserved_for_packages' => 'integer',
@@ -332,7 +340,7 @@ class Product extends Model
         return LogOptions::defaults()
             ->logOnly([
                 'sku', 'name', 'category_id', 'status', 'is_tax_exempt',
-                'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'credit_cap_per_unit_rial',
+                'base_price_rial', 'base_cheque_price_rial', 'base_cheque_max_days', 'cheque_mode', 'cheque_points', 'cheque_step', 'credit_cap_per_unit_rial',
                 'allocation_strategy', 'reserved_for_packages',
             ])
             ->logOnlyDirty()

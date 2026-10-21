@@ -85,6 +85,9 @@ final class ErrorCode
     /** سهم چکی از سقف باقی‌مانده یا مبلغ سفارش بیشتر است. */
     public const CHEQUE_LIMIT_EXCEEDED = 'CHEQUE_LIMIT_EXCEEDED';
 
+    /** ثبت برای مشتری از حد استاندارد چک گذشته و کارمند هنوز تأیید نکرده است. */
+    public const BEYOND_STANDARD_UNCONFIRMED = 'BEYOND_STANDARD_UNCONFIRMED';
+
     public const PAYMENT_AMOUNT_MISMATCH = 'PAYMENT_AMOUNT_MISMATCH';
 
     // ─── اعتبار ─────────────────────────────────────────────────────

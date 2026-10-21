@@ -7,7 +7,11 @@ namespace App\Domain\Ordering;
 use App\Domain\Catalog\PackageShares;
 use App\Domain\Inventory\OwnerType;
 use App\Domain\Inventory\ReserveStock;
+use App\Domain\Loyalty\ChequeBlockReason;
 use App\Domain\Loyalty\ChequeEligibility;
+use App\Domain\Payments\PaymentDocument;
+use App\Domain\Payments\SubmitCheques;
+use App\Domain\Pricing\ChequePlan;
 use App\Domain\Pricing\PaymentType;
 use App\Exceptions\ApiException;
 use App\Models\Address;
@@ -23,9 +27,13 @@ use App\Models\Owner;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\StockLot;
+use App\Models\User;
 use App\Support\ErrorCode;
 use App\Support\Money;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * ثبت سفارش — **یک تراکنش، یا همه یا هیچ**.
@@ -48,10 +56,12 @@ use Illuminate\Support\Facades\DB;
  *   ۴. **حساب شرکا و اعتبار ثبت می‌شود** (`LineAccounting`). در فاز ۱
  *      فقط ثبت، نه مصرف — تصمیم ۶۴.
  *
- * **سفارش چکی** (`PaymentType::Cheque`): کل سبد با قیمت چکی حساب می‌شود و
- * «سهم چکی» از سقف چک مشتری رزرو می‌شود. اهلیت و سقف باقی‌مانده **بعد از
- * قفل ردیف مشتری** سنجیده می‌شود، تا دو سفارش هم‌زمان هر دو از سقف رد نشوند.
- * ترتیب قفل همه‌جا: مشتری، بعد سفارش.
+ * **سفارش چکی** (`PaymentType::Cheque`): کل سبد با قیمت چکیِ «تاریخ تسویه»
+ * حساب می‌شود (رأس — `ChequeTerms`) و «سهم چکی» از سقف چک مشتری رزرو
+ * می‌شود. اهلیت و سقف باقی‌مانده **بعد از قفل ردیف مشتری** سنجیده می‌شود،
+ * تا دو سفارش هم‌زمان هر دو از سقف رد نشوند. ترتیب قفل همه‌جا: مشتری، بعد
+ * سفارش. چک‌هایی که مشتری در صفحهٔ پرداخت داده، در همین تراکنش ساخته
+ * می‌شوند (`SubmitCheques`).
  *
  * رزرو تا **لغو دستی** باقی می‌ماند؛ انقضای خودکار سبد یا سفارش نداریم.
  *
@@ -66,8 +76,15 @@ final class PlaceOrder
         private readonly LineAccounting $accounting,
         private readonly OrderNumber $numbers,
         private readonly ChequeEligibility $eligibility,
+        private readonly ChequeQuote $quote,
+        private readonly SubmitCheques $submitCheques,
     ) {}
 
+    /**
+     * @param  int|null  $chequeTermDays  تاریخ تسویه (رأس) سفارش چکی؛ null یعنی سقف سبد
+     * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques  چک‌های صفحهٔ پرداخت؛ خالی یعنی مشتری بعداً از حسابش چک می‌دهد
+     * @param  OrderOverride|null  $by  کارمندی که به‌جای مشتری ثبت می‌کند (و شاید اجازهٔ عبور از حد استاندارد چک دارد)
+     */
     public function __invoke(
         Cart $cart,
         Customer $customer,
@@ -76,9 +93,41 @@ final class PlaceOrder
         ?string $idempotencyKey = null,
         PaymentType $paymentMode = PaymentType::Cash,
         ?int $chequePortionRial = null,
+        ?int $chequeTermDays = null,
+        array $cheques = [],
+        ?OrderOverride $by = null,
+    ): Order {
+        // فایل‌های عکس چک؛ اگر تراکنش برگردد پاک می‌شوند.
+        $written = [];
+
+        try {
+            return $this->place($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, $written, $by);
+        } catch (Throwable $exception) {
+            Storage::disk(PaymentDocument::DISK)->delete($written);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques
+     * @param  list<string>  $written
+     */
+    private function place(
+        Cart $cart,
+        Customer $customer,
+        ?Address $address,
+        ?string $note,
+        ?string $idempotencyKey,
+        PaymentType $paymentMode,
+        ?int $chequePortionRial,
+        ?int $chequeTermDays,
+        array $cheques,
+        array &$written,
+        ?OrderOverride $by,
     ): Order {
         // تلاش دوباره فقط برای بن‌بست (deadlock) دیتابیس.
-        return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial): Order {
+        return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, &$written, $by): Order {
             /*
              | قفل‌ها به ترتیب ثابت: مشتری، سبد، سپس دسته‌های موجودی.
              |
@@ -102,20 +151,46 @@ final class PlaceOrder
             }
 
             // سبد **داخل** تراکنش دوباره قیمت می‌خورد؛ دلیلش بالا.
-            $lines = $this->contents->lines($cart, $customer, $paymentMode);
+            $lines = $this->contents->lines($cart, $customer, $paymentMode, $chequeTermDays);
             $totals = $this->contents->totals($lines);
 
             $this->assertPlaceable($lines, $totals);
 
-            // سهم چکی و مدت چک؛ برای سفارش نقدی صفر و null. سهم را سیستم
-            // حساب می‌کند (`min(مبلغ سفارش، سقف باقی‌مانده)`) مگر مقدار صریح بیاید.
-            [$chequeMaxDays, $portion] = $this->assertChequeOrder($customer, $lines, $totals, $paymentMode, $chequePortionRial);
+            // سهم چکی، تاریخ تسویه و دورترین چک؛ برای سفارش نقدی صفر و null. سهم را
+            // سیستم حساب می‌کند (`min(مبلغ سفارش، سقف باقی‌مانده)`) مگر مقدار صریح
+            // بیاید. اگر سقف کل سفارش را نپوشاند، ردیف‌ها با سود کمتر دوباره حساب می‌شوند.
+            $terms = $this->assertChequeOrder($cart, $customer, $lines, $totals, $paymentMode, $chequePortionRial, $chequeTermDays, $by);
+            $lines = $terms['lines'];
+            $totals = $terms['totals'];
+            $portion = $terms['portion'];
+
+            if ($cheques !== []) {
+                if ($paymentMode !== PaymentType::Cheque) {
+                    throw ApiException::unprocessable(
+                        ErrorCode::VALIDATION_FAILED,
+                        'سفارش نقدی چک نمی‌گیرد.',
+                        ['cheques' => ['برای سفارش نقدی چک نفرستید.']],
+                    );
+                }
+
+                $terms['notes'] = [...$terms['notes'], ...$this->submitCheques->validate(
+                    $cheques, $portion, (int) $terms['term_days'], (int) $terms['standard_single_max_days'],
+                    null, $by?->exceed === true,
+                )];
+            }
+
+            $notes = array_values(array_unique($terms['notes']));
+
+            if ($notes !== [] && $by?->confirmed !== true) {
+                throw $this->unconfirmed($notes);
+            }
 
             $this->lockStockLots($lines);
 
             $order = $this->createOrder(
                 $customer, $address, $note, $totals, $idempotencyKey,
-                $paymentMode, $portion, $chequeMaxDays,
+                $paymentMode, $portion, $terms['single_max_days'], $terms['term_days'],
+                $by, $notes,
             );
 
             // شرکای اصلی فعال، یک بار خوانده می‌شوند: گیرندگان کارمزد
@@ -139,16 +214,90 @@ final class PlaceOrder
                 'order_id' => $order->id,
                 'from_stage' => null,
                 'to_stage' => $order->stage,
-                'note' => 'ثبت سفارش توسط مشتری',
+                'note' => $by === null ? 'ثبت سفارش توسط مشتری' : 'ثبت سفارش توسط کارمند به‌جای مشتری',
+                'user_id' => $by?->userId,
             ]);
+
+            if ($cheques !== []) {
+                $this->submitCheques->create($order, $cheques, $by === null ? $customer->user_id : $by->userId, $written);
+
+                // چک‌ها در صف بررسی‌اند؛ سفارش هم.
+                if ($order->stage->canMoveTo(OrderStage::PaymentReview)) {
+                    $from = $order->stage;
+                    $order->update(['stage' => OrderStage::PaymentReview]);
+
+                    OrderStageChange::query()->create([
+                        'order_id' => $order->id,
+                        'from_stage' => $from,
+                        'to_stage' => OrderStage::PaymentReview,
+                        'note' => 'ثبت چک‌ها در صفحهٔ پرداخت',
+                    ]);
+                }
+            }
 
             // سبد خالی می‌شود، نه حذف: مشتری همان سبد را برای خرید بعدی
             // دارد و توکن مهمانش هم معتبر می‌ماند.
             $cart->items()->delete();
             $cart->touchActivity();
 
+            if ($by !== null) {
+                activity('order')
+                    ->performedOn($order)
+                    ->causedBy(User::query()->find($by->userId))
+                    ->event('placed_for_customer')
+                    ->withProperties(['beyond_standard' => $notes !== [], 'notes' => $notes])
+                    ->log('placed_for_customer');
+            }
+
             return $order->load(['lines.shares', 'lines.allocations', 'lines.ownerShares']);
         }, 3);
+    }
+
+    /**
+     * @param  list<string>  $notes
+     */
+    private function unconfirmed(array $notes): ApiException
+    {
+        return ApiException::unprocessable(
+            ErrorCode::BEYOND_STANDARD_UNCONFIRMED,
+            'این سفارش از حد استاندارد چک گذشته و تأیید نشده است: '.implode(' ', $notes),
+            ['confirm' => ['عبور از حد استاندارد باید تأیید شود.']],
+            ['notes' => $notes],
+        );
+    }
+
+    /**
+     * پیش‌نمایش ثبت سفارش برای مشتری: همان قاعده‌ها، بدون هیچ نوشتن.
+     *
+     * قفل نمی‌گیرد و خطای قاعده را پرتاب می‌کند؛ کنترلر آن را به‌شکل پیام برمی‌گرداند.
+     *
+     * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques
+     * @return array{lines: list<CartLine>, totals: array<string, mixed>, portion: int, term_days: int|null, single_max_days: int|null, standard_single_max_days: int|null, notes: list<string>, markup_percent: float|null}
+     */
+    public function preview(
+        Cart $cart,
+        Customer $customer,
+        PaymentType $paymentMode,
+        ?int $chequePortionRial,
+        ?int $chequeTermDays,
+        array $cheques,
+        ?OrderOverride $by,
+    ): array {
+        $lines = $this->contents->lines($cart, $customer, $paymentMode, $chequeTermDays);
+        $totals = $this->contents->totals($lines);
+
+        $terms = $this->assertChequeOrder($cart, $customer, $lines, $totals, $paymentMode, $chequePortionRial, $chequeTermDays, $by);
+
+        if ($cheques !== [] && $paymentMode === PaymentType::Cheque) {
+            $terms['notes'] = [...$terms['notes'], ...$this->submitCheques->validate(
+                $cheques, $terms['portion'], (int) $terms['term_days'], (int) $terms['standard_single_max_days'],
+                null, $by?->exceed === true,
+            )];
+        }
+
+        $terms['notes'] = array_values(array_unique($terms['notes']));
+
+        return $terms;
     }
 
     /**
@@ -228,24 +377,33 @@ final class PlaceOrder
      * قاعده‌های سفارش چکی، زیر قفل مشتری.
      *
      *   ۱. سفارش نقدی سهم چکی ندارد.
-     *   ۲. هر ردیف باید قیمت چکی داشته باشد (همه یا هیچ؛ بی‌صدا به نقدی
+     *   ۲. هر ردیف باید طرح چک داشته باشد (همه یا هیچ؛ بی‌صدا به نقدی
      *      برنمی‌گردیم).
      *   ۳. مشتری مجاز باشد (گروه، چک برگشتی، سقف باقی‌مانده).
-     *   ۴. سهم چکی: اگر مقدار نیامده باشد (null) سیستم `min(مبلغ سفارش،
+     *   ۴. تاریخ تسویه از سقف سبد بیشتر نشود.
+     *   ۵. سهم چکی: اگر مقدار نیامده باشد (null) سیستم `min(مبلغ سفارش،
      *      سقف باقی‌مانده)` می‌گذارد؛ اگر صریح آمده باشد باید
      *      ۱ ≤ سهم چکی ≤ min(مبلغ سفارش، سقف باقی‌مانده) باشد.
+     *   ۶. اگر سهم چکی کل سفارش را نپوشاند، سود چک فقط روی بخش چکی گرفته
+     *      می‌شود و ردیف‌ها با همان سهم دوباره قیمت می‌خورند.
      *
      * @param  list<CartLine>  $lines
      * @param  array<string, mixed>  $totals
-     * @return array{0: int|null, 1: int} کمترین مدت چک ردیف‌ها (روز؛ null برای سفارش نقدی) و سهم چکی نهایی
+     * @return array{lines: list<CartLine>, totals: array<string, mixed>, portion: int, term_days: int|null, single_max_days: int|null, standard_single_max_days: int|null, notes: list<string>, markup_percent: float|null}
      */
     private function assertChequeOrder(
+        Cart $cart,
         Customer $customer,
         array $lines,
         array $totals,
         PaymentType $mode,
         ?int $portion,
+        ?int $termDays,
+        ?OrderOverride $by = null,
     ): array {
+        $exceed = $by?->exceed === true;
+        $notes = [];
+
         if ($mode === PaymentType::Cash) {
             if ($portion !== null && $portion !== 0) {
                 throw ApiException::unprocessable(
@@ -255,7 +413,7 @@ final class PlaceOrder
                 );
             }
 
-            return [null, 0];
+            return ['lines' => $lines, 'totals' => $totals, 'portion' => 0, 'term_days' => null, 'single_max_days' => null, 'standard_single_max_days' => null, 'notes' => [], 'markup_percent' => null];
         }
 
         $missing = array_values(array_map(
@@ -274,20 +432,99 @@ final class PlaceOrder
 
         $result = $this->eligibility->for($customer);
 
-        if (! $result->eligible) {
+        // «اعتبار چکی تمام‌شده» با اجازهٔ عبور مانع نیست؛ گروه و چک برگشتی چرا.
+        $overLimit = $exceed && $result->reason === ChequeBlockReason::NoLimit;
+
+        if (! $result->eligible && ! $overLimit) {
             throw ApiException::unprocessable(
                 ErrorCode::CHEQUE_NOT_ALLOWED,
-                $result->reason?->label() ?? 'خرید چکی برای شما ممکن نیست.',
-                ['payment_mode' => ['خرید چکی برای شما ممکن نیست.']],
+                $result->reason?->label() ?? 'خرید اعتباری برای شما ممکن نیست.',
+                ['payment_mode' => ['خرید اعتباری برای شما ممکن نیست.']],
                 ['reason' => $result->reason?->value, 'available_limit_rial' => $result->availableLimitRial],
             );
         }
 
-        $max = min((int) $totals['total_rial'], $result->availableLimitRial);
+        // سقف سبد از قیمت‌های «در سقف هر کالا» می‌آید، نه از ردیف‌های تاریخ تسویه.
+        $atCeiling = $termDays === null
+            ? $lines
+            : $this->contents->lines($cart, $customer, PaymentType::Cheque);
+        $ceiling = ChequeTerms::ceiling($atCeiling);
+
+        if ($termDays !== null && ($termDays < 0 || ($termDays > $ceiling && ! $exceed) || $termDays > ChequePlan::MAX_DAYS)) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                sprintf('مدت چک این سبد حداکثر %d روز است.', $ceiling),
+                ['cheque_term_days' => ['مدت چک بیشتر از سقف سبد است.']],
+                ['ceiling_days' => $ceiling],
+            );
+        }
+
+        // مدت روی گام سبد (بزرگ‌ترین گام کالاها) یا خود سقف.
+        $step = ChequeTerms::step($lines);
+
+        if ($termDays !== null && ! $exceed && ! ChequePlan::allowsDay($termDays, $step, $ceiling)) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                sprintf('مدت چک این سبد باید مضربی از %d روز (یا خود سقف %d روز) باشد.', $step, $ceiling),
+                ['cheque_term_days' => ['مدت چک روی گام سبد نیست.']],
+                ['step' => $step, 'ceiling_days' => $ceiling],
+            );
+        }
+
+        $day = $termDays ?? $ceiling;
+        $singleMax = $this->quote->singleMaxDays($lines, $ceiling);
+
+        /*
+         | نرخ افزودهٔ دستی یا پیشنهادی. مدت بیشتر از سقف، طرح کالا را رد می‌کند و
+         | قیمتی ندارد؛ پس نرخ پیشنهادی (به نسبت مدت به سقف) یا نرخ کارمند
+         | روی همهٔ ردیف‌ها می‌نشیند.
+         */
+        $markup = $exceed ? $by->markupPercent : null;
+
+        if ($markup === null && $day > $ceiling) {
+            $markup = ChequeTerms::suggestedMarkup($atCeiling, $day);
+        }
+
+        if ($day > $ceiling) {
+            $notes[] = sprintf('مدت چک %d روز است و %d روز از سقف استاندارد این سبد (%d روز) بیشتر است.', $day, $day - $ceiling, $ceiling);
+        }
+
+        if ($exceed && $by->markupPercent !== null) {
+            $notes[] = sprintf('نرخ افزودهٔ چک را دستی روی %s٪ گذاشته‌اید.', rtrim(rtrim(number_format($by->markupPercent, 2, '.', ''), '0'), '.'));
+        }
+
+        if ($markup !== null) {
+            $lines = $this->contents->lines($cart, $customer, PaymentType::Cheque, null, 1.0, $markup);
+            $totals = $this->contents->totals($lines);
+        }
+
+        // درصد افزودهٔ سبد (پیش از سهم پوشش)؛ پنل کارمند همین را قابل‌ویرایش نشان می‌دهد.
+        $markupShown = $markup ?? ChequeTerms::weightedPercent($lines);
+
+        // مبلغ کامل در این روز؛ سهم هدف = سهم صریح یا سقف باقی‌مانده. با اجازهٔ عبور،
+        // سهم صریح از سقف هم می‌گذرد.
+        $full = (int) $totals['total_rial'];
+        $available = $result->availableLimitRial;
+
+        // «کل سفارش چکی»: مبلغ بعد از نرخ و مدتِ همین لحظه، نه عددی که پیش‌تر دیده شده.
+        if ($exceed && $by->allCheque) {
+            $portion = $full;
+        }
+        $target = min($portion ?? $available, $exceed ? $full : $available);
+        $coverage = ChequeTerms::coverage($target, $full);
+
+        if ($coverage < 1.0) {
+            $lines = $this->contents->lines($cart, $customer, PaymentType::Cheque, $markup === null ? $day : null, $coverage, $markup);
+            $totals = $this->contents->totals($lines);
+        }
+
+        $max = min((int) $totals['total_rial'], $exceed ? PHP_INT_MAX : $available);
 
         // سهم را سیستم تعیین می‌کند؛ مشتری انتخابی ندارد. اگر کل سفارش در
         // سقف بجا شود، سفارش «فقط‌چکی» است (سهم نقدی صفر).
-        $portion ??= $max;
+        // پیشنهاد همیشه سقف اعتبار باقی‌مانده است، حتی برای ادمینِ دارای اجازهٔ عبور؛
+        // فقط وقتی اعتبار صفر است، ادمین با عبور کل سفارش را چکی می‌کند.
+        $portion ??= min((int) $totals['total_rial'], $available) ?: ($exceed ? (int) $totals['total_rial'] : 0);
 
         if ($portion < 1 || $portion > $max) {
             throw ApiException::unprocessable(
@@ -298,18 +535,30 @@ final class PlaceOrder
             );
         }
 
-        $days = array_map(
-            fn (CartLine $line): ?int => $line->price->maxChequeDays,
-            $lines,
-        );
-        $days = array_filter($days, fn (?int $d): bool => $d !== null);
+        if ($portion > $available) {
+            $notes[] = sprintf(
+                'شما %s تومان بالاتر از اعتبار چکیِ این مشتری چک می‌دهید (اعتبار باقی‌مانده: %s تومان).',
+                number_format(intdiv($portion - $available, 10)),
+                number_format(intdiv($available, 10)),
+            );
+        }
 
-        // مدت چک ردیف خالی (ادمین نگذاشته) یعنی سقف مطلق ۳۶۵ روز.
-        return [min(365, $days === [] ? 365 : min($days)), $portion];
+        return [
+            'lines' => $lines,
+            'totals' => $totals,
+            'portion' => $portion,
+            'term_days' => $day,
+            // دورترین چکِ ذخیره‌شده روی سفارش؛ با عبور از مدت، تا همان مدت بالا می‌رود
+            'single_max_days' => $exceed ? min(ChequePlan::MAX_DAYS, max($singleMax, $day)) : $singleMax,
+            'standard_single_max_days' => $singleMax,
+            'notes' => $notes,
+            'markup_percent' => $markupShown,
+        ];
     }
 
     /**
      * @param  array<string, mixed>  $totals
+     * @param  list<string>  $notes  هشدارهای عبور از حد استاندارد، نسخهٔ ثابت لحظهٔ ثبت
      */
     private function createOrder(
         Customer $customer,
@@ -320,6 +569,9 @@ final class PlaceOrder
         PaymentType $paymentMode = PaymentType::Cash,
         int $chequePortionRial = 0,
         ?int $chequeMaxDays = null,
+        ?int $chequeTermDays = null,
+        ?OrderOverride $by = null,
+        array $notes = [],
     ): Order {
         $customer->loadMissing(['group', 'user']);
         $group = $customer->group;
@@ -341,11 +593,15 @@ final class PlaceOrder
         return Order::query()->create([
             'number' => $this->numbers->next(),
             'customer_id' => $customer->id,
+            'placed_by_user_id' => $by?->userId,
+            'beyond_standard' => $notes !== [],
+            'beyond_notes' => $notes === [] ? null : $notes,
             'group_id' => $customer->group_id,
             'stage' => $total > 0 ? OrderStage::AwaitingPayment : OrderStage::Placed,
             'payment_mode' => $paymentMode,
             'cheque_portion_rial' => $chequePortionRial,
             'cheque_max_days' => $chequeMaxDays,
+            'cheque_term_days' => $chequeTermDays,
 
             'address_id' => $address?->id,
             'ship_to_name' => $customer->invoice_name ?? $customer->user->displayName(),
@@ -399,6 +655,9 @@ final class PlaceOrder
             'price_source' => $line->price->source,
             // سفارش چکی: همه ردیف‌ها `cheque`؛ نقدی: همه `cash`.
             'price_type' => $line->price->paymentType,
+            // روز و درصد چکِ همین ردیف، تا تغییر بعدی طرح فاکتور را عوض نکند.
+            'cheque_days' => $line->price->chequeDays,
+            'cheque_percent' => $line->price->chequePercent === null ? null : round($line->price->chequePercent, 4),
             'gross_rial' => $line->grossRial,
             'net_rial' => $line->netRial,
             'vat_rial' => $line->vatRial,

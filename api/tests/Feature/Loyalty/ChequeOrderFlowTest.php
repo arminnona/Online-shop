@@ -26,6 +26,7 @@ use App\Models\StockLot;
 use App\Models\Unit;
 use App\Models\User;
 use App\Support\ErrorCode;
+use App\Support\Settings;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
@@ -42,6 +43,10 @@ use function Tests\Feature\Ordering\placeTestOrder;
  */
 beforeEach(function (): void {
     $this->withCredentials();
+    // این فایل قاعدهٔ «فقط مشتری مجاز قیمت چکی را می‌بیند» را می‌سنجد (حالت `eligible`)؛
+    // پیش‌فرض سامانه حالا `public` است و در `PriceListTest` سنجیده می‌شود.
+    app(Settings::class)->set('cheque.price_visibility', 'eligible');
+
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(CustomerGroupSeeder::class);
     $this->seed(UnitSeeder::class);
@@ -440,8 +445,9 @@ describe('shop read side', function (): void {
             'cheque_portion_rial' => 1_000_000,
         ])->assertCreated();
 
+        // سود چک فقط روی ۱ میلیونِ چکی: کمتر از ۲٫۴ میلیونِ تمام‌چکی
         expect($response->json('data.order.payment_mode'))->toBe('cheque')
-            ->and($response->json('data.order.total_rial'))->toBe(2_400_000)
+            ->and($response->json('data.order.total_rial'))->toBeLessThan(2_400_000)
             ->and($response->json('data.order.cheque_max_days'))->toBe(60);
 
         $order = Order::query()->sole();
@@ -467,9 +473,11 @@ describe('shop read side', function (): void {
 
         $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
 
-        expect($quote['cheque_total_rial'])->toBe(12_000_000)
+        // سود فقط روی ۱۰ از ۱۲ میلیون
+        expect($quote['full_cheque_total_rial'])->toBe(12_000_000)
+            ->and($quote['cheque_total_rial'])->toBe(11_666_670)
             ->and($quote['cheque_portion_rial'])->toBe(10_000_000)
-            ->and($quote['cash_portion_rial'])->toBe(2_000_000)
+            ->and($quote['cash_portion_rial'])->toBe(1_666_670)
             ->and($quote['cheque_only'])->toBeFalse();
     });
 
@@ -494,7 +502,7 @@ describe('shop read side', function (): void {
         $response = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'])->assertCreated();
 
         expect($response->json('data.order.cheque_portion_rial'))->toBe(10_000_000)
-            ->and($response->json('data.order.cash_portion_rial'))->toBe(2_000_000)
+            ->and($response->json('data.order.cash_portion_rial'))->toBe(1_666_670)
             ->and($response->json('data.order.cheque_only'))->toBeFalse();
     });
 

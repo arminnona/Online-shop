@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Loyalty;
 
 use App\Models\Customer;
+use App\Support\Settings;
 
 /**
  * آیا مشتری می‌تواند چکی بخرد، و تا چه مبلغ؟
@@ -18,7 +19,10 @@ use App\Models\Customer;
  */
 final class ChequeEligibility
 {
-    public function __construct(private readonly ChequeExposure $exposure) {}
+    public function __construct(
+        private readonly ChequeExposure $exposure,
+        private readonly Settings $settings,
+    ) {}
 
     public function for(Customer $customer): ChequeEligibilityResult
     {
@@ -52,5 +56,22 @@ final class ChequeEligibility
 
         return $customer->group->allow_cheque
             && ! $this->exposure->hasUnsettledBounce($customer);
+    }
+
+    /**
+     * قیمت چکی در **فهرست‌ها و صفحهٔ کالا** نشان داده شود؟
+     *
+     * جدا از `canSeeChequePrices` است که شرط خریدِ چکی است. دیدن قیمت با تنظیم
+     * `cheque.price_visibility` تعیین می‌شود (همه، هر واردشده، یا فقط مجازها)؛
+     * خریدن همیشه فقط برای مجازهاست و ثبت سفارش خودش می‌سنجد. سبد و پرداخت
+     * همچنان از `canSeeChequePrices` استفاده می‌کنند.
+     */
+    public function canViewChequePrices(?Customer $customer): bool
+    {
+        return match ((string) $this->settings->get('cheque.price_visibility')) {
+            'eligible' => $this->canSeeChequePrices($customer),
+            'login' => $customer !== null,
+            default => true,
+        };
     }
 }

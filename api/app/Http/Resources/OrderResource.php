@@ -6,7 +6,10 @@ namespace App\Http\Resources;
 
 use App\Domain\Identity\Permissions;
 use App\Domain\Loyalty\ChequeExposure;
+use App\Domain\Ordering\ChequeTerms;
 use App\Domain\Payments\PaymentDocument;
+use App\Domain\Payments\PaymentMethod;
+use App\Domain\Payments\PaymentStatus;
 use App\Models\CreditEntry;
 use App\Models\Order;
 use App\Models\OrderAllocation;
@@ -14,7 +17,9 @@ use App\Models\OrderLine;
 use App\Models\OrderLineShare;
 use App\Models\OrderStageChange;
 use App\Models\Payment;
+use App\Models\User;
 use App\Support\PaymentInfo;
+use Carbon\CarbonImmutable;
 
 /**
  * سفارش در دو شکل: خلاصه برای فهرست، کامل برای صفحه سفارش.
@@ -72,6 +77,8 @@ final class OrderResource
             'cash_portion_rial' => $order->cashPortionRial(),
             'cheque_only' => $order->isChequeOnly(),
             'cheque_max_days' => $order->cheque_max_days,
+            // تاریخ تسویه (رأس چک‌ها)؛ خالی برای سفارش‌های پیش از رأس
+            'cheque_term_days' => $order->cheque_term_days,
             'cheque_exposure_rial' => app(ChequeExposure::class)->forOrder($order),
 
             // کانبان با همین دکمه‌ها را می‌سازد، نه با فهرست دستی —
@@ -110,6 +117,7 @@ final class OrderResource
             'lines.shares',
             ...($withOwnership ? ['lines.allocations.owner', 'lines.ownerShares.owner'] : []),
             'payments.document',
+            'payments.chequeEvents.user',
             'stageChanges.user',
             'creditEntries',
         ]);
@@ -126,6 +134,12 @@ final class OrderResource
             'earned_credit_rial' => $order->earningsRecognized() ? $order->earned_credit_rial : 0,
 
             'customer_note' => $order->customer_note,
+            // ثبت‌شده توسط کارمند به‌جای مشتری، و هشدارهای عبور از حد استاندارد چک
+            'placed_by_name' => $order->placed_by_user_id === null
+                ? null
+                : User::query()->find($order->placed_by_user_id)?->displayName(),
+            'beyond_standard' => $order->beyond_standard,
+            'beyond_notes' => $order->beyond_notes ?? [],
             'cancel_reason' => $order->cancel_reason,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
 
@@ -152,6 +166,8 @@ final class OrderResource
             // و تأییدشده) و آنچه تا الان تأیید شده. حسابدار از اینجا می‌بیند
             // کدام سمت کم است. برای سفارش نقدی فقط سمت نقدی معنا دارد.
             'cheque_due_rial' => $order->chequeDueRial(),
+            // اگر چکی رد شده و باید جایش چک تازه آمد: باقی‌مانده و دیرترین تاریخ
+            'cheque_window' => self::chequeWindow($order),
             'cash_due_rial' => $order->cashDueRial(),
             'cheque_approved_rial' => $order->approvedRial(true),
             'cash_approved_rial' => $order->approvedRial(false),
@@ -193,6 +209,8 @@ final class OrderResource
             'price_source' => $line->price_source->value,
             'price_source_label' => $line->price_source->label(),
             'price_type' => $line->price_type->value,
+            'cheque_days' => $line->cheque_days,
+            'cheque_percent' => $line->cheque_percent,
 
             'gross_rial' => $line->gross_rial,
             'net_rial' => $line->net_rial,
@@ -277,11 +295,45 @@ final class OrderResource
                 'status' => $payment->cheque_status?->value,
                 'status_label' => $payment->cheque_status?->label(),
                 'bounced_at' => $payment->bounced_at?->toIso8601String(),
+                'review' => ChequeReviewPayload::for($payment, $forAccount, request()->user()),
             ] : null,
 
             'reject_reason' => $payment->reject_reason,
             'reviewed_at' => $payment->reviewed_at?->toIso8601String(),
             'note' => $payment->note,
+        ];
+    }
+
+    /**
+     * پنجره‌ی چک بعدی برای سفارشِ رأس‌دار که هنوز سهم چکی‌اش کامل نیست.
+     *
+     * @return array{remaining_rial: int, latest_date: string}|null
+     */
+    private static function chequeWindow(Order $order): ?array
+    {
+        if ($order->cheque_term_days === null || ! $order->isChequeOrder() || $order->stage->isFinal()) {
+            return null;
+        }
+
+        $placed = CarbonImmutable::parse($order->placed_at)->startOfDay();
+        $cheques = $order->payments
+            ->filter(fn (Payment $p): bool => $p->method === PaymentMethod::Cheque && $p->status !== PaymentStatus::Rejected)
+            ->map(fn (Payment $p): array => [
+                'amount' => $p->amount_rial,
+                'day' => max(0, (int) $placed->diffInDays(CarbonImmutable::parse((string) $p->cheque_due_date?->toDateString())->startOfDay(), false)),
+            ])
+            ->values()
+            ->all();
+
+        $window = ChequeTerms::nextWindow($order->cheque_portion_rial, $order->cheque_term_days, $cheques, (int) $order->cheque_max_days);
+
+        if ($window === null) {
+            return null;
+        }
+
+        return [
+            'remaining_rial' => $window['remaining'],
+            'latest_date' => $placed->addDays(max(0, $window['latest_day']))->toDateString(),
         ];
     }
 

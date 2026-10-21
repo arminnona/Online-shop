@@ -136,7 +136,7 @@ function LoginCard() {
         {[
           { icon: IconWallet, label: "قیمت گروه خودتان" },
           { icon: IconTruck, label: "پیگیری سفارش‌ها" },
-          { icon: IconShield, label: "کیف اعتبار" },
+          { icon: IconShield, label: "اعتبار هدیه" },
         ].map((one) => (
           <li
             key={one.label}

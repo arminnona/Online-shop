@@ -11,13 +11,16 @@ use App\Http\Controllers\Api\V1\Account\TicketController as AccountTicketControl
 use App\Http\Controllers\Api\V1\Account\WishlistController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
+use App\Http\Controllers\Api\V1\Admin\BannerController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ChequeController;
 use App\Http\Controllers\Api\V1\Admin\CreditController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\CustomerGroupController;
 use App\Http\Controllers\Api\V1\Admin\CustomerLoyaltyController;
+use App\Http\Controllers\Api\V1\Admin\CustomerOrderDeskController;
 use App\Http\Controllers\Api\V1\Admin\ExcelController;
+use App\Http\Controllers\Api\V1\Admin\GlobalSearchController;
 use App\Http\Controllers\Api\V1\Admin\GoodsReceiptController;
 use App\Http\Controllers\Api\V1\Admin\LoyaltyLevelController;
 use App\Http\Controllers\Api\V1\Admin\MediaController;
@@ -45,6 +48,7 @@ use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\ChequeShopController;
 use App\Http\Controllers\Api\V1\Shop\ChequeTermsController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
+use App\Http\Controllers\Api\V1\Shop\PriceListController;
 use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -171,6 +175,16 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('shop.cache:60,group')->name('payment-info');
         });
 
+        // «لیست کالا»: همهٔ کالاها با قیمت نقد و چکیِ ماهانه، موجودی و پیوند.
+        Route::get('price-list', PriceListController::class)
+            ->middleware(['throttle:120,1,price-list', 'search.limit', 'shop.cache:30,group'])
+            ->name('price-list');
+
+        // لیست قیمت PDF: همان داده و همان قاعدهٔ دیدن قیمت. سنگین‌تر از JSON است، پس سقف نرخ کمتر.
+        Route::get('price-list/pdf', [PriceListController::class, 'pdf'])
+            ->middleware(['throttle:20,1,price-list-pdf', 'search.limit'])
+            ->name('price-list.pdf');
+
         Route::get('search/suggest', [CatalogController::class, 'suggest'])
             ->middleware(['throttle:240,1,suggest', 'search.limit', 'shop.cache:20,group'])
             ->name('search.suggest');
@@ -255,6 +269,11 @@ Route::prefix('v1')->group(function (): void {
                 // فاکتور یا پیش‌فاکتور؛ کدام‌یک، از خود سفارش درمی‌آید.
                 Route::get('{order}/invoice', [AccountOrderController::class, 'invoice'])
                     ->name('invoice');
+
+                // سفارش مجدد: اقلام همین سفارش را به سبد اضافه می‌کند.
+                Route::post('{order}/reorder', [AccountOrderController::class, 'reorder'])
+                    ->middleware('throttle:30,1,order-reorder')
+                    ->name('reorder');
             });
 
             Route::get('dashboard', [ProfileController::class, 'dashboard'])->name('dashboard');
@@ -560,6 +579,27 @@ Route::prefix('v1')->group(function (): void {
                 Route::delete('post-logo', [SettingController::class, 'deletePostLogo'])
                     ->middleware('permission:settings.manage')
                     ->name('post_logo.delete');
+
+                Route::post('invoice-stamp', [SettingController::class, 'uploadInvoiceStamp'])
+                    ->middleware('permission:settings.manage')
+                    ->name('invoice_stamp.upload');
+
+                Route::delete('invoice-stamp', [SettingController::class, 'deleteInvoiceStamp'])
+                    ->middleware('permission:settings.manage')
+                    ->name('invoice_stamp.delete');
+
+                // بنرهای صفحهٔ اصلی. ویرایش با POST است (فرم چندبخشی).
+                Route::middleware('permission:settings.manage')
+                    ->prefix('banners')
+                    ->name('banners.')
+                    ->group(function (): void {
+                        Route::get('/', [BannerController::class, 'index'])->name('index');
+                        Route::post('/', [BannerController::class, 'store'])->name('store');
+                        Route::get('link-options', [BannerController::class, 'linkOptions'])->name('link_options');
+                        Route::put('order', [BannerController::class, 'reorder'])->name('reorder');
+                        Route::post('{banner}', [BannerController::class, 'update'])->name('update');
+                        Route::delete('{banner}', [BannerController::class, 'destroy'])->name('destroy');
+                    });
             });
 
             // ─── مشتری‌ها و گروه‌ها ──────────────────────────────────
@@ -585,7 +625,16 @@ Route::prefix('v1')->group(function (): void {
                     ->name('apply-credit-default');
             });
 
+            // جستجوی سراسری پنل (Ctrl+K)؛ هر گروه با دسترسی خودش در کنترلر بسته می‌شود.
+            Route::get('search', GlobalSearchController::class)
+                ->middleware('throttle:120,1,admin-search')
+                ->name('search');
+
             Route::prefix('customers')->name('customers.')->group(function (): void {
+                Route::post('/', [CustomerController::class, 'store'])
+                    ->middleware(['permission:customers.edit', 'throttle:30,1,customers-edit'])
+                    ->name('store');
+
                 Route::get('/', [CustomerController::class, 'index'])
                     ->middleware('permission:customers.view')
                     ->name('index');
@@ -854,6 +903,37 @@ Route::prefix('v1')->group(function (): void {
             });
 
             /*
+             | ─── ثبت سفارش برای مشتری ──────────────────────────────
+             |
+             | ادمین روی سبد و سفارش خود مشتری کار می‌کند. همهٔ مسیرها یک
+             | دسترسی دارند؛ عبور از حد استاندارد چک دسترسی جدا
+             | (`orders.exceed_limits`) می‌خواهد که در کنترلر بسته می‌شود،
+             | چون فقط وقتی درخواست `exceed` دارد لازم است.
+             */
+            Route::prefix('order-desk')->name('order-desk.')
+                ->middleware(['permission:orders.create_for_customer', 'throttle:240,1,order-desk'])
+                ->group(function (): void {
+                    Route::get('customers', [CustomerOrderDeskController::class, 'customers'])
+                        ->name('customers');
+
+                    Route::prefix('{customer}')->where(['customer' => '[0-9]+'])->group(function (): void {
+                        Route::get('/', [CustomerOrderDeskController::class, 'show'])->name('show');
+                        Route::get('items', [CustomerOrderDeskController::class, 'items'])->name('items');
+
+                        Route::post('cart/items', [CustomerOrderDeskController::class, 'addItem'])->name('cart.add');
+                        Route::put('cart/items/{cartItem}', [CustomerOrderDeskController::class, 'updateItem'])
+                            ->whereNumber('cartItem')->name('cart.update');
+                        Route::delete('cart/items/{cartItem}', [CustomerOrderDeskController::class, 'removeItem'])
+                            ->whereNumber('cartItem')->name('cart.remove');
+                        Route::delete('cart', [CustomerOrderDeskController::class, 'clear'])->name('cart.clear');
+
+                        Route::post('addresses', [CustomerOrderDeskController::class, 'addAddress'])->name('addresses.store');
+                        Route::post('preview', [CustomerOrderDeskController::class, 'preview'])->name('preview');
+                        Route::post('orders', [CustomerOrderDeskController::class, 'place'])->name('orders.store');
+                    });
+                });
+
+            /*
              | ─── سفارش‌ها ──────────────────────────────────────────
              |
              | یک مسیر برای همه گذارهای مرحله، و دسترسی لازم به
@@ -959,6 +1039,11 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('{payment}/reject', [PaymentController::class, 'reject'])
                     ->middleware('permission:payments.review')
                     ->name('reject');
+
+                // مراحل بررسی چک؛ دسترسی هر مرحله در خود کنترلر سنجیده می‌شود.
+                Route::post('{payment}/cheque-step', [PaymentController::class, 'chequeStep'])
+                    ->middleware('permission:payments.view')
+                    ->name('cheque-step');
 
                 // وضعیت بانکی چک، دسترسی جدا دارد.
                 Route::post('{payment}/cheque', [PaymentController::class, 'cheque'])

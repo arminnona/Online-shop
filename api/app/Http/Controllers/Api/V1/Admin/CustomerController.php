@@ -5,13 +5,24 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Excel\SpreadsheetIO;
+use App\Domain\Identity\AuthService;
 use App\Domain\Identity\Mobile;
 use App\Domain\Identity\Permissions;
 use App\Domain\Identity\SessionRevoker;
+use App\Domain\Loyalty\ChequeEligibility;
 use App\Domain\Ordering\CreditStatus;
+use App\Domain\Ordering\OrderStage;
+use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\PaymentMethod;
+use App\Domain\Payments\PaymentStatus;
+use App\Domain\Support\TicketStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use App\Models\Payment;
+use App\Models\Ticket;
+use App\Models\User;
 use App\Support\ApiResponse;
 use App\Support\Digits;
 use App\Support\JalaliDateRange;
@@ -271,6 +282,8 @@ class CustomerController extends Controller
                     'is_default' => $address->is_default,
                 ])->all(),
             ],
+            // نمای کلی (۳۶۰ درجه): همه‌چیز دربارهٔ این مشتری در یک نگاه.
+            'overview' => $this->overview($customer),
             'recent_orders' => $orders->map(fn ($order): array => [
                 'id' => $order->id,
                 'number' => $order->number,
@@ -281,6 +294,126 @@ class CustomerController extends Controller
             ])->all(),
             'activity' => $activity,
         ]);
+    }
+
+    /**
+     * خلاصهٔ وضعیت مشتری: سطح و سقف چک، چک‌های باز و برگشتی، سفارش‌های منتظر
+     * پرداخت، تیکت‌های باز و سبد نیمه‌کاره. فقط می‌خواند و از همان قاعده‌های سامانه
+     * حساب می‌شود (`ChequeEligibility`)، نه نسخهٔ جدا.
+     *
+     * @return array<string, mixed>
+     */
+    private function overview(Customer $customer): array
+    {
+        $eligibility = app(ChequeEligibility::class)->for($customer);
+
+        $cheques = Payment::query()
+            ->whereHas('order', fn ($query) => $query->where('customer_id', $customer->id))
+            ->where('method', PaymentMethod::Cheque)
+            ->where('status', '<>', PaymentStatus::Rejected->value);
+
+        $open = (clone $cheques)->where('cheque_status', '<>', ChequeStatus::Cleared->value);
+        $bounced = (clone $cheques)->where('cheque_status', ChequeStatus::Bounced->value);
+
+        $cart = Cart::query()->where('customer_id', $customer->id)->withCount('items')->first();
+
+        return [
+            'level_name' => $customer->level?->name,
+            'cheque' => [
+                'eligible' => $eligibility->eligible,
+                'reason_label' => $eligibility->reason?->label(),
+                'limit_rial' => $eligibility->limitRial,
+                'used_rial' => $eligibility->usedRial,
+                'available_rial' => $eligibility->availableLimitRial,
+                'open_count' => (clone $open)->count(),
+                'open_rial' => (int) (clone $open)->sum('amount_rial'),
+                'bounced_count' => (clone $bounced)->count(),
+                'bounced_rial' => (int) (clone $bounced)->sum('amount_rial'),
+            ],
+            'awaiting_payment_orders' => $customer->orders()
+                ->whereIn('stage', OrderStage::awaitingPaymentValues())
+                ->count(),
+            'open_tickets' => Ticket::query()
+                ->where('customer_id', $customer->id)
+                ->where('status', '<>', TicketStatus::Closed->value)
+                ->count(),
+            'cart_items' => $cart === null ? 0 : (int) $cart->getAttribute('items_count'),
+            'cart_last_activity_at' => $cart?->last_activity_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * ساخت مشتری توسط ادمین (مثلاً برای سفارش تلفنی مشتریِ تازه).
+     *
+     * همان مسیر ثبت‌نام عادی است (`AuthService::registerCustomer`): بی‌رمز، فقط با
+     * کد پیامکی وارد می‌شود. موبایل تکراری خطای گم‌شده نیست؛ شناسهٔ مشتریِ
+     * موجود برمی‌گردد تا پنل همان را باز کند.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'mobile' => ['required', 'string', 'max:20'],
+            'group_id' => ['nullable', 'integer', 'exists:customer_groups,id'],
+            'invoice_name' => ['nullable', 'string', 'max:150'],
+            'national_id' => ['nullable', 'string', 'max:20'],
+            'economic_code' => ['nullable', 'string', 'max:20'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'name.required' => 'نام مشتری را وارد کنید.',
+            'mobile.required' => 'شمارهٔ موبایل را وارد کنید.',
+        ]);
+
+        $mobile = Mobile::normalize($validated['mobile']);
+
+        if ($mobile === null) {
+            throw ValidationException::withMessages(['mobile' => ['شمارهٔ موبایل معتبر نیست؛ مثل ۰۹۱۲۳۴۵۶۷۸۹.']]);
+        }
+
+        $existing = User::query()->where('mobile', $mobile)->first();
+
+        if ($existing !== null) {
+            $existingCustomer = Customer::query()->where('user_id', $existing->id)->first();
+
+            return ApiResponse::error(
+                'VALIDATION_FAILED',
+                'با این شماره قبلاً حسابی ساخته شده است.',
+                422,
+                ['mobile' => ['این شماره قبلاً ثبت شده است.']],
+                ['existing_customer_id' => $existingCustomer?->id],
+            );
+        }
+
+        $customer = DB::transaction(function () use ($validated, $mobile): Customer {
+            $user = app(AuthService::class)->registerCustomer($mobile, trim($validated['name']));
+
+            /** @var Customer $customer */
+            $customer = Customer::query()->where('user_id', $user->id)->firstOrFail();
+
+            $fill = array_filter([
+                'group_id' => $validated['group_id'] ?? null,
+                'invoice_name' => trim((string) ($validated['invoice_name'] ?? '')) ?: null,
+                'national_id' => trim(Digits::toLatin((string) ($validated['national_id'] ?? ''))) ?: null,
+                'economic_code' => trim(Digits::toLatin((string) ($validated['economic_code'] ?? ''))) ?: null,
+                'note' => trim((string) ($validated['note'] ?? '')) ?: null,
+            ], static fn (mixed $value): bool => $value !== null);
+
+            if ($fill !== []) {
+                $customer->update($fill);
+            }
+
+            return $customer;
+        });
+
+        activity('customer')
+            ->performedOn($customer)
+            ->causedBy($request->user())
+            ->event('created_by_admin')
+            ->log('created_by_admin');
+
+        $customer->load(['user', 'group']);
+
+        return ApiResponse::created(['customer' => $this->rowPayload($customer)]);
     }
 
     public function update(Request $request, Customer $customer): JsonResponse

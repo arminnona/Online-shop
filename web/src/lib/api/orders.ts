@@ -29,6 +29,8 @@ export type OrderStage =
   | "closed"
   | "cancelled";
 
+import type { ChequeReview } from "@/components/admin/cheque-review";
+
 export type PaymentMethod = "receipt" | "card_transfer" | "cheque" | "credit";
 
 export type PaymentStatus = "pending" | "approved" | "rejected";
@@ -167,6 +169,8 @@ export interface OrderPayment {
     status_label: string | null;
     /** فقط برای چک برگشتی. */
     bounced_at: string | null;
+    /** مراحل بررسی و خط زمانی */
+    review?: ChequeReview;
   } | null;
   reject_reason: string | null;
   reviewed_at: string | null;
@@ -202,11 +206,20 @@ export interface OrderDetail extends OrderRow {
    * تأییدشده) و جمع تأییدشده. چک نقد نیست؛ نقد یعنی فیش/کارت/اعتبار.
    */
   cheque_due_rial: number;
+  /** سفارش رأس‌دار با چکِ مانده: مبلغ باقی‌مانده و دیرترین تاریخ اگر در یک چک بیاید. */
+  cheque_window?: { remaining_rial: number; latest_date: string } | null;
+  /** تاریخ تسویه (رأس چک‌ها)؛ خالی برای سفارش‌های پیش از رأس. */
+  cheque_term_days?: number | null;
   cash_due_rial: number;
   cheque_approved_rial: number;
   cash_approved_rial: number;
 
   customer_note: string | null;
+  /** کارمندی که سفارش را به‌جای مشتری ثبت کرده؛ خالی یعنی خود مشتری. */
+  placed_by_name?: string | null;
+  /** ثبت‌شده با عبور از سقف/تاریخ/نرخ استاندارد چک، و متن همان هشدارها. */
+  beyond_standard?: boolean;
+  beyond_notes?: string[];
   cancel_reason: string | null;
   cancelled_at: string | null;
 
@@ -347,7 +360,7 @@ export interface OrderBoardColumn {
  *
  * @see api/app/Http/Controllers/Api/V1/Admin/OrderController.php — docs/ROADMAP.md
  */
-interface BoardResponse {
+export interface BoardResponse {
   columns: OrderBoardColumn[];
   /** تحویل‌شده‌هایی که فقط منتظر پاس شدن چک‌اند؛ از ستون «تحویل‌شده» کنار رفته‌اند. */
   awaiting_cheque_total: number;

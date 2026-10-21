@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
 import { IconArrowLeft, IconCheck, IconInfo, IconWallet } from "@/components/shop/icons";
+import { PriceListTable } from "@/components/shop/price-list-table";
 import { Alert } from "@/components/ui/alert";
 import { MoneyInput } from "@/components/ui/money-input";
 import { errorMessage } from "@/lib/api/errors";
@@ -14,7 +15,7 @@ import { toPersianDigits } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
 /**
- * شرایط خرید چکی.
+ * شرایط خرید اعتباری.
  *
  * **این صفحه برای کسی است که هنوز نمی‌تواند چکی بخرد.** سقف چک از پله‌ای
  * می‌آید که مشتری رویش ایستاده، و آن پله از امتیاز خرید. تا پیش از این،
@@ -38,8 +39,8 @@ export default function ChequeTermsPage() {
       <Breadcrumbs
         trail={[
           { label: "خانه", href: "/" },
-          { label: "خرید چکی", href: "/cheque" },
-          { label: "شرایط خرید چکی" },
+          { label: "خرید اعتباری", href: "/cheque" },
+          { label: "شرایط خرید اعتباری" },
         ]}
       />
 
@@ -48,7 +49,7 @@ export default function ChequeTermsPage() {
           <IconWallet className="size-3.5" />
           خرید اعتباری
         </span>
-        <h1 className="text-xl font-bold sm:text-2xl">شرایط خرید چکی</h1>
+        <h1 className="text-xl font-bold sm:text-2xl">شرایط خرید اعتباری</h1>
         <p className="max-w-2xl text-sm leading-7 text-white/85">
           هر خرید امتیاز می‌آورد، امتیاز شما را روی پله‌ها بالا می‌برد، و هر پله سقف چک
           بالاتری دارد. این صفحه نشان می‌دهد پله‌ها کجا هستند و تا پلهٔ بعد چقدر مانده.
@@ -62,6 +63,27 @@ export default function ChequeTermsPage() {
       ) : terms.data === undefined ? null : (
         <TermsBody terms={terms.data} />
       )}
+
+      {/* قیمت کالاهای چکی به‌صورت ماهانه؛ جدول کامل در «لیست کالا» است. */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold">لیست قیمت کالاهای خرید اعتباری</h2>
+            <p className="text-ink-muted text-sm">
+              قیمت نقد و قیمت چکی یک‌ماهه، دوماهه، سه‌ماهه و بیشتر.
+            </p>
+          </div>
+          <Link
+            href="/price-list"
+            className="text-brand-fg inline-flex items-center gap-1.5 text-sm font-bold transition hover:gap-2.5"
+          >
+            لیست کامل کالاها
+            <IconArrowLeft className="size-3.5" />
+          </Link>
+        </div>
+
+        <PriceListTable onlyCheque compact perPage={20} />
+      </section>
     </div>
   );
 }
@@ -70,7 +92,7 @@ function TermsBody({ terms }: { terms: ChequeTerms }) {
   const levels = terms.levels;
   const me = terms.me;
 
-  // پله‌های بدون سقف چک، پلهٔ خرید چکی نیستند؛ نردبان را از آنجا شروع
+  // پله‌های بدون سقف چک، پلهٔ خرید اعتباری نیستند؛ نردبان را از آنجا شروع
   // می‌کنیم که عدد معنا پیدا می‌کند.
   const ladder = levels.filter((one) => one.cheque_limit_rial > 0);
   const ceiling = Math.max(...ladder.map((one) => one.cheque_limit_rial), 1);
@@ -80,9 +102,9 @@ function TermsBody({ terms }: { terms: ChequeTerms }) {
       {me === null ? <GuestNote /> : <MyStanding me={me} />}
 
       {ladder.length === 0 ? (
-        <Alert tone="info" title="هنوز پله‌ای برای خرید چکی تعریف نشده">
+        <Alert tone="info" title="هنوز پله‌ای برای خرید اعتباری تعریف نشده">
           <p className="leading-7">
-            برای اطلاع از شرایط خرید چکی با پشتیبانی تماس بگیرید.
+            برای اطلاع از شرایط خرید اعتباری با پشتیبانی تماس بگیرید.
           </p>
         </Alert>
       ) : (
@@ -136,12 +158,12 @@ function MyStanding({ me }: { me: NonNullable<ChequeTerms["me"]> }) {
           {me.eligible ? (
             <>
               <IconCheck className="size-3.5" />
-              خرید چکی فعال است
+              خرید اعتباری فعال است
             </>
           ) : (
             <>
               <IconInfo className="size-3.5" />
-              {me.reason_label ?? "خرید چکی فعال نیست"}
+              {me.reason_label ?? "خرید اعتباری فعال نیست"}
             </>
           )}
         </span>
@@ -200,7 +222,8 @@ function MyStanding({ me }: { me: NonNullable<ChequeTerms["me"]> }) {
 
         {!me.group_allows_cheque && (
           <p className="text-ink-muted">
-            خرید چکی برای گروه مشتری شما فعال نیست. برای بررسی، با پشتیبانی تماس بگیرید.
+            خرید اعتباری برای گروه مشتری شما فعال نیست. برای بررسی، با پشتیبانی تماس
+            بگیرید.
           </p>
         )}
       </div>
@@ -284,7 +307,7 @@ function Ladder({
   return (
     <section className="glass-card space-y-5 rounded-4xl p-6 sm:p-7">
       <div className="space-y-1">
-        <h2 className="text-lg font-bold">پله‌های خرید چکی</h2>
+        <h2 className="text-lg font-bold">پله‌های خرید اعتباری</h2>
         <p className="text-ink-muted text-sm leading-7">
           هر پله با مجموع خرید شما باز می‌شود. مبلغ‌های زیر، مجموع خرید لازم برای رسیدن به
           آن پله است — نه خرید یک‌باره.
@@ -466,7 +489,7 @@ function Calculator({
 
                 {reached === null || reached.cheque_limit_rial === 0 ? (
                   <p className="text-ink-muted">
-                    این مبلغ هنوز به پلهٔ خرید چکی نمی‌رسد.
+                    این مبلغ هنوز به پلهٔ خرید اعتباری نمی‌رسد.
                   </p>
                 ) : (
                   <p>
@@ -521,12 +544,12 @@ function Rules() {
       body: "با تسویه شدن هر چک، همان مبلغ دوباره از سقف آزاد می‌شود.",
     },
     {
-      title: "چک برگشتی، خرید چکی را می‌بندد",
-      body: "تا تسویه نشدنِ چک برگشتی، امکان خرید چکی و دیدن قیمت‌های چکی غیرفعال می‌ماند.",
+      title: "چک برگشتی، خرید اعتباری را می‌بندد",
+      body: "تا تسویه نشدنِ چک برگشتی، امکان خرید اعتباری و دیدن قیمت‌های چکی غیرفعال می‌ماند.",
     },
     {
       title: "گروه مشتری هم باید اجازه بدهد",
-      body: "حتی با امتیاز کافی، اگر گروه مشتری شما خرید چکی نداشته باشد این امکان فعال نمی‌شود. برای بررسی با پشتیبانی تماس بگیرید.",
+      body: "حتی با امتیاز کافی، اگر گروه مشتری شما خرید اعتباری نداشته باشد این امکان فعال نمی‌شود. برای بررسی با پشتیبانی تماس بگیرید.",
     },
   ];
 

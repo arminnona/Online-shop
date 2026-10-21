@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Identity\Permissions;
 use App\Domain\Payments\ChequeStatus;
 use App\Domain\Payments\PaymentDocument;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Payments\RecordPayment;
+use App\Domain\Payments\ReviewChequeStep;
 use App\Domain\Payments\ReviewPayment;
 use App\Domain\Payments\UpdateBouncedAt;
 use App\Domain\Payments\UpdateChequeStatus;
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PaymentRequest;
+use App\Http\Resources\ChequeReviewPayload;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ApiResponse;
@@ -40,6 +44,7 @@ class PaymentController extends Controller
         private readonly UpdateChequeStatus $updateChequeStatus,
         private readonly UpdateBouncedAt $updateBouncedAt,
         private readonly PaymentDocument $documents,
+        private readonly ReviewChequeStep $reviewChequeStep,
     ) {}
 
     /** فیش یا تصویر چک — فقط با دسترسی `payments.view` (مسیر در routes). */
@@ -105,6 +110,8 @@ class PaymentController extends Controller
                     'cheque_due_date' => $payment->cheque_due_date?->toDateString(),
                     'bounced_at' => $payment->bounced_at?->toIso8601String(),
                     'cheque_number' => $payment->cheque_number,
+                    'cheque_stage' => $payment->method === PaymentMethod::Cheque ? ChequeReviewPayload::stage($payment) : null,
+                    'cheque_stage_label' => $payment->method === PaymentMethod::Cheque ? ChequeReviewPayload::stageLabel($payment) : null,
 
                     'reject_reason' => $payment->reject_reason,
                 ]),
@@ -125,11 +132,19 @@ class PaymentController extends Controller
      */
     public function store(PaymentRequest $request, Order $order): JsonResponse
     {
+        // سررسید دورتر از مدت سفارش (ادامهٔ سفارش ناتمام مشتری) فقط با دسترسی جدا.
+        $exceed = $request->boolean('exceed');
+
+        if ($exceed && ! (bool) $request->user()?->can(Permissions::ORDERS_EXCEED_LIMITS)) {
+            throw ApiException::forbidden('برای عبور از حد استاندارد چک دسترسی ندارید.');
+        }
+
         $payment = ($this->recordPayment)(
             order: $order,
             method: $request->paymentMethod(),
             data: $request->paymentData(),
             userId: $request->user()?->id,
+            exceed: $exceed,
         );
 
         return ApiResponse::created(['payment' => ['id' => $payment->id]]);
@@ -151,6 +166,35 @@ class PaymentController extends Controller
         ]);
 
         $payment = $this->reviewPayment->reject($payment, $validated['reason'], $request->user()?->id);
+
+        return ApiResponse::ok(['payment' => $this->payload($payment)]);
+    }
+
+    /**
+     * یک قدم از مراحل بررسی چک: تأیید مرحله‌ی بعد یا رد.
+     *
+     * دسترسی به مرحله بستگی دارد: «تأیید صیادی» `cheques.verify_sayad`
+     * می‌خواهد و بقیه `payments.review` (`ChequeStep::permission`).
+     */
+    public function chequeStep(Request $request, Payment $payment): JsonResponse
+    {
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in(['approve', 'reject'])],
+            'reason' => ['required_if:decision,reject', 'nullable', 'string', 'min:3', 'max:500'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'reason.required_if' => 'دلیل رد چک را بنویسید.',
+        ]);
+
+        $step = ReviewChequeStep::pendingStep($payment);
+
+        if ($step !== null && ! (bool) $request->user()?->can($step->permission())) {
+            throw ApiException::forbidden(sprintf('برای «%s» دسترسی ندارید.', $step->actionLabel()));
+        }
+
+        $payment = $validated['decision'] === 'approve'
+            ? $this->reviewChequeStep->approve($payment, $request->user()?->id, $validated['note'] ?? null)
+            : $this->reviewChequeStep->reject($payment, (string) $validated['reason'], $request->user()?->id);
 
         return ApiResponse::ok(['payment' => $this->payload($payment)]);
     }
@@ -213,6 +257,9 @@ class PaymentController extends Controller
             'cheque_status_label' => $payment->cheque_status?->label(),
             'bounced_at' => $payment->bounced_at?->toIso8601String(),
             'reject_reason' => $payment->reject_reason,
+            'review' => $payment->method === PaymentMethod::Cheque
+                ? ChequeReviewPayload::for($payment, false, request()->user())
+                : null,
 
             // مبلغ پرداخت‌شده سفارش با هر تصمیم عوض می‌شود؛ پنل باید
             // بدون درخواست دوم عدد تازه را ببیند.

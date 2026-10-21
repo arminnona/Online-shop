@@ -186,9 +186,11 @@ final class PayOutstanding
     }
 
     /**
+     * عمومی است چون چک‌های صفحهٔ پرداخت (`SubmitCheques`) هم عکس دارند.
+     *
      * @param  list<string>  $written  مسیرهای نوشته‌شده، برای پاک‌سازی هنگام خطا
      */
-    private function attachDocument(Payment $payment, UploadedFile $document, array &$written): void
+    public function attachDocument(Payment $payment, UploadedFile $document, array &$written): void
     {
         // ImageStore روی دیسک عمومی می‌نویسد؛ فایل (و بندانگشتی‌اش) فوراً
         // به دیسک خصوصی می‌رود و از عمومی پاک می‌شود.

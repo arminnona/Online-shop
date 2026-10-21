@@ -7,6 +7,7 @@ namespace App\Domain\Pricing;
 use App\Models\CustomerGroup;
 use App\Models\Festival;
 use App\Models\PriceRow;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -31,19 +32,23 @@ use Illuminate\Support\Collection;
  *   • قیمت پایه همیشه یک گزینه است. وگرنه کالایی که فقط پله‌های گران‌تر
  *     دارد، گران‌تر از قیمت پایه فروخته می‌شد.
  *
- * **قیمت چکی** (`PaymentType::Cheque`) همان قاعده را جدا روی ردیف‌های چکی
- * اجرا می‌کند، با سه فرق:
+ * **قیمت چکی** (`PaymentType::Cheque`) از قیمت نقد ساخته می‌شود:
  *
- *   • گزینه‌ها: قیمت پایه چکی کالا + پله چکی گروه (سقوط به گروه پیش‌فرض
- *     مستقل از ردیف‌های نقدی، فقط میان ردیف‌های چکی).
- *   • جشنواره **اعمال نمی‌شود** و با قیمت چکی مقایسه هم نمی‌شود.
- *   • اگر کالا هیچ قیمت چکی‌ای نداشته باشد نتیجه `null` است («در دسترس
- *     نیست»). هرگز بی‌صدا به قیمت نقدی برنمی‌گردد.
+ *   قیمت چکی = قیمت نقد × (۱ + درصدِ طرح چک در آن روز)
  *
- * @see docs/SPEC.md بخش ۶ و ۷ — docs/LOYALTY_PLAN.md فاز ۲
+ *   • «قیمت نقد» همان پله‌ی گروه یا قیمت پایه است، **بدون جشنواره**:
+ *     جشنواره فقط روی خرید نقدی است.
+ *   • روز پیش‌فرض، سقف مدت طرح است؛ سبد روز هر ردیف را خودش می‌دهد
+ *     (رأس — `ChequeTerms`).
+ *   • اگر کالا طرح چک نداشته باشد نتیجه `null` است («در دسترس نیست»).
+ *     هرگز بی‌صدا به قیمت نقدی برنمی‌گردد.
+ *
+ * @see docs/SPEC.md بخش ۶ و ۷ — docs/CHEQUE_PLAN.md
  */
 final class ResolvePrice
 {
+    public function __construct(private readonly Settings $settings) {}
+
     /**
      * گروه پیش‌فرض، یک بار در هر نمونه.
      *
@@ -57,6 +62,9 @@ final class ResolvePrice
      * @param  int|null  $groupId  گروه مشتری؛ null یعنی مهمان → گروه پیش‌فرض
      * @param  int  $qty  تعداد خرید، برای انتخاب پله
      * @param  PaymentType  $paymentType  نوع قیمت؛ پیش‌فرض نقدی، تا همه فراخوان‌های قبلی همان رفتار را داشته باشند
+     * @param  int|null  $chequeDays  روزِ قیمت چکی؛ null یعنی سقف مدت طرح
+     * @param  float  $coverage  سهمی از سود چک که گرفته می‌شود (`ChequePlan::unitPrice`)
+     * @param  float|null  $percentOverride  درصد افزودهٔ ثابت به‌جای طرح کالا (ثبت سفارش برای مشتری)؛ null یعنی طرح
      * @return ($paymentType is PaymentType::Cash ? ResolvedPrice : ResolvedPrice|null)
      */
     public function for(
@@ -64,9 +72,12 @@ final class ResolvePrice
         ?int $groupId,
         int $qty = 1,
         PaymentType $paymentType = PaymentType::Cash,
+        ?int $chequeDays = null,
+        float $coverage = 1.0,
+        ?float $percentOverride = null,
     ): ?ResolvedPrice {
         if ($paymentType === PaymentType::Cheque) {
-            return $this->forCheque($item, $groupId, $qty);
+            return $this->forCheque($item, $groupId, $qty, $chequeDays, $coverage, $percentOverride);
         }
 
         /** @var int $basePrice */
@@ -104,51 +115,60 @@ final class ResolvePrice
         );
     }
 
-    /**
-     * قیمت چکی؛ `null` یعنی این کالا برای این گروه و تعداد قیمت چکی ندارد.
-     *
-     * گزینه‌ها دو تا هستند: قیمت پایه چکی کالا و پله چکی گروه. کمترین
-     * برنده است و مدت چکِ همان گزینه برنده می‌ماند (مدت هر قیمت با خود
-     * آن قیمت می‌آید، نه کمترین مدت میان گزینه‌ها).
-     */
-    private function forCheque(Model $item, ?int $groupId, int $qty): ?ResolvedPrice
+    /** طرح چک این کالا؛ null یعنی با چک فروخته نمی‌شود. */
+    public function chequePlan(Model $item): ?ChequePlan
     {
-        /** @var int|null $basePrice */
-        $basePrice = $item->getAttribute('base_cheque_price_rial');
-        /** @var int|null $baseDays */
-        $baseDays = $item->getAttribute('base_cheque_max_days');
+        return ChequePlan::for($item, $this->settings);
+    }
 
-        /** @var array<string, array{price: int, days: int|null}> $candidates */
-        $candidates = [];
+    /**
+     * قیمت نقدیِ پایه‌ی قیمت چکی: کمترینِ قیمت پایه و پله‌ی گروه، بدون
+     * جشنواره.
+     */
+    public function chequeBase(Model $item, ?int $groupId, int $qty): ResolvedPrice
+    {
+        /** @var int $basePrice */
+        $basePrice = $item->getAttribute('base_price_rial');
 
-        if ($basePrice !== null) {
-            $candidates[PriceSource::Base->value] = ['price' => $basePrice, 'days' => $baseDays];
+        $tier = $this->tierPrice($item, $groupId, $qty, PaymentType::Cash);
+
+        if ($tier !== null && $tier['price'] < $basePrice) {
+            return ResolvedPrice::make($tier['price'], $basePrice, $tier['source']);
         }
 
-        $tier = $this->tierPrice($item, $groupId, $qty, PaymentType::Cheque);
+        return ResolvedPrice::make($basePrice, $basePrice, PriceSource::Base);
+    }
 
-        if ($tier !== null) {
-            $candidates[$tier['source']->value] = ['price' => $tier['price'], 'days' => $tier['days']];
-        }
+    /**
+     * قیمت چکی؛ `null` یعنی این کالا طرح چک ندارد.
+     *
+     * قیمت خط‌خورده‌ای ندارد (`basePriceRial` همان قیمت چکی است): مقایسه‌ی
+     * قیمت چکی با قیمت پایه‌ی نقدی، «تخفیف» منفی نشان می‌داد.
+     */
+    private function forCheque(Model $item, ?int $groupId, int $qty, ?int $days, float $coverage, ?float $percentOverride = null): ?ResolvedPrice
+    {
+        $plan = $this->chequePlan($item);
 
-        if ($candidates === []) {
+        if ($plan === null) {
             return null;
         }
 
-        // مثل نقدی: با قیمت برابر، گزینه زودتر (پایه) می‌ماند (مرتب‌سازی پایدار است).
-        uasort($candidates, static fn (array $a, array $b): int => $a['price'] <=> $b['price']);
-
-        /** @var string $winningSource */
-        $winningSource = array_key_first($candidates);
-        $winner = $candidates[$winningSource];
+        $days = $days === null ? $plan->maxDays() : max(0, min($plan->maxDays(), $days));
+        $cash = $this->chequeBase($item, $groupId, $qty);
+        $percent = ($percentOverride === null ? $plan->percentAt($days) : max(0.0, $percentOverride))
+            * max(0.0, min(1.0, $coverage));
+        $unit = ChequePlan::unitPrice($cash->unitPriceRial, $percent);
 
         return ResolvedPrice::make(
-            unitPriceRial: $winner['price'],
-            // قیمت پایه چکی برای خط‌زدن؛ بدون آن، چیزی خط نمی‌خورد.
-            basePriceRial: $basePrice ?? $winner['price'],
-            source: PriceSource::from($winningSource),
+            unitPriceRial: $unit,
+            basePriceRial: $unit,
+            source: $cash->source,
             paymentType: PaymentType::Cheque,
-            maxChequeDays: $winner['days'],
+            maxChequeDays: $plan->maxDays(),
+            chequeDays: $days,
+            chequePercent: $percent,
+            cashUnitRial: $cash->unitPriceRial,
+            chequeStep: $plan->step,
         );
     }
 

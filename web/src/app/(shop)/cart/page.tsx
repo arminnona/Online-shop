@@ -7,13 +7,19 @@ import {
   IconArrowLeft,
   IconBasket,
   IconShield,
+  IconTrash,
   IconTruck,
   IconWallet,
 } from "@/components/shop/icons";
 import {
+  chequeAvailability,
   PaymentModeSwitch,
   useEffectivePaymentMode,
 } from "@/components/shop/payment-mode-switch";
+import {
+  CartChequePlanner,
+  useCartChequeAt,
+} from "@/components/shop/cheque/cart-cheque-planner";
 import { ChequePriceLine, Price } from "@/components/shop/price";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
@@ -96,11 +102,20 @@ export default function CartPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
-        <ul className="space-y-3">
-          {lines.map((line) => (
-            <Row key={line.id} line={line} onError={() => void cart.refetch()} />
-          ))}
-        </ul>
+        {/*
+          کالاها، نوع پرداخت و برنامهٔ چک **در یک کارت**‌اند: جدا از هم،
+          سبد مثل چند صفحهٔ بی‌ربط دیده می‌شد. ترتیب هم ترتیب تصمیم است:
+          کالا ← نقدی یا چکی ← (اگر چکی) مدت.
+        */}
+        <div className="glass-card divide-line divide-y overflow-hidden rounded-3xl">
+          <ul className="divide-line divide-y">
+            {lines.map((line) => (
+              <Row key={line.id} line={line} onError={() => void cart.refetch()} />
+            ))}
+          </ul>
+
+          {user !== null && <PaymentSection cheque={cheque} />}
+        </div>
 
         {totals !== undefined && (
           <Summary totals={totals} cheque={cheque} signedIn={user !== null} />
@@ -176,12 +191,7 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
   const error = update.error ?? remove.error;
 
   return (
-    <li
-      className={cn(
-        "glass-card space-y-3 rounded-3xl p-3.5",
-        line.problem !== null && "border-amber-300 dark:border-amber-800",
-      )}
-    >
+    <li className={cn("space-y-3 p-4", line.problem !== null && "bg-amber-500/5")}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <Link
@@ -191,7 +201,6 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
           >
             {line.name}
           </Link>
-
           {line.price_source_label !== "" && (
             <span className="pill bg-page-tint text-ink-muted">
               {line.price_source_label}
@@ -217,15 +226,28 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <span className="border-line bg-surface/60 flex h-10 items-center rounded-2xl border">
-          <button
-            type="button"
-            className="hover:bg-page-tint h-full rounded-s-2xl px-3 disabled:opacity-40"
-            aria-label="کمتر"
-            disabled={busy || line.qty <= 1}
-            onClick={() => setQty(line.qty - 1)}
-          >
-            −
-          </button>
+          {/* تعداد ۱ که برسد، «−» تبدیل به سطل قرمز می‌شود و ردیف را حذف می‌کند. */}
+          {line.qty <= 1 ? (
+            <button
+              type="button"
+              className="h-full rounded-s-2xl px-3 text-rose-600 hover:bg-rose-500/10 disabled:opacity-40 dark:text-rose-400"
+              aria-label="حذف از سبد"
+              disabled={busy}
+              onClick={() => remove.mutate(line.id, { onError })}
+            >
+              <IconTrash className="size-4.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hover:bg-page-tint h-full rounded-s-2xl px-3 disabled:opacity-40"
+              aria-label="کمتر"
+              disabled={busy}
+              onClick={() => setQty(line.qty - 1)}
+            >
+              −
+            </button>
+          )}
 
           <input
             inputMode="numeric"
@@ -266,15 +288,6 @@ function Row({ line, onError }: { line: CartLine; onError: () => void }) {
         <span className="ms-auto text-sm font-bold" data-numeric>
           <Money rial={line.gross_rial} />
         </span>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => remove.mutate(line.id, { onError })}
-        >
-          حذف
-        </Button>
       </div>
 
       {/* دلیل را سرور نوشته؛ فرانت قاعده را تکرار نمی‌کند. */}
@@ -301,15 +314,15 @@ function Summary({
   signedIn: boolean;
 }) {
   const [mode] = useEffectivePaymentMode(cheque);
-  const chequeTotal = mode === "cheque" ? (cheque?.cheque_total_rial ?? null) : null;
+  const atTerm = useCartChequeAt(cheque);
+  const chequeTotal =
+    mode === "cheque" ? (atTerm?.totalRial ?? cheque?.cheque_total_rial ?? null) : null;
 
   const blocked =
     totals.below_minimum || totals.items_gross_rial === 0 || totals.has_problem;
 
   return (
     <aside className="space-y-3 lg:sticky lg:top-40">
-      {signedIn && <PaymentModeSwitch cheque={cheque} />}
-
       <div className="glass-card bg-brand-tint border-brand-line space-y-3 rounded-3xl p-4">
         <h2 className="font-bold">جمع سفارش</h2>
 
@@ -348,8 +361,8 @@ function Summary({
 
         {chequeTotal !== null && (
           <p className="text-ink-muted text-xs leading-6">
-            در خرید چکی، کل سفارش با قیمت چکی حساب می‌شود؛ ردیف‌های بالا قیمت نقدی‌اند.
-            سهم چکی را در مرحله بعد انتخاب می‌کنید.
+            در خرید اعتباری، کل سفارش با قیمت چکیِ مدت انتخابی حساب می‌شود؛ ردیف‌های بالا
+            قیمت نقدی‌اند. چک‌ها را در مرحله بعد ثبت می‌کنید.
           </p>
         )}
 
@@ -397,6 +410,31 @@ function Summary({
         ))}
       </ul>
     </aside>
+  );
+}
+
+/**
+ * نوع پرداخت و، اگر «چکی» انتخاب شده و ممکن است، برنامهٔ چک؛ هر دو بدون
+ * قاب، چون داخل کارت سبد می‌نشینند.
+ */
+function PaymentSection({ cheque }: { cheque: ChequeQuote | null }) {
+  const [mode] = useEffectivePaymentMode(cheque);
+  const { visible } = chequeAvailability(cheque);
+
+  if (!visible && !(mode === "cheque" && cheque !== null)) return null;
+
+  return (
+    <>
+      <div className="p-4">
+        <PaymentModeSwitch cheque={cheque} bare />
+      </div>
+
+      {mode === "cheque" && cheque !== null && (
+        <div>
+          <CartChequePlanner cheque={cheque} bare />
+        </div>
+      )}
+    </>
   );
 }
 

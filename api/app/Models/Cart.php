@@ -44,7 +44,9 @@ class Cart extends Model
      */
     public function items(): HasMany
     {
-        return $this->hasMany(CartItem::class);
+        // ترتیب صریح: بدون `ORDER BY` پایگاه داده ردیف‌ها را به ترتیب فیزیکی
+        // می‌دهد و هر `UPDATE` (تغییر تعداد) ردیف را به انتهای فهرست می‌برد.
+        return $this->hasMany(CartItem::class)->orderBy('id');
     }
 
     /**

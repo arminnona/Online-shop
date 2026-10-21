@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Account;
 
+use App\Domain\Ordering\CartItemRules;
+use App\Domain\Ordering\CartSession;
 use App\Domain\Ordering\InvoicePdf;
 use App\Domain\Payments\PayBatch;
 use App\Domain\Payments\PaymentDocument;
@@ -44,6 +46,8 @@ class OrderController extends Controller
         private readonly InvoicePdf $invoicePdf,
         private readonly PaymentDocument $documents,
         private readonly PayBatch $payBatch,
+        private readonly CartSession $session,
+        private readonly CartItemRules $rules,
     ) {}
 
     /** فیش پرداختِ یکی از سفارش‌های خودِ مشتری. */
@@ -163,6 +167,46 @@ class OrderController extends Controller
             'status' => $payment->status->value,
             'status_label' => $payment->status->label(),
         ];
+    }
+
+    /**
+     * سفارش مجدد: اقلام این سفارش به سبد مشتری اضافه می‌شود (جمع با آنچه هست).
+     *
+     * قیمت و موجودی از نو سنجیده می‌شود (سبد همیشه زنده قیمت می‌خورد)؛ کالایی که
+     * دیگر فروخته نمی‌شود یا واحدش حذف شده، رد می‌شود و با دلیلش برمی‌گردد تا
+     * مشتری بداند چه چیزی نیامد. چیزی ثبت نمی‌شود؛ مشتری سبد را می‌بیند و خودش
+     * سفارش را نهایی می‌کند.
+     */
+    public function reorder(Request $request, Order $order): JsonResponse
+    {
+        $customer = $this->customer($request);
+        $order = $this->ownOrder($request, $order);
+        $order->loadMissing('lines');
+
+        $cart = $this->session->open($customer, null)['cart'];
+
+        $added = 0;
+        $skipped = [];
+
+        foreach ($order->lines as $line) {
+            try {
+                $item = $this->rules->item((string) $line->item_type, (int) $line->item_id);
+                $unitId = $this->rules->unitId($item, $line->unit_id);
+
+                $this->session->addItem($cart, $item->getMorphClass(), (int) $item->getKey(), $unitId, (int) $line->qty);
+                $added++;
+            } catch (ApiException $exception) {
+                $skipped[] = ['name' => $line->item_name, 'reason' => $exception->getMessage()];
+            }
+        }
+
+        $cart->touchActivity();
+
+        return ApiResponse::ok([
+            'added' => $added,
+            'skipped' => $skipped,
+            'cart_items' => $cart->items()->count(),
+        ]);
     }
 
     /** فاکتور یا پیش‌فاکتور همین سفارش. */

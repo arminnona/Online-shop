@@ -148,6 +148,10 @@ class ProductRequest extends FormRequest
             return false;
         }
 
+        if (ChequePlanRules::changes($this, $product)) {
+            return false;
+        }
+
         // قیمت پایه چکی هم قیمت است: تغییرش prices.edit می‌خواهد.
         foreach (['base_cheque_price_rial', 'base_cheque_max_days'] as $field) {
             if (! $this->has($field)) {
@@ -228,6 +232,7 @@ class ProductRequest extends FormRequest
             // قیمت پایه چکی و مدتش با هم می‌آیند یا هر دو خالی‌اند (در `after`).
             'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            ...ChequePlanRules::rules(),
 
             'allocation_strategy' => ['nullable', Rule::enum(AllocationStrategyType::class)],
             'reserved_for_packages' => ['nullable', 'integer', 'min:0', 'max:999999'],
@@ -294,6 +299,8 @@ class ProductRequest extends FormRequest
                 }
 
                 $this->checkChequeBasePair($validator);
+                $current = $this->route('product');
+                ChequePlanRules::after($this, $validator, $current instanceof Product ? $current : null);
 
                 // یک واحد نمی‌تواند دو بار در فهرست واحدهای فروش بیاید.
                 $unitIds = array_column($this->input('sales_units') ?? [], 'unit_id');
@@ -441,6 +448,8 @@ class ProductRequest extends FormRequest
 
         // فیلد نافرستاده نباید مقدار قبلی را پاک کند: فرم فقط بخشی از
         // ستون‌ها را می‌فرستد و بقیه دست‌نخورده می‌مانند.
+        $data = ChequePlanRules::normalize($data);
+
         return array_filter(
             $data,
             fn (string $key): bool => $this->has($key) || in_array($key, ['slug'], true),

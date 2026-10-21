@@ -1,10 +1,12 @@
 "use client";
 
+import { ChequeBadge } from "@/components/shop/cheque-badge";
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
-import { BuyBox, MobileBuyBar } from "@/components/shop/buy-box";
+import { BuyBox } from "@/components/shop/buy-box";
 import { Gallery } from "@/components/shop/gallery";
 import { IconHeadset, IconShield, IconStar, IconTruck } from "@/components/shop/icons";
 import { LikeButton } from "@/components/shop/like-button";
@@ -172,6 +174,10 @@ export function ProductView({
               {item.name}
             </h1>
 
+            {item.cheque_available === true && (
+              <ChequeBadge days={item.cheque_price?.max_cheque_days} />
+            )}
+
             <LikeButton
               productId={item.id}
               productSlug={item.slug}
@@ -286,6 +292,7 @@ export function ProductView({
               remainingThisMonth={item.limits.remaining_this_month}
               priceTiers={item.price_tiers}
               chequePrice={item.cheque_price ?? null}
+              chequeCanBuy={item.cheque_can_buy ?? true}
             />
 
             <TrustStrip />
@@ -304,13 +311,6 @@ export function ProductView({
           excludeId={item.id}
         />
       )}
-
-      <MobileBuyBar
-        unitPriceRial={item.unit_price_rial}
-        compareAtRial={item.compare_at_rial}
-        isAvailable={item.is_available}
-        chequePrice={item.cheque_price ?? null}
-      />
     </div>
   );
 }

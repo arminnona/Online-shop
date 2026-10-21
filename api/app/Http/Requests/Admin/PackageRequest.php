@@ -85,6 +85,10 @@ class PackageRequest extends FormRequest
             }
         }
 
+        if (ChequePlanRules::changes($this, $package)) {
+            return false;
+        }
+
         // قیمت پایه چکی هم قیمت است: تغییرش prices.edit می‌خواهد.
         foreach (['base_cheque_price_rial', 'base_cheque_max_days'] as $field) {
             if (! $this->has($field)) {
@@ -148,6 +152,7 @@ class PackageRequest extends FormRequest
             // قیمت پایه چکی و مدتش با هم می‌آیند یا هر دو خالی‌اند (در `after`).
             'base_cheque_price_rial' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'base_cheque_max_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            ...ChequePlanRules::rules(),
 
             'share_mode' => ['nullable', Rule::enum(PackageShareMode::class)],
 
@@ -191,6 +196,8 @@ class PackageRequest extends FormRequest
                 }
 
                 $this->checkChequeBasePair($validator);
+                $current = $this->route('package');
+                ChequePlanRules::after($this, $validator, $current instanceof Package ? $current : null);
 
                 $items = $this->input('items');
 
@@ -322,6 +329,8 @@ class PackageRequest extends FormRequest
                 unset($data[$column]);
             }
         }
+
+        $data = ChequePlanRules::normalize($data);
 
         return array_filter(
             $data,

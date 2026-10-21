@@ -23,6 +23,7 @@ import {
   IconUser,
   IconWallet,
 } from "@/components/shop/icons";
+import { AdminSearch } from "@/components/admin/admin-search";
 import { TicketBell } from "@/components/admin/ticket-bell";
 import { BackLink } from "@/components/ui/back-link";
 import { UserMenu } from "@/components/admin/user-menu";
@@ -431,6 +432,8 @@ function AdminTopBar({ onToggleMenu }: { onToggleMenu: () => void }) {
       )}
 
       <div className="flex-1" />
+
+      <AdminSearch />
 
       {can("tickets.view") && <TicketBell />}
 

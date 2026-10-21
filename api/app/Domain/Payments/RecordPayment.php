@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Ordering\ChequeTerms;
 use App\Domain\Ordering\OrderStage;
 use App\Domain\Ordering\SpendCredit;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\OrderStageChange;
 use App\Models\Payment;
+use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -59,10 +61,11 @@ final class RecordPayment
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  bool  $exceed  کارمندِ دارای `orders.exceed_limits`: سررسید دورتر از مدت سفارش و رأس بیشتر خطا نیست
      */
-    public function __invoke(Order $order, PaymentMethod $method, array $data, ?int $userId = null): Payment
+    public function __invoke(Order $order, PaymentMethod $method, array $data, ?int $userId = null, bool $exceed = false): Payment
     {
-        return DB::transaction(function () use ($order, $method, $data, $userId): Payment {
+        return DB::transaction(function () use ($order, $method, $data, $userId, $exceed): Payment {
             $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $this->assertAcceptable($order, $method);
@@ -72,7 +75,7 @@ final class RecordPayment
 
             $this->assertWithinPayable($order, $amount);
             $this->assertWithinNonChequeCap($order, $method, $amount);
-            $this->assertChequeTerms($order, $method, $amount, $data);
+            $this->assertChequeTerms($order, $method, $amount, $data, $exceed);
             $this->assertSayadUnique($method, $data);
 
             if ($isCredit) {
@@ -100,12 +103,25 @@ final class RecordPayment
                 'cheque_status' => $method === PaymentMethod::Cheque
                     ? ChequeStatus::Received
                     : null,
+                // سفارشِ رأس‌دار: چک از مراحل بررسی می‌گذرد (`ReviewChequeStep`).
+                'cheque_step' => $method === PaymentMethod::Cheque && $order->cheque_term_days !== null
+                    ? ChequeStep::Submitted
+                    : null,
                 'media_id' => $data['media_id'] ?? null,
                 'note' => $data['note'] ?? null,
                 'created_by' => $userId,
                 'reviewed_by' => $isCredit ? $userId : null,
                 'reviewed_at' => $isCredit ? now() : null,
             ]);
+
+            if ($payment->cheque_step !== null) {
+                PaymentChequeEvent::query()->create([
+                    'payment_id' => $payment->id,
+                    'action' => 'submit',
+                    'step' => ChequeStep::Submitted,
+                    'user_id' => $userId,
+                ]);
+            }
 
             if ($isCredit) {
                 $this->reviewPayment->refreshOrderPaidAmount($order->id);
@@ -237,7 +253,7 @@ final class RecordPayment
      *
      * @param  array<string, mixed>  $data
      */
-    private function assertChequeTerms(Order $order, PaymentMethod $method, int $amount, array $data): void
+    private function assertChequeTerms(Order $order, PaymentMethod $method, int $amount, array $data, bool $exceed = false): void
     {
         if ($method !== PaymentMethod::Cheque) {
             return;
@@ -270,6 +286,11 @@ final class RecordPayment
             );
         }
 
+        if ($exceed) {
+            // سهم چکی و شناسه همچنان سنجیده می‌شوند؛ فقط تاریخ و رأس آزادند.
+            return;
+        }
+
         $latest = $order->placed_at->startOfDay()->addDays((int) $order->cheque_max_days);
 
         if (CarbonImmutable::parse($due)->startOfDay()->greaterThan($latest)) {
@@ -279,6 +300,69 @@ final class RecordPayment
                 ['cheque_due_date' => ['سررسید از مدت مجاز چک بیشتر است.']],
             );
         }
+
+        $this->assertWithinTerm($order, $amount, (string) $due);
+    }
+
+    /**
+     * رأس: با این چک، باقی‌مانده هنوز می‌تواند طوری بیاید که رأس همه‌ی چک‌ها از
+     * تاریخ تسویه سفارش دیرتر نشود؟ باقی‌مانده در بهترین حالت **امروز** می‌رسد.
+     *
+     * روزها از روز ثبت سفارش شمرده می‌شوند. سفارش‌های پیش از رأس (`cheque_term_days`
+     * خالی) فقط قاعده‌ی دورترین چک را دارند.
+     */
+    private function assertWithinTerm(Order $order, int $amount, string $due): void
+    {
+        if ($order->cheque_term_days === null) {
+            return;
+        }
+
+        $placed = CarbonImmutable::parse($order->placed_at)->startOfDay();
+        $dayOf = fn (CarbonImmutable|string $date): int => max(0, (int) $placed->diffInDays(CarbonImmutable::parse($date)->startOfDay(), false));
+
+        $existing = Payment::query()
+            ->where('order_id', $order->id)
+            ->where('method', PaymentMethod::Cheque)
+            ->where('status', '<>', PaymentStatus::Rejected->value)
+            ->get(['amount_rial', 'cheque_due_date']);
+
+        $moneyDays = $amount * $dayOf($due);
+        $used = $amount;
+
+        foreach ($existing as $cheque) {
+            $used += $cheque->amount_rial;
+            $moneyDays += $cheque->amount_rial * $dayOf((string) $cheque->cheque_due_date?->toDateString());
+        }
+
+        $remaining = max(0, $order->cheque_portion_rial - $used);
+        $moneyDays += $remaining * $dayOf(CarbonImmutable::now());
+
+        $budget = $order->cheque_portion_rial * $order->cheque_term_days;
+
+        if ($moneyDays <= $budget) {
+            return;
+        }
+
+        $window = ChequeTerms::nextWindow(
+            $order->cheque_portion_rial,
+            $order->cheque_term_days,
+            $existing->map(fn (Payment $p): array => ['amount' => $p->amount_rial, 'day' => $dayOf((string) $p->cheque_due_date?->toDateString())])->values()->all(),
+            (int) $order->cheque_max_days,
+        );
+
+        throw ApiException::unprocessable(
+            ErrorCode::VALIDATION_FAILED,
+            $window === null
+                ? 'جمع چک‌ها کامل است.'
+                : sprintf(
+                    'با این تاریخ، رأس چک‌ها از %d روز دیرتر می‌شود. اگر کل %s ریال باقی‌مانده را در یک چک بدهید، تاریخش حداکثر %s است.',
+                    $order->cheque_term_days,
+                    number_format($window['remaining']),
+                    $placed->addDays(max(0, $window['latest_day']))->toDateString(),
+                ),
+            ['cheque_due_date' => ['رأس چک‌ها از تاریخ تسویه دیرتر می‌شود.']],
+            ['next_window' => $window],
+        );
     }
 
     /**

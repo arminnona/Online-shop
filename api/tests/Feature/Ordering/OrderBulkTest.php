@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Identity\Roles;
 use App\Domain\Ordering\OrderStage;
+use App\Domain\Ordering\PostLabelPdf;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Settings;
@@ -107,27 +108,40 @@ it('refuses an export without any selection', function (): void {
     $this->postJson('/api/v1/admin/orders/export/unknown', ['ids' => [$this->order->id]])->assertNotFound();
 });
 
-it('renders the post label with the configured sender and recipient', function (): void {
+it('renders the post label with sender, recipient and the products inside', function (): void {
     app(Settings::class)->set('post.sender_name', 'شرکت آزمون');
+    app(Settings::class)->set('post.sender_website', 'example.com');
+    app(Settings::class)->set('post.shipping_method', 'ارسال رایگان (پست)');
+
     $this->order->update([
         'ship_to_name' => 'محمد محمدی',
         'ship_to_address' => 'تهران، خیابان آزمون',
         'ship_to_postal_code' => '1234567890',
     ]);
 
-    $html = view('post-labels', [
-        'sender' => ['name' => 'شرکت آزمون', 'address' => '', 'phone' => '', 'postal_code' => '', 'national_id' => ''],
-        'logo' => null,
-        'pages' => [[[
-            'number' => $this->order->number,
-            'name' => 'محمد محمدی',
-            'address' => 'تهران',
-            'postal_code' => '1234567890',
-            'phone' => '09120000000',
-        ]]],
-    ])->render();
+    $line = $this->order->lines()->firstOrFail();
+    $share = $line->shares()->firstOrFail();
 
-    expect($html)->toContain('شرکت آزمون')->toContain('محمد محمدی')->toContain('1234567890');
+    $html = app(PostLabelPdf::class)->html([$this->order->fresh()]);
+
+    expect($html)
+        ->toContain('شرکت آزمون')
+        ->toContain('محمد محمدی')
+        ->toContain('۱۲۳۴۵۶۷۸۹۰')
+        ->toContain('example.com')
+        ->toContain('ارسال رایگان (پست)')
+        ->toContain($line->item_name)
+        ->toContain('<barcode');
+
+    // پکیج: نام خودش نمی‌آید، اجزایش می‌آیند.
+    $line->update(['item_type' => 'package', 'item_name' => 'پکیج آزمون']);
+    $share->update(['product_name' => 'گاز استریل آزمون', 'qty' => 6]);
+
+    $html = app(PostLabelPdf::class)->html([$this->order->fresh()]);
+
+    expect($html)
+        ->not->toContain('پکیج آزمون')
+        ->toContain('گاز استریل آزمون تعداد:۶');
 });
 
 it('moves many orders at once and reports the ones that could not move', function (): void {

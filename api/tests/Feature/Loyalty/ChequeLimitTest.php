@@ -198,22 +198,37 @@ describe('eligibility', function (): void {
 
 describe('placing a cheque order', function (): void {
     it('prices every line at the cheque price and snapshots mode, portion and term', function (): void {
-        $order = ($this->placeCheque)(1_000_000);
+        $order = ($this->placeCheque)(2_400_000);
 
         expect($order->payment_mode)->toBe(PaymentType::Cheque)
-            ->and($order->cheque_portion_rial)->toBe(1_000_000)
+            ->and($order->cheque_portion_rial)->toBe(2_400_000)
             ->and($order->cheque_max_days)->toBe(60)
+            ->and($order->cheque_term_days)->toBe(60)
             ->and($order->total_rial)->toBe(2_400_000 + $order->shipping_rial)
             ->and($order->lines->every(fn ($l) => $l->price_type === PaymentType::Cheque))->toBeTrue()
-            ->and($order->lines->first()->unit_price_rial)->toBe(1_200_000);
+            ->and($order->lines->first()->unit_price_rial)->toBe(1_200_000)
+            ->and($order->lines->first()->cheque_days)->toBe(60)
+            ->and($order->lines->first()->cheque_percent)->toBe(20.0);
     });
 
-    it('takes the shortest cheque term across the lines', function (): void {
+    it('charges cheque interest only on the part the cheque portion covers', function (): void {
+        // ۲٫۴ میلیون چکی (۲ میلیون نقد + ۴۰۰ هزار سود)، سهم چک ۱ میلیون
+        $order = ($this->placeCheque)(1_000_000);
+
+        expect($order->cheque_portion_rial)->toBe(1_000_000)
+            ->and($order->total_rial)->toBeLessThan(2_400_000 + $order->shipping_rial)
+            ->and($order->total_rial)->toBeGreaterThan(2_000_000 + $order->shipping_rial)
+            ->and($order->lines->first()->cheque_percent)->toBeLessThan(20.0);
+    });
+
+    it('takes the longest cap for one cheque and the amount-weighted cap as the term', function (): void {
         $short = ($this->makeProduct)(1_500_000, 30);
 
-        $order = ($this->placeCheque)(1_000_000, items: [[$this->product, 1], [$short, 1]]);
+        // هر دو ۱ میلیون نقد: رأس (۶۰ + ۳۰) ÷ ۲ = ۴۵ روز
+        $order = ($this->placeCheque)(2_700_000, items: [[$this->product, 1], [$short, 1]]);
 
-        expect($order->cheque_max_days)->toBe(30)
+        expect($order->cheque_max_days)->toBe(60)
+            ->and($order->cheque_term_days)->toBe(45)
             ->and($order->items_gross_rial)->toBe(2_700_000);
     });
 
@@ -344,12 +359,13 @@ describe('automatic cheque portion', function (): void {
     });
 
     it('takes the available limit as the cheque portion and leaves the rest as cash', function (): void {
-        // ۱۰ عدد × ۱٫۲ میلیون = ۱۲ میلیون، سقف ۱۰ میلیون
+        // ۱۰ عدد × ۱٫۲ میلیون = ۱۲ میلیون، سقف ۱۰ میلیون. سود فقط روی
+        // ۱۰ از ۱۲ است: نقد ۱۰ میلیون + ۲ میلیون × ۱۰/۱۲ ≈ ۱۱٫۶۷ میلیون.
         $order = ($this->placeAuto)(items: [[$this->product, 10]]);
 
-        expect($order->total_rial)->toBe(12_000_000)
+        expect($order->total_rial)->toBe(11_666_670)
             ->and($order->cheque_portion_rial)->toBe(10_000_000)
-            ->and($order->cashPortionRial())->toBe(2_000_000)
+            ->and($order->cashPortionRial())->toBe(1_666_670)
             ->and($order->isChequeOnly())->toBeFalse();
     });
 
@@ -358,8 +374,9 @@ describe('automatic cheque portion', function (): void {
 
         $order = ($this->placeAuto)(items: [[$this->product, 5]]);
 
+        // ۶ میلیون چکی با سقف ۳ میلیون: نیمی از سود (۵ + ۰٫۵ = ۵٫۵ میلیون)
         expect($order->cheque_portion_rial)->toBe(3_000_000)
-            ->and($order->cashPortionRial())->toBe(3_000_000);
+            ->and($order->cashPortionRial())->toBe(2_500_000);
     });
 
     it('still rejects an explicit portion out of range', function (): void {
@@ -440,8 +457,8 @@ describe('exposure lifecycle', function (): void {
     it('counts the unwritten portion only up to the remaining debt', function (): void {
         $order = ($this->placeCheque)(1_000_000);
 
-        // سهم نقدی (۱٫۴ میلیون) پرداخت شد؛ سهم چکی هنوز ۱ میلیون است و برابر بدهی.
-        ($this->receipt)($order, 1_400_000);
+        // سهم نقدی پرداخت شد؛ سهم چکی هنوز ۱ میلیون است و برابر بدهی.
+        ($this->receipt)($order, $order->cashPortionRial());
         expect(app(ChequeExposure::class)->forOrder($order->fresh()))->toBe(
             min(1_000_000, $order->fresh()->outstandingRial()),
         );

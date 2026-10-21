@@ -6,10 +6,12 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Domain\Ordering\OrderStage;
 use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\ChequeStep;
 use App\Domain\Payments\PaymentDocument;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ChequeReviewPayload;
 use App\Models\Payment;
 use App\Support\ApiResponse;
 use Carbon\CarbonImmutable;
@@ -30,12 +32,14 @@ use Illuminate\Validation\Rule;
  *   • overdue: سررسیدش گذشته و هنوز نقد نشده
  *   • today / week (تا ۷ روز آینده) / later
  *   • bounced: برگشتی که بدهی‌اش هنوز مانده — پیگیری می‌خواهد
+ *   • review: چک‌هایی که هنوز از مراحل بررسی (مبلغ و تاریخ، صیادی، دریافت
+ *     اصل) نگذشته‌اند؛ بقیه‌ی دسته‌ها فقط چکِ «اصلش رسیده» را دارند.
  */
 class ChequeController extends Controller
 {
     private const TZ = 'Asia/Tehran';
 
-    private const BUCKETS = ['all', 'overdue', 'today', 'week', 'later', 'bounced'];
+    private const BUCKETS = ['review', 'all', 'overdue', 'today', 'week', 'later', 'bounced'];
 
     public function __construct(private readonly PaymentDocument $documents) {}
 
@@ -50,7 +54,7 @@ class ChequeController extends Controller
         $search = trim((string) ($validated['search'] ?? ''));
 
         $query = $this->bucketQuery($bucket)
-            ->with(['order.customer.user', 'order.payments', 'document']);
+            ->with(['order.customer.user', 'order.payments', 'document', 'chequeEvents.user']);
 
         if ($search !== '') {
             $term = '%'.$search.'%';
@@ -85,6 +89,14 @@ class ChequeController extends Controller
         $today = CarbonImmutable::now(self::TZ)->toDateString();
         $weekEnd = CarbonImmutable::now(self::TZ)->addDays(7)->toDateString();
 
+        if ($bucket === 'review') {
+            return Payment::query()
+                ->where('method', PaymentMethod::Cheque)
+                ->whereIn('cheque_step', [ChequeStep::Submitted->value, ChequeStep::TermsApproved->value, ChequeStep::SayadVerified->value])
+                ->where('status', '<>', PaymentStatus::Rejected->value)
+                ->whereHas('order', fn (Builder $order) => $order->whereNotIn('stage', [OrderStage::Cancelled->value]));
+        }
+
         if ($bucket === 'bounced') {
             return Payment::query()
                 ->where('method', PaymentMethod::Cheque)
@@ -97,7 +109,8 @@ class ChequeController extends Controller
         $query = Payment::query()
             ->where('method', PaymentMethod::Cheque)
             ->where('status', PaymentStatus::Approved)
-            ->whereIn('cheque_status', [ChequeStatus::Received->value, ChequeStatus::Deposited->value]);
+            ->whereIn('cheque_status', [ChequeStatus::Received->value, ChequeStatus::Deposited->value])
+            ->where(fn (Builder $q) => $q->whereNull('cheque_step')->orWhere('cheque_step', ChequeStep::Received->value));
 
         return match ($bucket) {
             'overdue' => $query->whereDate('cheque_due_date', '<', $today),
@@ -182,6 +195,9 @@ class ChequeController extends Controller
 
             'document_url' => $this->documents->url($payment, false),
             'document_thumb_url' => $this->documents->url($payment, false, true),
+
+            'status' => $payment->status->value,
+            'review' => ChequeReviewPayload::for($payment, false, request()->user()),
         ];
     }
 }

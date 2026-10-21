@@ -23,6 +23,28 @@ function Get-EnvValue([string]$key) {
 	return ($line.Line -split '=', 2)[1].Trim()
 }
 
+function Set-EnvValues([hashtable]$values) {
+	$text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '.env'))
+	foreach ($key in $values.Keys) {
+		$line = "$key=$($values[$key])"
+		if ($text -match "(?m)^$key=") {
+			$text = [regex]::Replace($text, "(?m)^$key=[^
+]*", $line.Replace('$', '$$'))
+		} else {
+			$text = $text.TrimEnd() + "`n$line`n"
+		}
+	}
+	[IO.File]::WriteAllText((Join-Path $PSScriptRoot '.env'), $text, (New-Object Text.UTF8Encoding($false)))
+}
+
+# آی‌پی این کامپیوتر در شبکهٔ خانه (وای‌فای یا کابل)، برای باز کردن سایت از گوشی.
+function Get-LanIp {
+	$candidates = Get-NetIPAddress -AddressFamily IPv4 |
+		Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' -or $_.IPAddress -match '^172\.(1[6-9]|2[0-9]|3[01])\.' } |
+		Where-Object { $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback|xray|VPN|TAP' }
+	return ($candidates | Select-Object -First 1).IPAddress
+}
+
 function Initialize-EnvFile {
 	if (-not (Test-Path .env)) {
 		Copy-Item .env.example .env
@@ -40,6 +62,48 @@ switch ($Task) {
 		Write-Host ''
 		Write-Host "فروشگاه:  http://localhost:$http"
 		Write-Host "API:       http://localhost:$api/api/v1/health"
+	}
+	# سایت را از گوشی (همان وای‌فای) باز کردنی می‌کند.
+	#
+	# سه چیز به «localhost» بسته است و از گوشی کار نمی‌کند: Caddy فقط به
+	# میزبان localhost جواب می‌دهد، آدرس تصویرها از APP_URL ساخته می‌شود
+	# (روی گوشی localhost یعنی خودِ گوشی)، و کوکی ورود روی APP_DOMAIN است.
+	# این دستور هر سه را روی آی‌پی فعلی می‌گذارد؛ با `lan-off` برمی‌گردد.
+	# اگر آی‌پی کامپیوتر عوض شد (مودم عوضش می‌کند)، دوباره `lan` بزنید.
+	'lan' {
+		Initialize-EnvFile
+		$ip = Get-LanIp
+		if ([string]::IsNullOrWhiteSpace($ip)) { throw 'آی‌پی شبکهٔ خانه پیدا نشد. به وای‌فای وصل هستید؟' }
+		$port = Get-EnvValue 'CADDY_HTTP_PORT'
+		Set-EnvValues @{
+			APP_DOMAIN               = $ip
+			APP_URL                  = "http://${ip}:$port"
+			# خالی: کوکی ورود به همان میزبانی بسته شود که سایت با آن باز شده،
+			# تا هم از گوشی (آی‌پی) و هم از کامپیوتر (localhost) بشود وارد شد.
+			SESSION_DOMAIN           = ''
+			CADDY_SITE_ADDRESS       = ':80'
+			# «میزبان همین درخواست»: فرانت و API پشت یک Caddy روی یک آدرس‌اند،
+			# پس هر آدرسی که سایت با آن باز شده (localhost، آی‌پی وای‌فای، آی‌پی
+			# هات‌اسپات آیفون) خودی است و با عوض شدن آی‌پی چیزی نمی‌شکند.
+			SANCTUM_STATEFUL_DOMAINS = "__SANCTUM_CURRENT_REQUEST_HOST__,localhost:$port,localhost:$(Get-EnvValue 'WEB_PORT'),localhost"
+		}
+		& docker @dc up -d
+		Write-Host ''
+		Write-Host "از گوشی (همان وای‌فای):  http://${ip}:$port"
+		Write-Host "روی همین کامپیوتر هم localhost کار می‌کند."
+	}
+	'lan-off' {
+		Initialize-EnvFile
+		$port = Get-EnvValue 'CADDY_HTTP_PORT'
+		Set-EnvValues @{
+			APP_DOMAIN               = 'localhost'
+			APP_URL                  = "http://localhost:$port"
+			SESSION_DOMAIN           = 'localhost'
+			CADDY_SITE_ADDRESS       = 'http://localhost'
+			SANCTUM_STATEFUL_DOMAINS = "localhost:$port,localhost:$(Get-EnvValue 'WEB_PORT'),localhost"
+		}
+		& docker @dc up -d
+		Write-Host "برگشت به: http://localhost:$port"
 	}
 	'down'    { & docker @dc down }
 	'restart' { & docker @dc restart }
@@ -86,6 +150,8 @@ switch ($Task) {
 		@(
 			'init      ساخت .env از .env.example',
 			'up        بالا آوردن سرویس‌ها در حالت dev',
+			'lan       باز کردن سایت از گوشی (همان وای‌فای)',
+			'lan-off   برگشت به localhost',
 			'down      خواباندن سرویس‌ها',
 			'restart   راه‌اندازی دوباره',
 			'logs [s]  لاگ زنده',

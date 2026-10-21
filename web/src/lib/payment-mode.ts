@@ -46,3 +46,33 @@ export function usePaymentMode(): [PaymentMode, (mode: PaymentMode) => void] {
 
   return [mode, set];
 }
+
+/*
+ | تاریخ تسویه (رأس) که مشتری در سبد روی نمودار انتخاب کرده؛ صفحه پرداخت همان
+ | را می‌خواند. خالی یعنی سقف سبد. سرور دوباره می‌سنجد.
+ */
+const TERM_KEY = "shop:cheque-term";
+
+function readTerm(): string {
+  try {
+    return window.sessionStorage.getItem(TERM_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function useChequeTerm(): [number | null, (days: number | null) => void] {
+  const raw = useSyncExternalStore(subscribe, readTerm, () => "");
+
+  const set = useCallback((days: number | null) => {
+    try {
+      if (days === null) window.sessionStorage.removeItem(TERM_KEY);
+      else window.sessionStorage.setItem(TERM_KEY, String(days));
+    } catch {
+      // ذخیره نشد؛ صفحه پرداخت سقف سبد را پیشنهاد می‌دهد.
+    }
+    listeners.forEach((listener) => listener());
+  }, []);
+
+  return [raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw), set];
+}

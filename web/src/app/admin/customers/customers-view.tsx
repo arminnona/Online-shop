@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 
+import { NewCustomerModal } from "@/components/admin/new-customer-modal";
+
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,7 +82,15 @@ export function CustomersView() {
   const [dir, setDir] = useState<"asc" | "desc">("desc");
   const [perPage, setPerPage] = useState(20);
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // `?open=<id>`: جستجوی سراسری و لینک‌های دیگر مستقیم همین مشتری را باز می‌کنند.
+  // صفحه فقط بعد از ورود رندر می‌شود، پس خواندن آدرس هنگام رندر اول اختلافی با سرور نمی‌سازد.
+  const [openId, setOpenId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const raw = Number(new URLSearchParams(window.location.search).get("open"));
+
+    return Number.isInteger(raw) && raw > 0 ? raw : null;
+  });
+  const [creating, setCreating] = useState(false);
 
   const debouncedSearch = useDebouncedValue(search);
   const debouncedMin = useDebouncedValue(minTotal);
@@ -158,6 +168,14 @@ export function CustomersView() {
 
   return (
     <div className="space-y-4">
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button size="sm" onClick={() => setCreating(true)}>
+            + مشتری جدید
+          </Button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat
           label="تعداد مشتری‌ها"
@@ -394,6 +412,16 @@ export function CustomersView() {
         total={Number(customers.data?.meta.total ?? 0)}
         onChange={setPage}
       />
+
+      {creating && (
+        <NewCustomerModal
+          onClose={() => setCreating(false)}
+          onDone={(id) => {
+            setCreating(false);
+            setOpenId(id);
+          }}
+        />
+      )}
 
       {openId !== null && (
         <CustomerDetailModal

@@ -93,7 +93,12 @@ final class CacheShopResponse
         }
 
         if ($scope === 'group') {
-            return sprintf('g%d-c%d', $customer->group_id, $this->eligibility->canSeeChequePrices($customer));
+            return sprintf(
+                'g%d-c%d-v%d',
+                $customer->group_id,
+                $this->eligibility->canSeeChequePrices($customer),
+                $this->eligibility->canViewChequePrices($customer),
+            );
         }
 
         return null;

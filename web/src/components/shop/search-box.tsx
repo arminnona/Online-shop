@@ -269,10 +269,9 @@ export function SearchBox({
                               />
                             )}
                           </span>
-
                           <span className="min-w-0 flex-1 truncate text-sm">
                             {one.name}
-                          </span>
+                          </span>{" "}
                         </Link>
                       </li>
                     ))}

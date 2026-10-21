@@ -51,9 +51,46 @@ final class CartContents
     /**
      * @param  PaymentType  $mode  `Cheque` یعنی کل سبد با قیمت چکی حساب شود؛ ردیفی که قیمت چکی
      *                             ندارد با قیمت نقدی می‌ماند (`price->paymentType` نقدی) و ثبت سفارش رد می‌شود.
+     * @param  int|null  $termDays  تاریخ تسویه سبد (رأس)؛ null یعنی سقف سبد. هر ردیف به نسبت
+     *                              تاریخ تسویه به سقف، از سقف خودش کم می‌کند (`ChequeTerms`).
+     * @param  float  $coverage  سهمی از سود چک که گرفته می‌شود (`ChequeTerms::coverage`)
+     * @param  float|null  $percentOverride  درصد افزودهٔ ثابتِ چک برای همهٔ ردیف‌ها (ثبت سفارش برای مشتری)؛
+     *                                       با آن، تاریخ تسویه روی قیمت اثری ندارد
      * @return list<CartLine>
      */
-    public function lines(Cart $cart, ?Customer $customer, PaymentType $mode = PaymentType::Cash): array
+    public function lines(
+        Cart $cart,
+        ?Customer $customer,
+        PaymentType $mode = PaymentType::Cash,
+        ?int $termDays = null,
+        float $coverage = 1.0,
+        ?float $percentOverride = null,
+    ): array {
+        if ($mode === PaymentType::Cheque && $percentOverride !== null) {
+            return $this->priced($cart, $customer, $mode, null, $coverage, $percentOverride);
+        }
+
+        if ($mode === PaymentType::Cheque) {
+            // دور اول در سقف هر کالا، فقط برای سقف سبد؛ دور دوم با روز هر ردیف.
+            $atCaps = $this->priced($cart, $customer, $mode, null, 1.0);
+            $ceiling = ChequeTerms::ceiling($atCaps);
+            $day = $termDays === null ? $ceiling : max(0, min($ceiling, $termDays));
+
+            if ($day === $ceiling && $coverage >= 1.0) {
+                return $atCaps;
+            }
+
+            return $this->priced($cart, $customer, $mode, ['day' => $day, 'ceiling' => $ceiling], $coverage);
+        }
+
+        return $this->priced($cart, $customer, $mode, null, 1.0);
+    }
+
+    /**
+     * @param  array{day: int, ceiling: int}|null  $term
+     * @return list<CartLine>
+     */
+    private function priced(Cart $cart, ?Customer $customer, PaymentType $mode, ?array $term, float $coverage, ?float $percentOverride = null): array
     {
         $cart->loadMissing(['items.item', 'items.unit']);
 
@@ -86,7 +123,7 @@ final class CartContents
                 continue;
             }
 
-            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals, $showCheque, $mode);
+            $lines[] = $this->line($row, $item, $groupId, $customer, $vatRateBp, $totals, $showCheque, $mode, $term, $coverage, $percentOverride);
         }
 
         return $lines;
@@ -100,12 +137,16 @@ final class CartContents
      * اگر تنظیم `limits.count_package_components` روشن باشد، اجزای
      * پکیج‌ها هم به جمع محصول خودشان اضافه می‌شوند.
      *
-     * @return array{direct: array<string, int>, products: array<int, int>}
+     * `physical` جدا از تنظیم بالاست: جمع **واقعیِ** هر محصول که از انبار
+     * برداشته می‌شود (تکی + اجزای همهٔ پکیج‌ها)، برای سنجش موجودی مشترک.
+     *
+     * @return array{direct: array<string, int>, products: array<int, int>, physical: array<int, int>, free: array<int, int>}
      */
     private function quantityTotals(Cart $cart): array
     {
         $direct = [];
         $products = [];
+        $physical = [];
         $countComponents = $this->limits->countsPackageComponents();
 
         foreach ($cart->items as $row) {
@@ -121,15 +162,24 @@ final class CartContents
 
             if ($item instanceof Product) {
                 $products[$item->id] = ($products[$item->id] ?? 0) + $baseQty;
-            } elseif ($item instanceof Package && $countComponents) {
+                $physical[$item->id] = ($physical[$item->id] ?? 0) + $baseQty;
+            } elseif ($item instanceof Package) {
                 foreach ($item->items as $component) {
-                    $products[$component->product_id] = ($products[$component->product_id] ?? 0)
+                    $physical[$component->product_id] = ($physical[$component->product_id] ?? 0)
                         + $baseQty * $component->qty;
+
+                    if ($countComponents) {
+                        $products[$component->product_id] = ($products[$component->product_id] ?? 0)
+                            + $baseQty * $component->qty;
+                    }
                 }
             }
         }
 
-        return ['direct' => $direct, 'products' => $products];
+        // موجودی آزاد کل (با سهم کنارگذاشتهٔ پکیج)، یک پرسش برای همه.
+        $free = $this->freeStock->forPackages(array_keys($physical));
+
+        return ['direct' => $direct, 'products' => $products, 'physical' => $physical, 'free' => $free];
     }
 
     /**
@@ -180,6 +230,10 @@ final class CartContents
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $totals
+     * @param  array{day: int, ceiling: int}|null  $term
+     */
     private function line(
         CartItem $row,
         Model $item,
@@ -189,12 +243,22 @@ final class CartContents
         array $totals,
         bool $showCheque = false,
         PaymentType $mode = PaymentType::Cash,
+        ?array $term = null,
+        float $coverage = 1.0,
+        ?float $percentOverride = null,
     ): CartLine {
         $factor = $this->factor($item, $row->unit_id);
         $baseQty = $row->qty * $factor;
 
+        $chequeDays = null;
+
+        if ($term !== null) {
+            $plan = $this->resolvePrice->chequePlan($item);
+            $chequeDays = $plan === null ? null : ChequeTerms::lineDays($plan->maxDays(), $term['day'], $term['ceiling']);
+        }
+
         $price = ($mode === PaymentType::Cheque
-            ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque)
+            ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque, $chequeDays, $coverage, $percentOverride)
             : null)
             ?? $this->resolvePrice->for($item, $groupId, $baseQty);
         $gross = $price->unitPriceRial * $baseQty;
@@ -217,9 +281,11 @@ final class CartContents
             vatRial: $vat['vat'],
             available: $available,
             problem: $this->problem($item, $baseQty, $available, $groupId, $customer, $totals),
-            chequePrice: ($showCheque || $mode === PaymentType::Cheque)
-                ? $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque)
-                : null,
+            chequePrice: match (true) {
+                $mode === PaymentType::Cheque => $price->paymentType === PaymentType::Cheque ? $price : null,
+                $showCheque => $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque),
+                default => null,
+            },
         );
     }
 
@@ -317,6 +383,40 @@ final class CartContents
      * گفتن «سقف ماهانه‌ات پر است» درباره کالایی که بایگانی شده، جواب
      * سؤال اشتباهی است.
      */
+    /**
+     * کمبودی که فقط با **جمع** ردیف‌ها دیده می‌شود.
+     *
+     * هر ردیف جدا موجودی را می‌سنجد؛ ولی وقتی یک محصول هم تکی در سبد است و
+     * هم جزء پکیج (یا جزء دو پکیج)، هر کدام جدا «موجود» است و جمعشان نه.
+     * بدون این، سبد «موجود» می‌گفت و فقط رزرو موقع ثبت سفارش با «این کالا
+     * موجود نیست» رد می‌کرد.
+     *
+     * @param  array{physical: array<int, int>, free: array<int, int>}  $totals
+     */
+    private function sharedShortage(Model $item, int $baseQty, array $totals): ?string
+    {
+        $parts = $item instanceof Package
+            ? $item->items->map(fn ($component): array => [$component->product_id, $component->product->name, $baseQty * $component->qty])->all()
+            : ($item instanceof Product ? [[$item->id, $item->name, $baseQty]] : []);
+
+        foreach ($parts as [$productId, $name, $ownNeed]) {
+            $need = $totals['physical'][$productId] ?? $ownNeed;
+            $free = $totals['free'][$productId] ?? 0;
+
+            // کمبودی که خود همین ردیف به‌تنهایی دارد، پیام بالایی را گرفته است.
+            if ($need > $free && $need > $ownNeed) {
+                return sprintf(
+                    'موجودی «%s» برای کل سبد کافی نیست: با تکی و پکیج‌های سبد %s عدد لازم است ولی %s عدد موجود است.',
+                    $name,
+                    $need,
+                    $free,
+                );
+            }
+        }
+
+        return null;
+    }
+
     private function problem(
         Model $item,
         int $baseQty,
@@ -337,6 +437,12 @@ final class CartContents
             return $available > 0
                 ? sprintf('فقط %s عدد موجود است.', $available)
                 : 'این کالا موجود نیست.';
+        }
+
+        $shared = $this->sharedShortage($item, $baseQty, $totals);
+
+        if ($shared !== null) {
+            return $shared;
         }
 
         try {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { ChequeBaseFields, chequeBaseError } from "@/components/admin/cheque-base-fields";
+import { ChequePlanEditor, type ChequeMode } from "@/components/admin/cheque-plan-editor";
 import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
 import { VisibleGroups } from "@/components/admin/visible-groups";
@@ -132,12 +132,13 @@ function PackageFormFields({
   const [creditCapRial, setCreditCapRial] = useState<number | null>(
     row?.credit_cap_per_unit_rial ?? null,
   );
-  const [chequePriceRial, setChequePriceRial] = useState<number | null>(
-    row?.base_cheque_price_rial ?? null,
+  const [chequeMode, setChequeMode] = useState<ChequeMode>(
+    row?.cheque_mode ?? (row?.base_cheque_price_rial == null ? "off" : "manual"),
   );
-  const [chequeDays, setChequeDays] = useState<number | null>(
-    row?.base_cheque_max_days ?? null,
+  const [chequePoints, setChequePoints] = useState<{ day: number; percent: number }[]>(
+    row?.cheque_points ?? [],
   );
+  const [chequeStep, setChequeStep] = useState<number | null>(row?.cheque_step ?? null);
   const [notes, setNotes] = useState<ItemNote[]>(row?.notes ?? []);
   const [visibleGroupIds, setVisibleGroupIds] = useState<number[]>(
     row?.visible_group_ids ?? [],
@@ -184,11 +185,7 @@ function PackageFormFields({
     [items],
   );
 
-  const chequeError = chequeBaseError(chequePriceRial, chequeDays);
-
   const submit = (nextStatus: ItemStatus) => {
-    if (chequeError !== undefined) return;
-
     const weights = items.map((item) => {
       const qty = Number(toEnglishDigits(item.qty) || 0);
       return (item.unit_price_rial ?? 0) * qty;
@@ -201,8 +198,9 @@ function PackageFormFields({
         description: description === "" ? null : description,
         status: nextStatus,
         base_price_rial: totalPriceRial > 0 ? totalPriceRial : null,
-        base_cheque_price_rial: chequePriceRial,
-        base_cheque_max_days: chequeDays,
+        cheque_mode: chequeMode,
+        cheque_points: chequeMode === "manual" ? chequePoints : undefined,
+        cheque_step: chequeStep,
         credit_cap_per_unit_rial: creditCapRial,
 
         // فرم همیشه قیمت هر جزء را مستقیم می‌گیرد — بدون سوییچ
@@ -316,13 +314,18 @@ function PackageFormFields({
           <Alert tone="error">{fieldError(save.error, "base_price_rial")}</Alert>
         )}
 
-        <ChequeBaseFields
-          priceRial={chequePriceRial}
-          days={chequeDays}
-          onPriceChange={setChequePriceRial}
-          onDaysChange={setChequeDays}
-          priceError={chequeError ?? fieldError(save.error, "base_cheque_price_rial")}
-          daysError={fieldError(save.error, "base_cheque_max_days")}
+        <ChequePlanEditor
+          mode={chequeMode}
+          points={chequePoints}
+          cashPriceRial={totalPriceRial > 0 ? totalPriceRial : null}
+          onModeChange={setChequeMode}
+          onPointsChange={setChequePoints}
+          step={chequeStep}
+          onStepChange={setChequeStep}
+          error={
+            fieldError(save.error, "cheque_points") ??
+            fieldError(save.error, "cheque_mode")
+          }
         />
 
         <Field

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Payments\ChequeStatus;
+use App\Domain\Payments\ChequeStep;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * یک پرداخت روی یک سفارش.
@@ -30,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $cheque_bank
  * @property CarbonImmutable|null $cheque_due_date
  * @property ChequeStatus|null $cheque_status
+ * @property ChequeStep|null $cheque_step مرحله‌ی بررسی؛ خالی برای چک‌های پیش از مراحل
  * @property CarbonImmutable|null $bounced_at
  * @property CarbonImmutable|null $cheque_reminded_at
  * @property int|null $media_id
@@ -55,6 +58,7 @@ class Payment extends Model
         'cheque_bank',
         'cheque_due_date',
         'cheque_status',
+        'cheque_step',
         'bounced_at',
         'cheque_reminded_at',
         'media_id',
@@ -74,6 +78,7 @@ class Payment extends Model
             'method' => PaymentMethod::class,
             'status' => PaymentStatus::class,
             'cheque_status' => ChequeStatus::class,
+            'cheque_step' => ChequeStep::class,
             'amount_rial' => 'integer',
             'paid_at' => 'immutable_datetime',
             'cheque_due_date' => 'immutable_date',
@@ -97,6 +102,26 @@ class Payment extends Model
     public function document(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'media_id');
+    }
+
+    /**
+     * خط زمانی تصمیم‌ها درباره‌ی این چک.
+     *
+     * @return HasMany<PaymentChequeEvent, $this>
+     */
+    public function chequeEvents(): HasMany
+    {
+        return $this->hasMany(PaymentChequeEvent::class)->orderBy('id');
+    }
+
+    /**
+     * چک هنوز از مراحل بررسی نگذشته و نمی‌تواند به بانک برود.
+     *
+     * چکِ بی‌مرحله (پیش از این طرح) همیشه آماده است.
+     */
+    public function awaitsChequeReview(): bool
+    {
+        return $this->cheque_step !== null && $this->cheque_step !== ChequeStep::Received;
     }
 
     /**

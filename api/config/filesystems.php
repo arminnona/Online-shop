@@ -38,7 +38,14 @@ return [
         'media' => [
             'driver' => 'local',
             'root' => public_path('files'),
-            'url' => rtrim((string) env('APP_URL', 'http://localhost'), '/').'/files',
+            /*
+             | آدرس **نسبی** و نه با APP_URL: تصویر روی همان دامنه‌ای باز شود که
+             | صفحه روی آن است. با آدرس کامل، کسی که سایت را با localhost باز
+             | می‌کرد و APP_URL روی آی‌پی شبکه بود (یا برعکس)، عکس را از «مبدأ
+             | دیگری» می‌گرفت و CSP (`img-src 'self'`) بلاکش می‌کرد. تلگرام و PDF
+             | از مسیر فایل روی دیسک می‌خوانند و به این آدرس وابسته نیستند.
+             */
+            'url' => '/files',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

@@ -10,6 +10,7 @@ use App\Domain\Ordering\OrderStage;
 use App\Exceptions\ApiException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -89,6 +90,30 @@ final class UpdateChequeStatus
                     sprintf('سفارش «%s» است و وضعیت چکش دیگر تغییر نمی‌کند.', $order->stage->label()),
                     ErrorCode::CONFLICT,
                 );
+            }
+
+            // به بانک بردن یعنی اصل چک دست ماست: مرحله‌های بررسیِ مانده (تا
+            // «دریافت اصل چک») به نام همین کاربر ثبت می‌شوند.
+            if ($payment->awaitsChequeReview() && $target === ChequeStatus::Deposited) {
+                $step = $payment->cheque_step;
+
+                while ($step !== null && $step !== ChequeStep::Received) {
+                    $step = $step->next();
+
+                    if ($step === null) {
+                        break;
+                    }
+
+                    PaymentChequeEvent::query()->create([
+                        'payment_id' => $payment->id,
+                        'action' => 'approve',
+                        'step' => $step,
+                        'user_id' => $userId,
+                        'note' => 'همراه ثبت «به بانک رفت»',
+                    ]);
+                }
+
+                $payment->update(['cheque_step' => ChequeStep::Received]);
             }
 
             $current = $payment->cheque_status;

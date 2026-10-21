@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="800" height="800">
+  <rect width="200" height="200" fill="#EEF2F7"/>
+  <g transform="translate(100 100) scale(0.56) translate(-100 -100)"
+     fill="none" stroke="#1E3A66" stroke-width="5.5"
+     stroke-linecap="round" stroke-linejoin="round">
+    
+    <rect x="44" y="70" width="70" height="54" rx="12"/>
+    <path d="M44 94 h70"/>
+    <path d="M114 92 q28 2 28 26"/>
+    <circle cx="142" cy="124" r="22"/>
+    <path d="M142 124 l11 -12"/>
+  
+  </g>
+</svg>

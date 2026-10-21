@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSyncExternalStore, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { IconBasket, IconCheck, IconWallet } from "@/components/shop/icons";
+import { ChequeCalculator } from "@/components/shop/cheque/cheque-calculator";
 import { ChequePriceLine, discountPercent, Price } from "@/components/shop/price";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -45,6 +47,7 @@ export function BuyBox({
   remainingThisMonth,
   priceTiers = [],
   chequePrice = null,
+  chequeCanBuy = true,
 }: {
   itemType: ItemType;
   itemId: number;
@@ -60,11 +63,33 @@ export function BuyBox({
   priceTiers?: { min_qty: number; unit_price_rial: number }[];
   /** قیمت چکی به ازای واحد پایه؛ فقط برای مشتری مجاز. */
   chequePrice?: ChequePrice | null;
+  /** خرید اعتباری برای این بیننده فعال است؟ نه ⟵ زیر قیمت چکی یادآوری می‌آید. */
+  chequeCanBuy?: boolean;
 }) {
   const add = useAddToCart();
 
+  /**
+   * دکمهٔ نوار پایین: اگر دکمهٔ «افزودن به سبد» پیدا نیست، صفحه را تا آن
+   * می‌برد؛ اگر همین‌حالا روی صفحه است (و پشت نوار نیست)، خودش اضافه
+   * می‌کند. لینک `#buy` وقتی جعبه خرید از قبل دیده می‌شد هیچ اتفاقی
+   * نمی‌انداخت و دکمه خراب به نظر می‌رسید.
+   */
+  const pressBar = () => {
+    const target = document.getElementById("buy-add");
+    if (target === null) return;
+
+    const box = target.getBoundingClientRect();
+    const visible = box.top >= 90 && box.bottom <= window.innerHeight - 110;
+
+    if (visible) target.click();
+    else target.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
   const [unitId, setUnitId] = useState<number | null>(salesUnits[0]?.unit_id ?? null);
   const [qty, setQty] = useState(1);
+  // ترکیب تعداد و واحدی که آخرین بار به سبد رفت؛ تا عوض نشده، نوار پایین «سبد خرید» است.
+  const [addedKey, setAddedKey] = useState<string | null>(null);
+  const selectionKey = `${qty}:${unitId ?? 0}`;
 
   const chosen = salesUnits.find((one) => one.unit_id === unitId) ?? null;
   const factor = chosen?.factor ?? 1;
@@ -84,7 +109,8 @@ export function BuyBox({
 
   return (
     <div className="glass-card border-t-brand space-y-5 rounded-3xl border-t-2 p-4 sm:p-5">
-      <div className="space-y-1.5">
+      {/* گوشی: قیمت‌ها در نوار پایین‌اند و اینجا تکرار نمی‌شوند. */}
+      <div className="space-y-1.5 max-lg:hidden">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Price
             rial={pricePerSelected}
@@ -111,6 +137,22 @@ export function BuyBox({
           قیمت هر {chosen?.name ?? unitName ?? "واحد"}، شامل مالیات
         </p>
       </div>
+
+      {chequePrice !== null &&
+        chequePrice.cash_unit_rial != null &&
+        (chequePrice.points?.length ?? 0) > 0 && (
+          <ChequeCalculator
+            cashUnitRial={chequePrice.cash_unit_rial}
+            points={chequePrice.points ?? []}
+            step={chequePrice.step ?? 1}
+            qty={baseQty}
+          />
+        )}
+
+      {/* فقط گوشی: توضیح قیمت زیر نمودار (روی دسکتاپ زیر قیمت بالاست). */}
+      <p className="text-ink-muted -mt-2 text-xs lg:hidden">
+        قیمت هر {chosen?.name ?? unitName ?? "واحد"}، شامل مالیات
+      </p>
 
       <Availability isAvailable={isAvailable} qty={availableQty} />
 
@@ -190,15 +232,40 @@ export function BuyBox({
           </label>
 
           <Button
+            id="buy-add"
             className="h-12 flex-1 rounded-2xl text-sm"
             loading={add.isPending}
             disabled={!isAvailable}
-            onClick={() => add.mutate({ itemType, itemId, qty, unitId })}
+            onClick={() =>
+              add.mutate(
+                { itemType, itemId, qty, unitId },
+                { onSuccess: () => setAddedKey(selectionKey) },
+              )
+            }
           >
             {isAvailable && <IconBasket className="size-4.5" />}
-            {isAvailable ? "افزودن به سبد" : "ناموجود"}
+            {!isAvailable ? (
+              "ناموجود"
+            ) : chequePrice !== null && !chequeCanBuy ? (
+              <span className="flex flex-col items-center leading-5">
+                <span>افزودن به سبد</span>
+                <span className="text-[11px] font-normal opacity-90">(خرید نقدی)</span>
+              </span>
+            ) : (
+              "افزودن به سبد"
+            )}
           </Button>
         </div>
+
+        {/* قیمت چکی دیده می‌شود ولی خرید اعتباری برای این حساب فعال نیست: زیر دکمه می‌آید. */}
+        {chequePrice !== null && !chequeCanBuy && (
+          <p className="text-ink-muted text-center text-xs leading-6">
+            خرید با قیمت چکی برای حساب شما فعال نیست.{" "}
+            <a href="/cheque/terms" className="text-brand-fg font-medium underline">
+              شرایط خرید اعتباری
+            </a>
+          </p>
+        )}
 
         {/* جمع این خرید: همان عددی که مشتری عمده در ذهن دارد. */}
         <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
@@ -240,7 +307,7 @@ export function BuyBox({
           <IconWallet className="text-brand-fg mt-0.5 size-5 shrink-0" />
 
           <p className="text-xs leading-6">
-            اعتباری که از این خرید می‌گیرید: حدود{" "}
+            اعتبار هدیه‌ای که از این خرید می‌گیرید: حدود{" "}
             <strong data-numeric>
               <Money rial={creditPerUnitRial * qty * factor} />
             </strong>
@@ -260,6 +327,20 @@ export function BuyBox({
           سقف باقی‌مانده این ماه شما: {toPersianDigits(remainingThisMonth)} عدد
         </p>
       )}
+
+      <MobileBuyBar
+        totalRial={pricePerSelected * qty}
+        compareTotalRial={comparePerSelected === null ? null : comparePerSelected * qty}
+        chequeTotalRial={
+          chequePrice === null ? null : chequePrice.unit_price_rial * factor * qty
+        }
+        chequeDays={chequePrice?.max_cheque_days ?? null}
+        chequeBlocked={chequePrice !== null && !chequeCanBuy}
+        isAvailable={isAvailable}
+        labeled={chequePrice !== null}
+        inCart={addedKey === selectionKey}
+        onPress={pressBar}
+      />
     </div>
   );
 }
@@ -302,53 +383,108 @@ function Availability({ isAvailable, qty }: { isAvailable: boolean; qty: number 
  * نوار خرید چسبان روی گوشی.
  *
  * روی دسکتاپ جعبه خرید خودش می‌چسبد و همیشه دیده می‌شود. روی گوشی اما
- * جعبه خرید بالای صفحه می‌ماند و مشتری که تا مشخصات پایین رفته، برای
- * خرید باید تا بالا برگردد.
+ * جعبه خرید پایین‌تر از عکس است و مشتری که تا مشخصات پایین رفته، برای
+ * خرید باید برگردد.
  *
- * این نوار **خودش به سبد اضافه نمی‌کند** و فقط به جعبه خرید می‌پرد:
- * تعداد و واحد فروش آنجا انتخاب می‌شوند و دکمه‌ای که با تعداد ۱ و واحد
- * پیش‌فرض اضافه کند، همان اشتباهی است که بعداً باید در سبد اصلاح شود.
+ * **قیمت‌ها جمع تعداد و واحد انتخاب‌شده‌اند** و با آن‌ها عوض می‌شوند: نوار
+ * از داخل `BuyBox` می‌آید تا به همان state دسترسی داشته باشد. این نوار
+ * **خودش به سبد اضافه نمی‌کند** و فقط به جعبه خرید می‌پرد.
+ *
+ * اگر قیمت چکی دیده می‌شود ولی خرید اعتباری فعال نیست، به‌جای قیمتی که
+ * نمی‌شود با آن خرید، «شرایط خرید چکی» می‌آید و دکمه «خرید نقدی» می‌نویسد.
  */
-export function MobileBuyBar({
-  unitPriceRial,
-  compareAtRial,
+function MobileBuyBar({
+  totalRial,
+  compareTotalRial,
+  chequeTotalRial,
+  chequeDays,
+  chequeBlocked,
   isAvailable,
-  chequePrice = null,
+  labeled,
+  inCart,
+  onPress,
 }: {
-  unitPriceRial: number;
-  compareAtRial: number | null;
+  totalRial: number;
+  compareTotalRial: number | null;
+  chequeTotalRial: number | null;
+  chequeDays: number | null;
+  chequeBlocked: boolean;
   isAvailable: boolean;
-  chequePrice?: ChequePrice | null;
+  labeled: boolean;
+  /** همین تعداد و واحد هم‌اکنون به سبد رفته: دکمه به «سبد خرید» تبدیل می‌شود. */
+  inCart: boolean;
+  onPress: () => void;
 }) {
-  return (
-    <div className="glass-bar fixed inset-x-0 bottom-14 z-30 border-t px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+
+  const bar = (
+    // پایینِ صفحه: روی صفحهٔ کالا نوار زبانه‌ها نیست و این نوار جایش را می‌گیرد.
+    <div className="bg-surface/95 ring-line/70 fixed inset-x-0 bottom-0 z-30 rounded-t-[1.75rem] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_-16px_rgb(0_0_0/0.35)] ring-1 backdrop-blur-xl lg:hidden">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <Price
-            rial={unitPriceRial}
-            compareAtRial={compareAtRial}
-            labeled={chequePrice !== null}
+            rial={totalRial}
+            compareAtRial={compareTotalRial}
+            labeled={labeled}
+            className="justify-start"
           />
-          {chequePrice !== null && (
-            <ChequePriceLine
-              rial={chequePrice.unit_price_rial}
-              maxDays={chequePrice.max_cheque_days}
-            />
-          )}
+          {chequeTotalRial !== null &&
+            (chequeBlocked ? (
+              <Link
+                href="/cheque/terms"
+                className="text-brand-fg mt-0.5 block text-xs font-medium underline"
+              >
+                شرایط خرید چکی
+              </Link>
+            ) : (
+              <ChequePriceLine
+                rial={chequeTotalRial}
+                maxDays={chequeDays}
+                className="justify-start"
+              />
+            ))}
         </div>
 
-        <a
-          href="#buy"
-          className={cn(
-            "rounded-2xl px-5 py-2.5 text-sm font-bold transition",
-            isAvailable
-              ? "btn-brand"
-              : "border-line text-ink-muted pointer-events-none border",
-          )}
-        >
-          {isAvailable ? "انتخاب و خرید" : "ناموجود"}
-        </a>
+        {inCart ? (
+          <Link
+            href="/cart"
+            className="btn-brand next-step-halo flex items-center gap-2 rounded-2xl px-6 py-2.5 text-center text-sm font-bold transition active:scale-[0.98]"
+          >
+            <IconBasket className="size-4.5" />
+            ادامه، سبد خرید
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onPress}
+            className={cn(
+              "rounded-2xl px-6 py-2.5 text-center text-sm font-bold transition active:scale-[0.98]",
+              isAvailable
+                ? "btn-brand"
+                : "border-line text-ink-muted pointer-events-none border",
+            )}
+          >
+            {!isAvailable ? (
+              "ناموجود"
+            ) : chequeBlocked ? (
+              <span className="flex flex-col leading-5">
+                <span>انتخاب و خرید</span>
+                <span className="text-[11px] font-normal opacity-90">(خرید نقدی)</span>
+              </span>
+            ) : (
+              "انتخاب و خرید"
+            )}
+          </button>
+        )}
       </div>
     </div>
   );
+
+  // پرتال به body: کارت جعبه خرید `backdrop-filter` دارد و آن، برای فرزند
+  // `fixed` یک قاب مرجع تازه می‌سازد؛ نوار به‌جای لبهٔ صفحه، به کارت می‌چسبید.
+  return mounted ? createPortal(bar, document.body) : null;
 }

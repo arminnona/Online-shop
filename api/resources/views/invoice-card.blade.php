@@ -15,10 +15,18 @@
     $vatPercent = rtrim(rtrim(number_format($order->vat_rate_bp / 100, 2, '.', ''), '0'), '.');
     $c = $compact ?? false;
     $s = $c ? '-c' : '';
+    $logo = $logos[$s] ?? null;
+    $stamp = $stamps[$s] ?? null;
 @endphp
 <div class="inv{{ $s }}">
     <table class="head{{ $s }}">
         <tr>
+            {{-- لوگو با اندازهٔ دقیق میلی‌متر (`PdfImage`): mPDF به max-width اعتنا نمی‌کند. --}}
+            @if ($logo)
+                <td class="lg{{ $s }}" style="width: {{ $logo['width'] + 3 }}mm;">
+                    <img src="{{ $logo['path'] }}" alt="" style="width: {{ $logo['width'] }}mm; height: {{ $logo['height'] }}mm;">
+                </td>
+            @endif
             <td>
                 <div class="brand{{ $s }}">{{ $seller['name'] ?: 'فروشگاه' }}</div>
                 <div class="muted{{ $s }} sm{{ $s }}">
@@ -27,7 +35,11 @@
                 </div>
                 <div class="muted{{ $s }} sm{{ $s }}">
                     {{ $seller['address'] }}
-                    @if ($seller['phone']) &nbsp;|&nbsp; تلفن: {{ $seller['phone'] }} @endif
+                    @if ($seller['postal_code']) &nbsp;|&nbsp; کد پستی: {{ $seller['postal_code'] }} @endif
+                </div>
+                <div class="muted{{ $s }} sm{{ $s }}">
+                    @if ($seller['phone']) تلفن: {{ $seller['phone'] }} @endif
+                    @if ($seller['website']) &nbsp;|&nbsp; <span dir="ltr">{{ $seller['website'] }}</span> @endif
                 </div>
             </td>
             <td class="doc{{ $s }}">
@@ -68,6 +80,16 @@
                     </td></tr>
                 </table>
             </td>
+        </tr>
+    </table>
+
+    <table class="info{{ $s }}">
+        <tr>
+            <td>شرایط پرداخت: <strong>{{ $payTerms }}</strong></td>
+            <td>تعداد اقلام: <strong>{{ $itemCount }}</strong> ردیف</td>
+            @if ($isProforma && $order->payment_due_at)
+                <td>مهلت پرداخت: <strong>{{ \Morilog\Jalali\Jalalian::fromCarbon($order->payment_due_at->toMutable()->setTimezone((string) config('shop.timezone', 'Asia/Tehran')))->format('Y/m/d H:i') }}</strong></td>
+            @endif
         </tr>
     </table>
 
@@ -118,6 +140,7 @@
     <table class="bottom{{ $s }}">
         <tr>
             <td class="bt{{ $s }}">
+                <div class="words{{ $s }} sm{{ $s }}">مبلغ به حروف: <strong>{{ $amountWords }}</strong></div>
                 @if ($order->customer_note)
                     <div class="sm{{ $s }} muted{{ $s }}">یادداشت خریدار: {{ $order->customer_note }}</div>
                 @endif
@@ -132,22 +155,55 @@
                     <tr><td>جمع بدون مالیات</td><td class="num{{ $s }}">{{ $toman($order->items_net_rial) }}</td></tr>
                     <tr><td>ارزش افزوده</td><td class="num{{ $s }}">{{ $toman($order->vat_rial) }}</td></tr>
                     <tr><td>هزینه ارسال</td><td class="num{{ $s }}">{{ $toman($order->shipping_rial) }}</td></tr>
-                    @if ($order->credit_used_rial > 0)
-                        <tr><td>اعتبار استفاده‌شده</td><td class="num{{ $s }}">−{{ $toman($order->credit_used_rial) }}</td></tr>
-                    @endif
-                    <tr class="grand{{ $s }}"><td>مبلغ قابل پرداخت</td><td class="num{{ $s }}">{{ $toman($order->total_rial) }} تومان</td></tr>
-                    @if ($order->paid_rial > 0)
-                        <tr><td>پرداخت‌شده</td><td class="num{{ $s }}">{{ $toman($order->paid_rial) }}</td></tr>
-                        <tr class="rest{{ $s }}"><td>مانده</td><td class="num{{ $s }}">{{ $toman($order->outstandingRial()) }}</td></tr>
-                    @endif
+                    {{-- فاکتور فقط محاسبهٔ اطلاعات است؛ پرداخت‌شده و مانده در آن نمی‌آید. --}}
+                    <tr class="grand{{ $s }}"><td>مبلغ کل فاکتور</td><td class="num{{ $s }}">{{ $toman($order->total_rial) }} تومان</td></tr>
                 </table>
             </td>
         </tr>
     </table>
 
+    @if ($bank)
+        @if ($c)
+            {{-- نسخهٔ فشرده: همهٔ اطلاعات واریز در یک سطر، تا نیمهٔ برگه سرریز نشود. --}}
+            <table class="bank{{ $s }}">
+                <tr><td class="sm{{ $s }}">
+                    <strong>واریز:</strong>
+                    @if (! empty($bank['card_number'])) کارت <span dir="ltr">{{ $bank['card_number'] }}</span>@if (! empty($bank['card_holder'])) ({{ $bank['card_holder'] }})@endif @endif
+                    @if (! empty($bank['account_number'])) &nbsp;|&nbsp; حساب <span dir="ltr">{{ $bank['account_number'] }}</span> @endif
+                    @if (! empty($bank['sheba'])) &nbsp;|&nbsp; شبا <span dir="ltr">{{ $bank['sheba'] }}</span> @endif
+                </td></tr>
+            </table>
+        @else
+        <table class="bank{{ $s }}">
+            <tr><td class="bank-title{{ $s }}" colspan="2">اطلاعات واریز (پیش‌فاکتور)</td></tr>
+            @if (! empty($bank['card_number']))
+                <tr><td>شمارهٔ کارت</td><td dir="ltr" style="text-align: right;"><strong>{{ $bank['card_number'] }}</strong>@if (! empty($bank['card_holder'])) &nbsp; ({{ $bank['card_holder'] }})@endif</td></tr>
+            @endif
+            @if (! empty($bank['bank_name']))
+                <tr><td>بانک</td><td>{{ $bank['bank_name'] }}</td></tr>
+            @endif
+            @if (! empty($bank['account_number']))
+                <tr><td>شمارهٔ حساب</td><td dir="ltr" style="text-align: right;"><strong>{{ $bank['account_number'] }}</strong></td></tr>
+            @endif
+            @if (! empty($bank['sheba']))
+                <tr><td>شمارهٔ شبا</td><td dir="ltr" style="text-align: right;"><strong>{{ $bank['sheba'] }}</strong></td></tr>
+            @endif
+        </table>
+        @endif
+    @endif
+
+    @if ($footerNote)
+        <div class="note{{ $s }} sm{{ $s }}">{{ $footerNote }}</div>
+    @endif
+
     <table class="sign{{ $s }}">
         <tr>
-            <td class="sm{{ $s }}">مهر و امضای فروشنده</td>
+            <td class="sm{{ $s }}">
+                مهر و امضای فروشنده
+                @if ($stamp)
+                    <div class="stamp{{ $s }}"><img src="{{ $stamp['path'] }}" alt="" style="width: {{ $stamp['width'] }}mm; height: {{ $stamp['height'] }}mm;"></div>
+                @endif
+            </td>
             <td class="sm{{ $s }}">امضای خریدار</td>
         </tr>
     </table>

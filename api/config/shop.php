@@ -180,6 +180,16 @@ return [
         'brand.economic_code' => '',
         'brand.address' => '',
         'brand.phone' => '',
+        // کد پستی و آدرس سایت فروشنده، روی فاکتور؛ آدرس سایت خالی باشد آدرس خود سامانه می‌آید.
+        'brand.postal_code' => '',
+        'brand.website' => '',
+
+        /*
+        | فاکتور: مهر فروشنده (فقط با آپلود عوض می‌شود، مثل لوگوی پست) و متن پایین فاکتور.
+        | لوگوی فاکتور همان `post.logo_path` است.
+        */
+        'invoice.stamp_path' => '',
+        'invoice.footer_note' => '',
 
         /*
         | مشخصات فرستنده روی برچسب پست («خروجی پست» در فهرست سفارش‌ها).
@@ -192,6 +202,9 @@ return [
         'post.sender_phone' => '',
         'post.sender_postal_code' => '',
         'post.sender_national_id' => '',
+        'post.sender_website' => '',
+        // متن «روش حمل و نقل» پایین برچسب؛ خالی یعنی «پست».
+        'post.shipping_method' => 'پست',
         'post.logo_path' => '',
 
         /*
@@ -200,12 +213,42 @@ return [
         */
         'payment.card_number' => '',
         'payment.card_holder' => '',
+        // حساب بانکی برای واریز؛ روی پیش‌فاکتور کنار شمارهٔ کارت چاپ می‌شود.
+        'payment.bank_name' => '',
+        'payment.account_number' => '',
+        'payment.sheba' => '',
         'payment.cheque_payee' => '',
         'payment.cheque_note' => '',
         'payment.receipt_note' => '',
         'payment.instructions.receipt' => '',
         'payment.instructions.card_transfer' => '',
         'payment.instructions.cheque' => '',
+
+        /*
+        | قیمت چکی روزشمار و قاعده‌های ثبت چک (docs/CHEQUE_PLAN.md).
+        |
+        | `default_monthly_bp`: سود ماهانهٔ طرح «پیش‌فرض» به صدم درصد
+        | (۳۰۰ = ۳٪)؛ روزانه حساب می‌شود (۳٪ ماهانه = ۰٫۱٪ هر روز).
+        | `default_max_days`: سقف مدت طرح پیش‌فرض.
+        | `single_max_mode`: دورترین چک — `cart` یعنی بلندترین سقف کالاهای
+        | سبد، `fixed` یعنی `single_max_days`.
+        | `max_count` و `min_amount_rial`: صفر یعنی بدون محدودیت.
+        | `approve_at`: چک در کدام مرحله «پرداخت تأییدشده» شمرده شود و سفارش
+        | وارد مراحل پردازش شود — `terms` (مبلغ و تاریخ)، `sayad` (صیادی) یا
+        | `received` (دریافت اصل چک).
+        */
+        'cheque.default_monthly_bp' => 300,
+        'cheque.default_max_days' => 90,
+        // گام انتخاب مدت برای کالایی که گام خودش را ندارد: 1، 10، 15 یا 30 روز.
+        'cheque.default_step' => 1,
+        'cheque.single_max_mode' => 'cart',
+        'cheque.single_max_days' => 90,
+        'cheque.max_count' => 0,
+        'cheque.min_amount_rial' => 0,
+        'cheque.approve_at' => 'sayad',
+        // چه کسی قیمت چکی را در فروشگاه می‌بیند: public (همه، حتی مهمان)، login (هر واردشده)،
+        // eligible (فقط مشتری مجاز به خرید چکی). خرید چکی همیشه فقط برای مجازهاست.
+        'cheque.price_visibility' => 'public',
     ],
 
     /*

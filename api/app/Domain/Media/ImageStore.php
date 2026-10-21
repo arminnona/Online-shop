@@ -75,8 +75,9 @@ final class ImageStore
 
     /**
      * @param  string  $folder  پوشه نسبی، مثل `product/12`
+     * @param  int  $maxSide  بزرگ‌ترین ضلع تصویر اصلی؛ بنرِ تمام‌عرض بیش از ۱۶۰۰ لازم دارد
      */
-    public function store(UploadedFile $file, string $folder): StoredImage
+    public function store(UploadedFile $file, string $folder, int $maxSide = self::MAX_SIDE): StoredImage
     {
         $path = $file->getRealPath();
 
@@ -115,7 +116,7 @@ final class ImageStore
             $thumbRelative = $folder.'/'.$name.self::THUMB_SUFFIX.'.'.$extension;
 
             // تصویر اصلی: اگر از سقف کوچک‌تر است، همان اندازه می‌ماند.
-            $main = $this->scaleToBox($source, self::MAX_SIDE);
+            $main = $this->scaleToBox($source, $maxSide);
             $this->write($main, $type, $disk->path($relative));
 
             $thumb = $this->scaleToWidth($main, self::THUMB_WIDTH);

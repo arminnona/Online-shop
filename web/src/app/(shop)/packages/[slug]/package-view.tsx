@@ -1,10 +1,12 @@
 "use client";
 
+import { ChequeBadge } from "@/components/shop/cheque-badge";
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
-import { BuyBox, MobileBuyBar } from "@/components/shop/buy-box";
+import { BuyBox } from "@/components/shop/buy-box";
 import { Gallery } from "@/components/shop/gallery";
 import {
   IconBox,
@@ -176,7 +178,13 @@ export function PackageView({
         <div className="space-y-2.5">
           <span className="pill bg-brand/85 font-medium text-white">پکیج</span>
 
-          <h1 className="text-xl leading-8 font-bold sm:text-2xl">{item.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl leading-8 font-bold sm:text-2xl">{item.name}</h1>
+
+            {item.cheque_available === true && (
+              <ChequeBadge days={item.cheque_price?.max_cheque_days} />
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {item.rating.count > 0 && (
@@ -237,6 +245,7 @@ export function PackageView({
               creditPerUnitRial={item.credit_per_unit_rial}
               remainingThisMonth={item.limits.remaining_this_month}
               chequePrice={item.cheque_price ?? null}
+              chequeCanBuy={item.cheque_can_buy ?? true}
             />
 
             <ul className="glass-card divide-line divide-y rounded-3xl">
@@ -258,13 +267,6 @@ export function PackageView({
           <Tabs tabs={tabs} />
         </div>
       </div>
-
-      <MobileBuyBar
-        unitPriceRial={item.unit_price_rial}
-        compareAtRial={item.compare_at_rial}
-        isAvailable={item.is_available}
-        chequePrice={item.cheque_price ?? null}
-      />
     </div>
   );
 }

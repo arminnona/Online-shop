@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Shop;
 
 use App\Domain\Catalog\PackageCapacity;
+use App\Domain\Catalog\ShopCards;
 use App\Domain\Inventory\FreeStock;
 use App\Domain\Pricing\ResolvePrice;
 use App\Http\Controllers\Controller;
@@ -13,7 +14,6 @@ use App\Models\Package;
 use App\Models\Product;
 use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -35,6 +35,7 @@ class FestivalController extends Controller
         private readonly ResolvePrice $resolver,
         private readonly FreeStock $freeStock,
         private readonly PackageCapacity $capacity,
+        private readonly ShopCards $cards,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -65,7 +66,7 @@ class FestivalController extends Controller
         $products = Product::query()
             ->visibleInShop()
             ->whereHas('festival', fn ($query) => $query->running())
-            ->with(['festival', 'priceRows', 'media'])
+            ->with(['festival', 'priceRows', 'media', 'primaryImage', 'unit'])
             ->get();
 
         if ($products->isEmpty()) {
@@ -91,7 +92,7 @@ class FestivalController extends Controller
         $packages = Package::query()
             ->visibleInShop()
             ->whereHas('festival', fn ($query) => $query->running())
-            ->with(['festival', 'priceRows', 'media', 'items.product'])
+            ->with(['festival', 'priceRows', 'media', 'primaryImage', 'items.product'])
             ->get();
 
         if ($packages->isEmpty()) {
@@ -116,7 +117,7 @@ class FestivalController extends Controller
     }
 
     /**
-     * @template TModel of Model
+     * @template TModel of Product|Package
      *
      * @param  Collection<int, TModel>  $items
      * @return list<array<string, mixed>>
@@ -128,6 +129,13 @@ class FestivalController extends Controller
         }
 
         $prices = $this->resolver->forMany($items, $groupId, 1);
+
+        // تصویر و نشان «چک» همان کارت فروشگاه است؛ یک منبع، تا دو شکل از یک چیز نباشد.
+        $cards = [];
+
+        foreach ($this->cards->forMany(new Collection($items->all()), $groupId) as $card) {
+            $cards[$card['type'].':'.$card['id']] = $card;
+        }
 
         $presented = [];
 
@@ -148,6 +156,8 @@ class FestivalController extends Controller
                 'compare_at_rial' => $price->compareAtRial(),
                 'discount_rial' => ($price->compareAtRial() ?? $price->unitPriceRial) - $price->unitPriceRial,
                 'ends_at' => $festival?->ends_at?->toIso8601String(),
+                'image' => $cards[$item->getMorphClass().':'.$id]['image'] ?? null,
+                'cheque_available' => $cards[$item->getMorphClass().':'.$id]['cheque_available'] ?? false,
             ];
         }
 

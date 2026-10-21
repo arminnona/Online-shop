@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Domain\Pricing\ChequePlan;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -50,6 +52,9 @@ class ProductResource extends JsonResource
             'base_price_rial' => $product->base_price_rial,
             'base_cheque_price_rial' => $product->base_cheque_price_rial,
             'base_cheque_max_days' => $product->base_cheque_max_days,
+            'cheque_mode' => $product->cheque_mode ?? ($product->base_cheque_price_rial === null ? 'off' : 'manual'),
+            'cheque_step' => $product->cheque_step,
+            'cheque_points' => ChequePlan::for($product, app(Settings::class))->points ?? $product->cheque_points ?? [],
             'credit_cap_per_unit_rial' => $product->credit_cap_per_unit_rial,
 
             'allocation_strategy' => $product->allocation_strategy->value,

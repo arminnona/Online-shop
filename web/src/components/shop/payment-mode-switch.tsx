@@ -8,7 +8,7 @@ import { usePaymentMode, type PaymentMode } from "@/lib/payment-mode";
 
 import { Money } from "@/components/ui/money";
 /**
- * گزینه‌های خرید چکی از روی `cheque` سبد/پرداخت.
+ * گزینه‌های خرید اعتباری از روی `cheque` سبد/پرداخت.
  *
  * - `visible`: مشتری اصلاً قیمت چکی می‌بیند و نوع پرداخت معنا دارد (گروه
  *   بدون چک اینجا چیزی نمی‌بیند؛ برایشان چیزی برای انتخاب نیست).
@@ -41,15 +41,15 @@ export function useEffectivePaymentMode(
   return [mode === "cheque" && usable ? "cheque" : "cash", setMode];
 }
 
-/** دلیل فارسی غیرفعال بودن خرید چکی (یا null اگر دلیلی نیست). */
+/** دلیل فارسی غیرفعال بودن خرید اعتباری (یا null اگر دلیلی نیست). */
 export function ChequeReasonNote({ cheque }: { cheque: ChequeQuote }) {
   const { missing } = chequeAvailability(cheque);
 
   if (cheque.reason === "bounced_unsettled") {
     return (
       <Alert tone="warning">
-        به‌دلیل چک برگشتی تسویه‌نشده، خرید چکی برای شما غیرفعال است. پس از تسویه بدهی فعال
-        می‌شود.
+        به‌دلیل چک برگشتی تسویه‌نشده، خرید اعتباری برای شما غیرفعال است. پس از تسویه بدهی
+        فعال می‌شود.
       </Alert>
     );
   }
@@ -66,13 +66,13 @@ export function ChequeReasonNote({ cheque }: { cheque: ChequeQuote }) {
   if (missing.length > 0 && cheque.eligible) {
     return (
       <Alert tone="info">
-        <p>این کالاها قیمت چکی ندارند و خرید چکی برای سبد فعلی ممکن نیست:</p>
+        <p>این کالاها قیمت چکی ندارند و خرید اعتباری برای سبد فعلی ممکن نیست:</p>
         <ul className="mt-1 list-inside list-disc">
           {missing.map((name) => (
             <li key={name}>{name}</li>
           ))}
         </ul>
-        <p className="mt-1">برای خرید چکی آن‌ها را از سبد حذف کنید.</p>
+        <p className="mt-1">برای خرید اعتباری آن‌ها را از سبد حذف کنید.</p>
       </Alert>
     );
   }
@@ -86,10 +86,13 @@ export function ChequeReasonNote({ cheque }: { cheque: ChequeQuote }) {
 export function PaymentModeSwitch({
   cheque,
   showHints = true,
+  bare = false,
 }: {
   cheque: ChequeQuote | null | undefined;
   /** توضیح سقف و سررسید زیر انتخاب؛ در صفحه پرداخت خاموش است. */
   showHints?: boolean;
+  /** بدون قاب کارت: وقتی داخل کارت بزرگ‌تری (سبد) می‌نشیند. */
+  bare?: boolean;
 }) {
   const { visible, usable } = chequeAvailability(cheque);
   const [mode, setMode] = useEffectivePaymentMode(cheque);
@@ -102,7 +105,7 @@ export function PaymentModeSwitch({
   ];
 
   return (
-    <div className="glass-card space-y-3 rounded-3xl p-4">
+    <div className={cn("space-y-3", !bare && "glass-card rounded-3xl p-4")}>
       <h2 className="font-bold">نوع پرداخت</h2>
 
       <div role="radiogroup" aria-label="نوع پرداخت" className="grid grid-cols-2 gap-2">
@@ -141,8 +144,9 @@ export function PaymentModeSwitch({
             </li>
             {cheque.max_cheque_days !== null && (
               <li>
-                سررسید چک‌ها حداکثر {toPersianDigits(cheque.max_cheque_days)} روز بعد از
-                ثبت سفارش است.
+                مدت چک این سبد تا {toPersianDigits(cheque.max_cheque_days)} روز است
+                (میانگین سقف کالاها به نسبت مبلغ)؛ با انتخاب «چکی»، مدت را روی نمودار
+                انتخاب کنید.
               </li>
             )}
           </ul>

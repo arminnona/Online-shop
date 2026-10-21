@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Ordering;
 
+use App\Domain\Pricing\PaymentType;
 use App\Models\Order;
 use App\Support\PdfFactory;
+use App\Support\PdfImage;
+use App\Support\PersianWords;
 use App\Support\Settings;
 use Morilog\Jalali\Jalalian;
 use Mpdf\MpdfException;
@@ -31,10 +34,16 @@ final class InvoicePdf
 {
     public function __construct(private readonly Settings $settings) {}
 
+    /** HTML فاکتور پیش از تبدیل به PDF؛ تست‌ها محتوا را از همین می‌خوانند. */
+    public function html(Order $order): string
+    {
+        return view('invoice', $this->data($order))->render();
+    }
+
     /** محتوای PDF. */
     public function render(Order $order): string
     {
-        $html = view('invoice', $this->data($order))->render();
+        $html = $this->html($order);
 
         try {
             $pdf = PdfFactory::make([
@@ -92,7 +101,7 @@ final class InvoicePdf
     }
 
     /** بیشترین «وزن» فاکتوری که با فاکتور دیگر یک برگه را شریک می‌شود. */
-    private const HALF_PAGE_MAX_WEIGHT = 6;
+    private const HALF_PAGE_MAX_WEIGHT = 4;
 
     /**
      * فاکتورها را به برگه می‌چیند: دو فاکتور کوتاه کنار هم، و فاکتور بلند
@@ -155,6 +164,60 @@ final class InvoicePdf
         return $order->paid_rial <= 0;
     }
 
+    /** آدرس سایت فروشنده: تنظیم، و اگر خالی بود آدرس خود سامانه. */
+    private function website(): string
+    {
+        $site = trim((string) $this->settings->get('brand.website'));
+
+        if ($site === '') {
+            $site = (string) config('app.url');
+        }
+
+        return (string) preg_replace('#^https?://#i', '', rtrim($site, '/'));
+    }
+
+    /**
+     * اطلاعات واریز؛ فقط مقدارهای پرشده. خالی یعنی کادر پرداخت چاپ نمی‌شود.
+     *
+     * @return array<string, string>|null
+     */
+    private function bank(): ?array
+    {
+        $text = fn (string $key): string => trim((string) $this->settings->get($key));
+
+        $card = $text('payment.card_number');
+
+        $info = array_filter([
+            'card_number' => $card === '' ? '' : implode('-', str_split($card, 4)),
+            'card_holder' => $text('payment.card_holder'),
+            'bank_name' => $text('payment.bank_name'),
+            'account_number' => $text('payment.account_number'),
+            'sheba' => $text('payment.sheba'),
+        ], fn (string $value): bool => $value !== '');
+
+        return $info === [] ? null : $info;
+    }
+
+    /** شرایط پرداخت سفارش: نقدی، یا چکی با تاریخ تسویه. */
+    private function payTerms(Order $order): string
+    {
+        if ($order->payment_mode !== PaymentType::Cheque) {
+            return 'نقدی';
+        }
+
+        $terms = 'چکی';
+
+        if ($order->cheque_term_days !== null) {
+            $terms .= sprintf(' — تاریخ تسویه %d روز پس از صدور', $order->cheque_term_days);
+        }
+
+        if ($order->cashPortionRial() > 0) {
+            $terms .= sprintf(' (سهم نقدی %s تومان)', number_format((int) round($order->cashPortionRial() / 10)));
+        }
+
+        return $terms;
+    }
+
     private function title(Order $order): string
     {
         return ($this->isProforma($order) ? 'پیش‌فاکتور ' : 'فاکتور فروش ')
@@ -180,7 +243,29 @@ final class InvoicePdf
                 'economic_code' => $this->settings->get('brand.economic_code'),
                 'address' => $this->settings->get('brand.address'),
                 'phone' => $this->settings->get('brand.phone'),
+                'postal_code' => $this->settings->get('brand.postal_code'),
+                'website' => $this->website(),
             ],
+
+            /*
+             | لوگو (همان لوگوی تنظیمات) و مهر، با اندازهٔ دقیق میلی‌متر برای هر دو
+             | نسخهٔ عادی و فشرده؛ دلیلش در `PdfImage`. کلید `''` عادی و `-c` فشرده است.
+             */
+            'logos' => [
+                '' => PdfImage::fit((string) $this->settings->get('post.logo_path'), 38, 16),
+                '-c' => PdfImage::fit((string) $this->settings->get('post.logo_path'), 26, 11),
+            ],
+            'stamps' => [
+                '' => PdfImage::fit((string) $this->settings->get('invoice.stamp_path'), 30, 24),
+                '-c' => PdfImage::fit((string) $this->settings->get('invoice.stamp_path'), 18, 13),
+            ],
+
+            // حساب‌های پرداخت: فقط روی پیش‌فاکتور چاپ می‌شود.
+            'bank' => $this->isProforma($order) ? $this->bank() : null,
+            'payTerms' => $this->payTerms($order),
+            'amountWords' => PersianWords::number((int) round($order->total_rial / 10)).' تومان',
+            'footerNote' => trim((string) $this->settings->get('invoice.footer_note')),
+            'itemCount' => $order->lines->count(),
 
             'buyer' => [
                 // نام فاکتوری، و اگر نبود نام حساب.

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
@@ -15,6 +16,7 @@ import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
+import { useAuth } from "@/lib/auth";
 import { useOrders, type OrderFilterValues, type OrderRow } from "@/lib/api/orders";
 import { cn } from "@/lib/cn";
 import { formatJalaliShort, toPersianDigits } from "@/lib/format";
@@ -60,6 +62,7 @@ export default function OrdersPage() {
 
 function OrdersList() {
   const params = useSearchParams();
+  const { can } = useAuth();
 
   /*
    | همهٔ فیلترها یک آبجکت‌اند و مقدار اولیه‌شان از آدرس می‌آید (لینک
@@ -170,42 +173,50 @@ function OrdersList() {
           </p>
         </div>
 
-        <div
-          className="border-line bg-surface/50 inline-flex rounded-2xl border p-0.5"
-          role="radiogroup"
-          aria-label="نمای سفارش‌ها"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={view === "list"}
-            onClick={() => setViewPersisted("list")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
-              view === "list"
-                ? "bg-brand text-white"
-                : "text-ink-muted hover:bg-page-tint",
-            )}
-          >
-            <IconList className="size-4" />
-            جدول
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {can("orders.create_for_customer") && (
+            <Button asChild size="sm">
+              <Link href="/admin/orders/new">ثبت سفارش برای مشتری</Link>
+            </Button>
+          )}
 
-          <button
-            type="button"
-            role="radio"
-            aria-checked={view === "board"}
-            onClick={() => setViewPersisted("board")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
-              view === "board"
-                ? "bg-brand text-white"
-                : "text-ink-muted hover:bg-page-tint",
-            )}
+          <div
+            className="border-line bg-surface/50 inline-flex rounded-2xl border p-0.5"
+            role="radiogroup"
+            aria-label="نمای سفارش‌ها"
           >
-            <IconGrid className="size-4" />
-            کانبان
-          </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "list"}
+              onClick={() => setViewPersisted("list")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
+                view === "list"
+                  ? "bg-brand text-white"
+                  : "text-ink-muted hover:bg-page-tint",
+              )}
+            >
+              <IconList className="size-4" />
+              جدول
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "board"}
+              onClick={() => setViewPersisted("board")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm transition",
+                view === "board"
+                  ? "bg-brand text-white"
+                  : "text-ink-muted hover:bg-page-tint",
+              )}
+            >
+              <IconGrid className="size-4" />
+              کانبان
+            </button>
+          </div>
         </div>
       </header>
 
