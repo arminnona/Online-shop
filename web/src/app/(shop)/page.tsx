@@ -335,15 +335,13 @@ function CategoryCircle({
       className="group flex w-full flex-col items-center gap-2.5 text-center"
     >
       {/*
-        بازخورد هاور یک **سایهٔ درونی** است، نه حاشیه و نه بزرگ شدنِ
-        تصویر: تصویری که داخل قابِ گردِ بریده‌شده بزرگ شود، اول و آخر
-        انیمیشن دوباره رسم می‌شود و زیرپیکسلی جابه‌جا می‌شود — همان لرزش.
-
-        سایهٔ درونی روی خودِ دایره نمی‌نشیند چون تصویر آن را می‌پوشاند؛
-        پس روی یک لایهٔ شفافِ بالای تصویر (`after`) کشیده می‌شود. آرام‌تر
-        از واکنش‌های دیگر (۵۰۰ میلی‌ثانیه) می‌آید چون چیزی منتظرش نیست.
+        بازخورد هاور: دایره **بالا می‌آید** و زیرش سایهٔ نرم و یک حلقهٔ
+        کم‌رنگ برند می‌گیرد. تکان خوردن به‌جای بزرگ شدن، چون تصویرِ داخل
+        قابِ گردِ بریده‌شده اگر بزرگ شود، اول و آخر انیمیشن دوباره رسم می‌شود
+        و زیرپیکسلی می‌لرزد؛ جابه‌جایی کل دایره روی GPU است و نمی‌لرزد.
+        برای کسانی که حرکت کم را خواسته‌اند فقط رنگ و سایه عوض می‌شود.
       */}
-      <span className="bg-page-tint relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-full after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_16px_0_rgb(68_101_111/0)] after:transition-shadow after:duration-500 group-hover:after:shadow-[inset_0_0_16px_0_rgb(68_101_111/0.32)] xl:size-20">
+      <span className="bg-page-tint ring-brand/30 relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-full ring-0 transition duration-300 ease-out group-hover:shadow-[0_10px_20px_-8px_rgb(68_101_111/0.4)] group-hover:ring-2 motion-safe:group-hover:-translate-y-1.5 xl:size-20">
         {children}
       </span>
 
