@@ -84,6 +84,9 @@ final class PlaceOrder
      * @param  int|null  $chequeTermDays  تاریخ تسویه (رأس) سفارش چکی؛ null یعنی سقف سبد
      * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques  چک‌های صفحهٔ پرداخت؛ خالی یعنی مشتری بعداً از حسابش چک می‌دهد
      * @param  OrderOverride|null  $by  کارمندی که به‌جای مشتری ثبت می‌کند (و شاید اجازهٔ عبور از حد استاندارد چک دارد)
+     * @param  bool  $asChosen  هر ردیف با حالتی که مشتری در سبد برایش انتخاب کرده (فروشگاه)؛ نوع پرداخت، سهم و
+     *                          رأس را سیستم از ردیف‌ها درمی‌آورد و `$paymentMode`، `$chequePortionRial` و
+     *                          `$chequeTermDays` نادیده گرفته می‌شوند
      */
     public function __invoke(
         Cart $cart,
@@ -96,12 +99,13 @@ final class PlaceOrder
         ?int $chequeTermDays = null,
         array $cheques = [],
         ?OrderOverride $by = null,
+        bool $asChosen = false,
     ): Order {
         // فایل‌های عکس چک؛ اگر تراکنش برگردد پاک می‌شوند.
         $written = [];
 
         try {
-            return $this->place($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, $written, $by);
+            return $this->place($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, $written, $by, $asChosen);
         } catch (Throwable $exception) {
             Storage::disk(PaymentDocument::DISK)->delete($written);
 
@@ -125,9 +129,10 @@ final class PlaceOrder
         array $cheques,
         array &$written,
         ?OrderOverride $by,
+        bool $asChosen = false,
     ): Order {
         // تلاش دوباره فقط برای بن‌بست (deadlock) دیتابیس.
-        return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, &$written, $by): Order {
+        return DB::transaction(function () use ($cart, $customer, $address, $note, $idempotencyKey, $paymentMode, $chequePortionRial, $chequeTermDays, $cheques, &$written, $by, $asChosen): Order {
             /*
              | قفل‌ها به ترتیب ثابت: مشتری، سبد، سپس دسته‌های موجودی.
              |
@@ -151,7 +156,9 @@ final class PlaceOrder
             }
 
             // سبد **داخل** تراکنش دوباره قیمت می‌خورد؛ دلیلش بالا.
-            $lines = $this->contents->lines($cart, $customer, $paymentMode, $chequeTermDays);
+            $lines = $asChosen
+                ? $this->contents->chosenLines($cart, $customer)
+                : $this->contents->lines($cart, $customer, $paymentMode, $chequeTermDays);
             $totals = $this->contents->totals($lines);
 
             $this->assertPlaceable($lines, $totals);
@@ -159,7 +166,10 @@ final class PlaceOrder
             // سهم چکی، تاریخ تسویه و دورترین چک؛ برای سفارش نقدی صفر و null. سهم را
             // سیستم حساب می‌کند (`min(مبلغ سفارش، سقف باقی‌مانده)`) مگر مقدار صریح
             // بیاید. اگر سقف کل سفارش را نپوشاند، ردیف‌ها با سود کمتر دوباره حساب می‌شوند.
-            $terms = $this->assertChequeOrder($cart, $customer, $lines, $totals, $paymentMode, $chequePortionRial, $chequeTermDays, $by);
+            $terms = $asChosen
+                ? $this->chosenTerms($cart, $customer, $lines, $totals)
+                : $this->assertChequeOrder($cart, $customer, $lines, $totals, $paymentMode, $chequePortionRial, $chequeTermDays, $by);
+            $paymentMode = $terms['mode'] ?? $paymentMode;
             $lines = $terms['lines'];
             $totals = $terms['totals'];
             $portion = $terms['portion'];
@@ -371,6 +381,39 @@ final class PlaceOrder
                 ),
             );
         }
+    }
+
+    /**
+     * سفارشِ سبدی که هر ردیفش نقدی یا چکیِ خودش است، زیر قفل مشتری.
+     *
+     * چیزی از مشتری نمی‌پرسد: ردیف‌های چکی (که `chosenLines` فقط برای مشتریِ
+     * مجاز چکی نگه می‌دارد) سهم چکی را می‌سازند، بالای سقف اعتبار به یک نسبت
+     * از همه نقد می‌شود (`ChequeQuote::settle`) و رأس از روز ردیف‌ها می‌آید.
+     * بی ردیف چکی، سفارش نقدی است.
+     *
+     * @param  list<CartLine>  $lines
+     * @param  array<string, mixed>  $totals
+     * @return array{mode: PaymentType, lines: list<CartLine>, totals: array<string, mixed>, portion: int, term_days: int|null, single_max_days: int|null, standard_single_max_days: int|null, notes: list<string>, markup_percent: float|null}
+     */
+    private function chosenTerms(Cart $cart, Customer $customer, array $lines, array $totals): array
+    {
+        $settled = $this->quote->settle($cart, $customer, $lines, $totals);
+
+        if (! $settled['has_cheque'] || $settled['portion'] < 1) {
+            return ['mode' => PaymentType::Cash, 'lines' => $lines, 'totals' => $totals, 'portion' => 0, 'term_days' => null, 'single_max_days' => null, 'standard_single_max_days' => null, 'notes' => [], 'markup_percent' => null];
+        }
+
+        return [
+            'mode' => PaymentType::Cheque,
+            'lines' => $settled['lines'],
+            'totals' => $settled['totals'],
+            'portion' => $settled['portion'],
+            'term_days' => $settled['term_days'],
+            'single_max_days' => $settled['single_max_days'],
+            'standard_single_max_days' => $settled['single_max_days'],
+            'notes' => [],
+            'markup_percent' => ChequeTerms::weightedPercent($settled['lines']),
+        ];
     }
 
     /**

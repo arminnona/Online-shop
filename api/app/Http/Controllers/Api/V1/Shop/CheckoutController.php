@@ -9,7 +9,6 @@ use App\Domain\Ordering\CartLine;
 use App\Domain\Ordering\CartSession;
 use App\Domain\Ordering\ChequeQuote;
 use App\Domain\Ordering\PlaceOrder;
-use App\Domain\Pricing\PaymentType;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Api\V1\Concerns\ReadsChequeInput;
 use App\Http\Controllers\Controller;
@@ -52,7 +51,8 @@ class CheckoutController extends Controller
         $customer = $this->customer($request);
         $cart = $this->session->find($customer, null);
 
-        $lines = $cart === null ? [] : $this->contents->lines($cart, $customer);
+        // هر ردیف با حالتی که مشتری در سبد برایش انتخاب کرده.
+        $lines = $cart === null ? [] : $this->contents->chosenLines($cart, $customer);
         $totals = $this->contents->totals($lines);
 
         $customer->loadMissing(['group', 'addresses']);
@@ -68,8 +68,8 @@ class CheckoutController extends Controller
             ],
             'totals' => $totals,
 
-            // نقدی در برابر چکی: جمع‌ها، اهلیت، سقف باقی‌مانده و مدت چک
-            'cheque' => ($this->quote)($cart, $customer, $lines, $totals),
+            // سهم چک و نقد، رأس و دورترین چک؛ همه از انتخاب ردیف‌ها
+            'cheque' => $this->quote->chosen($cart, $customer, $lines, $totals),
 
             // ردیف‌های مشکل‌دار جدا می‌آیند تا صفحه پرداخت بتواند پیش
             // از زدن دکمه هشدار بدهد، نه بعدش.
@@ -112,9 +112,6 @@ class CheckoutController extends Controller
         }
 
         $validated = $request->validate([
-            'payment_mode' => ['nullable', 'string', 'in:cash,cheque'],
-            'cheque_portion_rial' => ['nullable', 'integer', 'min:0'],
-            'cheque_term_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'cheques' => ['nullable', 'array', 'max:100'],
             'cheques.*.amount_rial' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'cheques.*.due_date' => ['required', 'date_format:Y-m-d'],
@@ -177,11 +174,9 @@ class CheckoutController extends Controller
             address: $this->address($customer, isset($validated['address_id']) ? (int) $validated['address_id'] : null),
             note: $validated['note'] ?? null,
             idempotencyKey: $key === '' ? null : $key,
-            paymentMode: PaymentType::from($validated['payment_mode'] ?? 'cash'),
-            // سهم چکی را سیستم حساب می‌کند؛ فقط اگر صریح فرستاده شود سنجیده می‌شود.
-            chequePortionRial: isset($validated['cheque_portion_rial']) ? (int) $validated['cheque_portion_rial'] : null,
-            chequeTermDays: isset($validated['cheque_term_days']) ? (int) $validated['cheque_term_days'] : null,
+            // نقدی یا چکی، سهم چک و رأس همه از انتخاب ردیف‌های سبد درمی‌آیند.
             cheques: $this->cheques($request, $validated['cheques'] ?? []),
+            asChosen: true,
         );
 
         $payload = [

@@ -56,7 +56,8 @@ export default function AdminDashboardPage() {
    */
   const overdue = useOrders({ overdue: true }, seeOrders);
   const awaiting = useOrders({ stage: "awaiting_payment" }, seeOrders);
-  const cheques = useOrders({ uncleared_cheque: true }, seeOrders);
+  // چک نقدنشده فقط وقتی کار باز است که سررسیدش نزدیک یا گذشته باشد.
+  const cheques = useOrders({ cheque_due_soon: true }, seeOrders);
   const pendingPayments = usePayments({ status: "pending" }, seePayments);
   const recent = useOrders({}, seeOrders);
 
@@ -100,7 +101,9 @@ export default function AdminDashboardPage() {
             {/* کارت قهرمان: جمع کارهای باز، فشرده. */}
             <section className="admin-hero relative flex flex-wrap items-center gap-x-6 gap-y-3 overflow-hidden px-5 py-4 lg:col-span-2">
               <div>
-                <p className="text-xs text-[#10242b]/85">کار باز روی میز</p>
+                <p className="text-xs text-[color:var(--admin-hero-ink)]/85">
+                  کار باز روی میز
+                </p>
                 {openTotal === null ? (
                   <span
                     className="mt-1 block h-10 w-20 rounded-xl bg-white/20"
@@ -123,14 +126,14 @@ export default function AdminDashboardPage() {
                   value={overdue.isLoading ? null : (overdue.data?.meta.total ?? 0)}
                 />
                 <HeroStat
-                  label="چک نقد نشده"
+                  label="چک نزدیک سررسید"
                   value={cheques.isLoading ? null : (cheques.data?.meta.total ?? 0)}
                 />
               </dl>
 
               <Link
                 href="/admin/orders"
-                className="inline-flex items-center gap-2 rounded-2xl bg-white/40 px-3.5 py-2 text-sm font-medium text-[#10242b] backdrop-blur transition hover:bg-white/60"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white/40 px-3.5 py-2 text-sm font-medium text-[color:var(--admin-hero-ink)] backdrop-blur transition hover:bg-white/60"
               >
                 رفتن به سفارش‌ها
                 <IconArrowLeft className="size-4" />
@@ -200,9 +203,9 @@ export default function AdminDashboardPage() {
             />
             <Tile
               icon={<IconTag />}
-              label="چک نقد نشده"
+              label="چک نزدیک سررسید"
               value={cheques.isLoading ? null : (cheques.data?.meta.total ?? 0)}
-              href="/admin/orders?uncleared_cheque=1"
+              href="/admin/orders?cheque_due_soon=1"
               urgent={(cheques.data?.meta.total ?? 0) > 0}
             />
           </div>
@@ -340,7 +343,7 @@ export default function AdminDashboardPage() {
 function HeroStat({ label, value }: { label: string; value: number | null }) {
   return (
     <div>
-      <dt className="text-xs text-[#10242b]/80">{label}</dt>
+      <dt className="text-xs text-[color:var(--admin-hero-ink)]/80">{label}</dt>
       {value === null ? (
         <dd className="mt-1 h-5 w-8 rounded bg-white/20" aria-hidden />
       ) : (

@@ -8,6 +8,7 @@ use App\Domain\Media\MediaLibrary;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MediaResource;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Package;
@@ -138,12 +139,13 @@ class MediaController extends Controller
      * فهرست بسته است و از `Relation::morphMap` خوانده نمی‌شود: آن نقشه
      * رسید انبار را هم دارد و رسید تصویر نمی‌گیرد.
      */
-    private function resolve(string $type, int $id): Product|Package|Category
+    private function resolve(string $type, int $id): Product|Package|Category|Brand
     {
         $model = match ($type) {
             'product' => Product::class,
             'package' => Package::class,
             'category' => Category::class,
+            'brand' => Brand::class,
             default => throw ApiException::unprocessable(
                 ErrorCode::VALIDATION_FAILED,
                 'نوع کالا برای تصویر درست نیست.',
@@ -153,7 +155,7 @@ class MediaController extends Controller
         return $model::query()->findOrFail($id);
     }
 
-    private function ownerOf(Media $media): Product|Package|Category
+    private function ownerOf(Media $media): Product|Package|Category|Brand
     {
         return $this->resolve($media->mediable_type, $media->mediable_id);
     }
@@ -164,7 +166,7 @@ class MediaController extends Controller
      * فرانت حالت را از صفر می‌گیرد و لازم نیست حدس بزند حذف یا تغییر
      * تصویر اصلی، بقیه ردیف‌ها را چطور عوض کرده است.
      */
-    private function listing(Product|Package|Category $item, bool $created = false): JsonResponse
+    private function listing(Product|Package|Category|Brand $item, bool $created = false): JsonResponse
     {
         $payload = [
             'media' => MediaResource::collection($item->media()->get())->resolve(),

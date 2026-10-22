@@ -485,7 +485,8 @@
   --admin-shell: var(--at-shell, #1c4f60);
   --admin-rail: var(--at-rail, #1a4757);
   /* درخشش گرم شنی از گوشهٔ پایین-چپ */
-  --admin-glow: rgb(223 197 164 / 0.26);
+  /* درخشش گوشهٔ پایین-چپ، از رنگ روشن خود تم */
+  --admin-glow: color-mix(in oklab, var(--admin-bright) 22%, transparent);
   --admin-bright: var(--at-bright, #5cc0d6);
   --admin-btn-from: var(--at-btn-from, #247a8f);
   --admin-btn-to: var(--at-btn-to, #1d4e7a);
@@ -507,12 +508,16 @@
   --admin-on-shell: #eef4f5;
   --admin-on-shell-muted: #a9c0c7;
 
-  /* لهجه‌ها: هلویی برای کارت‌های آرام، کهربایی برای کار فوری. */
-  --admin-peach: #f6dcc8;
-  --admin-peach-ink: #8a4a1d;
-  --admin-amber: #ef8b3c;
+  /*
+   | لهجه‌ها **همه از رنگ تم** ساخته می‌شوند تا داشبورد رنگارنگ نشود: کارت
+   | آرام ته‌رنگ کم‌رنگ تم، کار فوری تیره‌ترین رنگ تم، و «شنی» (انتهای
+   | گرادیان‌ها و خط بالای کارت‌ها) رنگ روشن تم. نام‌ها از قبل مانده‌اند.
+   */
   --admin-teal: var(--at-teal, #2f7f93);
-  --admin-sand: #dfc5a4;
+  --admin-peach: color-mix(in oklab, var(--admin-teal) 16%, var(--admin-card-bg));
+  --admin-peach-ink: var(--admin-shell-to);
+  --admin-amber: var(--admin-btn-to);
+  --admin-sand: var(--admin-bright);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -521,15 +526,15 @@
     --admin-shell-to: var(--at-to-d, #061a22);
     --admin-shell: var(--at-shell-d, #0a2733);
     --admin-rail: var(--at-rail-d, #0c2e3b);
-    --admin-glow: rgb(223 197 164 / 0.14);
+    --admin-glow: color-mix(in oklab, var(--admin-bright) 12%, transparent);
     --admin-canvas: var(--at-canvas-d, #11262e);
     --admin-canvas-2: var(--at-canvas-2-d, #17323c);
     --admin-card-bg: var(--at-canvas-2-d, #17323c);
     --admin-ink: var(--at-ink-d, #e6eef0);
     --admin-ink-muted: var(--at-ink-muted-d, #93aab2);
     --admin-line: var(--at-line-d, #22434d);
-    --admin-peach: #3a2a20;
-    --admin-peach-ink: #f0c9a7;
+    --admin-peach: color-mix(in oklab, var(--admin-teal) 24%, var(--admin-card-bg));
+    --admin-peach-ink: var(--admin-on-shell);
   }
 }
 
@@ -538,15 +543,15 @@
   --admin-shell-to: var(--at-to-d, #061a22);
   --admin-shell: var(--at-shell-d, #0a2733);
   --admin-rail: var(--at-rail-d, #0c2e3b);
-  --admin-glow: rgb(223 197 164 / 0.14);
+  --admin-glow: color-mix(in oklab, var(--admin-bright) 12%, transparent);
   --admin-canvas: var(--at-canvas-d, #11262e);
   --admin-canvas-2: var(--at-canvas-2-d, #17323c);
   --admin-card-bg: var(--at-canvas-2-d, #17323c);
   --admin-ink: var(--at-ink-d, #e6eef0);
   --admin-ink-muted: var(--at-ink-muted-d, #93aab2);
   --admin-line: var(--at-line-d, #22434d);
-  --admin-peach: #3a2a20;
-  --admin-peach-ink: #f0c9a7;
+  --admin-peach: color-mix(in oklab, var(--admin-teal) 24%, var(--admin-card-bg));
+  --admin-peach-ink: var(--admin-on-shell);
 }
 
 /*
@@ -1148,6 +1153,9 @@ body:has(.admin-root) {
 @utility rail {
   display: flex;
   gap: 0.75rem;
+  /* بدون این، بچه‌های absolute بی‌والد positioned (مثل متن sr-only کارت‌ها)
+     از برش اسکرول ریل در می‌روند و روی گوشی کل صفحه را پهن می‌کنند. */
+  position: relative;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scroll-padding-inline: 1rem;
@@ -1338,29 +1346,21 @@ body:has(.admin-root) {
   }
 }
 
-/* ─── رنگ نمودارها (dataviz: ترتیب ثابت دسته‌ای، نسخه روشن/تیره) ─── */
+/* ─── رنگ نمودارها: یک رنگ تم، فقط با شدت‌های مختلف (نه رنگین‌کمان) ─── */
 .viz-root {
-  --viz-1: #2a78d6;
-  --viz-2: #eb6834;
-  --viz-3: #1baf7a;
-  --viz-4: #eda100;
+  --viz-1: var(--admin-teal, #2f7f93);
+  --viz-2: color-mix(in oklab, var(--viz-1) 78%, transparent);
+  --viz-3: color-mix(in oklab, var(--viz-1) 56%, transparent);
+  --viz-4: color-mix(in oklab, var(--viz-1) 38%, transparent);
   --viz-grid: rgb(120 120 120 / 0.22);
   --viz-text: #52514e;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .viz-root {
-    --viz-1: #3987e5;
-    --viz-2: #d95926;
-    --viz-3: #199e70;
-    --viz-4: #c98500;
     --viz-text: #c3c2b7;
   }
 }
 :root[data-theme="dark"] .viz-root {
-  --viz-1: #3987e5;
-  --viz-2: #d95926;
-  --viz-3: #199e70;
-  --viz-4: #c98500;
   --viz-text: #c3c2b7;
 }
 
@@ -1855,4 +1855,16 @@ body:has(.admin-root) {
 
 .range-dual:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 4px var(--brand-ring);
+}
+
+/* نشان «به چپ بکشید» در جدول‌های افقی گوشی */
+@keyframes nudge-left {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-5px); }
+}
+@utility animate-nudge-left {
+  animation: nudge-left 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-nudge-left { animation: none; }
 }

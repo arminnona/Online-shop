@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SiteMark } from "@/components/shop/site-mark";
 import { IconPhone, IconPin } from "@/components/shop/icons";
 import { toPersianDigits } from "@/lib/format";
 import { todayJalali } from "@/lib/jalali";
@@ -14,10 +15,12 @@ import { todayJalali } from "@/lib/jalali";
  */
 export function MobileFooter({
   name,
+  logoUrl,
   phone,
   address,
 }: {
   name: string;
+  logoUrl: string | null;
   phone: string | null;
   address: string | null;
 }) {
@@ -30,15 +33,18 @@ export function MobileFooter({
     { href: "/cheque/terms", label: "شرایط خرید اعتباری" },
     { href: "/account/tickets", label: "پشتیبانی" },
     { href: "/categories", label: "همه دسته‌ها" },
+    { href: "/brands", label: "برندها" },
   ];
 
   return (
     <footer className="px-4 pt-10 pb-28 lg:hidden">
       <div className="brand-wash space-y-5 rounded-[1.75rem] p-5 [--wash-ring:64px]">
         <div className="flex items-center gap-2.5">
-          <span className="grid size-10 place-items-center rounded-2xl bg-white/15 font-bold ring-1 ring-white/20">
-            {name.slice(0, 1)}
-          </span>
+          <SiteMark
+            name={name}
+            logoUrl={logoUrl}
+            boxClassName="grid size-10 place-items-center rounded-2xl bg-white/15 font-bold ring-1 ring-white/20"
+          />
           <div className="min-w-0">
             <p className="truncate font-bold">{name}</p>
             <p className="text-[11px] text-white/70">عرضه عمده تجهیزات و ملزومات پزشکی</p>

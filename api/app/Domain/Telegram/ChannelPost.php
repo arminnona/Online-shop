@@ -42,8 +42,8 @@ final class ChannelPost
 
         $meta = [];
         if ($this->item instanceof Product) {
-            if (($this->item->brand ?? '') !== '') {
-                $meta[] = 'برند: '.$this->e((string) $this->item->brand);
+            if ($this->item->brand !== null) {
+                $meta[] = 'برند: '.$this->e($this->item->brand->name);
             }
             if (($this->item->origin_country ?? '') !== '') {
                 $meta[] = 'ساخت: '.$this->e((string) $this->item->origin_country);

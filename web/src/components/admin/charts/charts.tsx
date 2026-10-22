@@ -17,6 +17,30 @@ export interface Point {
   value: number;
 }
 
+/** خط نرم با منحنی‌های بزیهٔ درجه سه به‌جای شکستگی تیز بین نقطه‌ها. */
+function smoothPath(xs: number[], ys: number[]): string {
+  if (xs.length === 0) return "";
+  if (xs.length < 3) return xs.map((x, i) => `${i === 0 ? "M" : "L"}${x},${ys[i]}`).join(" ");
+
+  let d = `M${xs[0]},${ys[0]}`;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const x0 = xs[i - 1] ?? xs[i];
+    const y0 = ys[i - 1] ?? ys[i];
+    const x1 = xs[i];
+    const y1 = ys[i];
+    const x2 = xs[i + 1];
+    const y2 = ys[i + 1];
+    const x3 = xs[i + 2] ?? x2;
+    const y3 = ys[i + 2] ?? y2;
+    const c1x = x1 + (x2 - x0) / 6;
+    const c1y = y1 + (y2 - y0) / 6;
+    const c2x = x2 - (x3 - x1) / 6;
+    const c2y = y2 - (y3 - y1) / 6;
+    d += ` C${c1x},${c1y} ${c2x},${c2y} ${x2},${y2}`;
+  }
+  return d;
+}
+
 function Tip({ text, x, y }: { text: string; x: number; y: number }) {
   return (
     <div
@@ -50,7 +74,7 @@ export function AreaChart({
   // محور افقی راست‌به‌چپ: قدیمی‌ترین نقطه سمت راست (points از قدیم به جدید).
   const xs = points.map((_, i) => W - pad - i * step);
   const ys = points.map((p) => H - pad - (p.value / max) * (H - pad * 2));
-  const line = points.map((_, i) => `${i === 0 ? "M" : "L"}${xs[i]},${ys[i]}`).join(" ");
+  const line = smoothPath(xs, ys);
   const area = points.length
     ? `${line} L${xs[xs.length - 1]},${H - pad} L${xs[0]},${H - pad} Z`
     : "";

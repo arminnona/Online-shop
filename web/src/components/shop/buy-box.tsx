@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useAddToCart } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import type { ChequePrice, ItemType, SalesUnitOption } from "@/lib/api/shop";
+import { dueLabel, percentAt, unitPrice } from "@/lib/cheque-math";
 import { cn } from "@/lib/cn";
 import { toPersianDigits } from "@/lib/format";
 
@@ -27,6 +28,10 @@ import { Money } from "@/components/ui/money";
  * موجودی، همه سمت سرور بررسی می‌شوند و پیام خطایشان همان‌جا ساخته
  * می‌شود. تکرارشان در فرانت یعنی دو قاعده که روزی از هم فاصله
  * می‌گیرند؛ اینجا فقط آنچه سرور گفته نشان داده می‌شود.
+ *
+ * **نقدی یا چکی همین‌جا انتخاب می‌شود.** روز صفر نمودار نقد است و هر روز
+ * دیگر چک با همان سررسید؛ کالا دقیقاً با همین حالت به سبد می‌رود. کسی که
+ * خرید چکی برایش فعال نیست، نمودار را فقط می‌بیند و نقدی می‌خرد.
  *
  * **جمع کل سفارش پیش از افزودن نشان داده می‌شود.** در خرید عمده، عددی
  * که تصمیم را می‌سازد قیمت واحد نیست؛ حاصلِ ضرب است و مشتری نباید آن
@@ -87,9 +92,11 @@ export function BuyBox({
 
   const [unitId, setUnitId] = useState<number | null>(salesUnits[0]?.unit_id ?? null);
   const [qty, setQty] = useState(1);
-  // ترکیب تعداد و واحدی که آخرین بار به سبد رفت؛ تا عوض نشده، نوار پایین «سبد خرید» است.
+  // مدت چک انتخاب‌شده روی نمودار؛ صفر یعنی نقدی.
+  const [day, setDay] = useState(0);
+  // ترکیب تعداد، واحد و مدتی که آخرین بار به سبد رفت؛ تا عوض نشده، نوار پایین «سبد خرید» است.
   const [addedKey, setAddedKey] = useState<string | null>(null);
-  const selectionKey = `${qty}:${unitId ?? 0}`;
+  const selectionKey = `${qty}:${unitId ?? 0}:${day}`;
 
   const chosen = salesUnits.find((one) => one.unit_id === unitId) ?? null;
   const factor = chosen?.factor ?? 1;
@@ -102,6 +109,22 @@ export function BuyBox({
   const basePrice = tier?.unit_price_rial ?? unitPriceRial;
   const pricePerSelected = basePrice * factor;
   const comparePerSelected = compareAtRial === null ? null : compareAtRial * factor;
+
+  // خرید چکی برای این بیننده ممکن است و کالا طرح چک دارد؟
+  const plan =
+    chequePrice !== null &&
+    chequeCanBuy &&
+    chequePrice.cash_unit_rial != null &&
+    (chequePrice.points?.length ?? 0) > 0
+      ? {
+          cash: chequePrice.cash_unit_rial,
+          points: chequePrice.points ?? [],
+        }
+      : null;
+  const asCheque = plan !== null && day > 0;
+  const lineTotal = asCheque
+    ? unitPrice(plan.cash, percentAt(plan.points, day)) * baseQty
+    : pricePerSelected * qty;
 
   const off = discountPercent(basePrice, compareAtRial);
   const saving =
@@ -146,6 +169,7 @@ export function BuyBox({
             points={chequePrice.points ?? []}
             step={chequePrice.step ?? 1}
             qty={baseQty}
+            {...(plan !== null ? { value: day, onChange: setDay } : {})}
           />
         )}
 
@@ -238,7 +262,14 @@ export function BuyBox({
             disabled={!isAvailable}
             onClick={() =>
               add.mutate(
-                { itemType, itemId, qty, unitId },
+                {
+                  itemType,
+                  itemId,
+                  qty,
+                  unitId,
+                  paymentType: asCheque ? "cheque" : "cash",
+                  chequeDays: asCheque ? day : null,
+                },
                 { onSuccess: () => setAddedKey(selectionKey) },
               )
             }
@@ -246,6 +277,13 @@ export function BuyBox({
             {isAvailable && <IconBasket className="size-4.5" />}
             {!isAvailable ? (
               "ناموجود"
+            ) : plan !== null ? (
+              <span className="flex flex-col items-center leading-5">
+                <span>افزودن به سبد</span>
+                <span key={day} className="cheque-pop text-[11px] font-normal opacity-90">
+                  {asCheque ? `چکی، سررسید ${dueLabel(day)}` : "نقدی"}
+                </span>
+              </span>
             ) : chequePrice !== null && !chequeCanBuy ? (
               <span className="flex flex-col items-center leading-5">
                 <span>افزودن به سبد</span>
@@ -269,9 +307,11 @@ export function BuyBox({
 
         {/* جمع این خرید: همان عددی که مشتری عمده در ذهن دارد. */}
         <div className="border-line flex items-baseline justify-between border-t pt-3 text-sm">
-          <span className="text-ink-muted">جمع این کالا</span>
+          <span className="text-ink-muted">
+            جمع این کالا{plan !== null && (asCheque ? " (چکی)" : " (نقدی)")}
+          </span>
           <span className="font-bold" data-numeric>
-            <Money rial={pricePerSelected * qty} />
+            <Money rial={lineTotal} />
           </span>
         </div>
 
@@ -294,7 +334,9 @@ export function BuyBox({
         <Alert tone="success">
           <span className="flex flex-wrap items-center gap-x-2">
             <IconCheck className="size-4 shrink-0" />
-            به سبد اضافه شد.
+            {addedKey !== null && addedKey.endsWith(":0")
+              ? "به سبد اضافه شد."
+              : "به‌صورت چکی به سبد اضافه شد."}
             <Link href="/cart" className="font-medium underline">
               رفتن به سبد
             </Link>

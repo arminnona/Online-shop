@@ -16,6 +16,7 @@ import {
   IconPhone,
   IconPin,
   IconShield,
+  IconTag,
   IconTruck,
   IconUser,
   IconWallet,
@@ -23,6 +24,7 @@ import {
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { MobileFooter } from "@/components/shop/mobile/mobile-footer";
 import { MobileHeader } from "@/components/shop/mobile/mobile-header";
+import { SiteMark } from "@/components/shop/site-mark";
 import { MobileTabBar } from "@/components/shop/mobile/mobile-tab-bar";
 import { SearchBox } from "@/components/shop/search-box";
 import { useCart, type CartLine } from "@/lib/api/cart";
@@ -70,6 +72,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
   const user = hydrated ? auth.user : null;
 
   const name = brandData?.name ?? "فروشگاه";
+  const logoUrl = brandData?.logo_url ?? null;
   const lines = cartData?.lines ?? [];
   const cartTotal = cartData?.totals.total_rial ?? 0;
 
@@ -79,6 +82,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
 
       <MobileHeader
         name={name}
+        logoUrl={logoUrl}
         tagline={brandData?.tagline ?? null}
         phone={brandData?.phone ?? null}
       />
@@ -87,9 +91,11 @@ export function ShopShell({ children }: { children: ReactNode }) {
         <div aria-hidden className="brand-line-bar" />
         <div className="shop-wrap flex items-center gap-3 py-3">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
-            <span className="brand-wash shadow-soft grid size-10 shrink-0 place-items-center rounded-2xl text-base font-bold text-white">
-              {name.slice(0, 1)}
-            </span>
+            <SiteMark
+              name={name}
+              logoUrl={logoUrl}
+              boxClassName="brand-wash shadow-soft grid size-10 shrink-0 place-items-center rounded-2xl text-base font-bold text-white"
+            />
             <span className="hidden min-w-0 sm:block">
               <span className="block truncate leading-5 font-bold">{name}</span>
               {brandData?.tagline !== null && brandData?.tagline !== undefined && (
@@ -115,6 +121,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
 
       <ShopFooter
         name={name}
+        logoUrl={logoUrl}
         phone={brandData?.phone ?? null}
         address={brandData?.address ?? null}
         categories={categoryList}
@@ -122,6 +129,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
 
       <MobileFooter
         name={name}
+        logoUrl={logoUrl}
         phone={brandData?.phone ?? null}
         address={brandData?.address ?? null}
       />
@@ -587,8 +595,9 @@ function MegaMenu({ categories }: { categories: ShopCategory[] }) {
                 </Link>
               </li>
 
-              {/* خرید اعتباری (کالاهای چکی)، لیست قیمت‌ها و شرایط؛ کنار «همه دسته‌ها». */}
+              {/* برندها، خرید اعتباری (کالاهای چکی)، لیست قیمت‌ها و شرایط؛ کنار «همه دسته‌ها». */}
               {[
+                { href: "/brands", label: "برندها", icon: IconTag },
                 { href: "/cheque", label: "خرید اعتباری", icon: IconWallet },
                 { href: "/price-list", label: "لیست کالا", icon: IconList },
                 { href: "/cheque/terms", label: "شرایط خرید اعتباری", icon: IconInfo },
@@ -730,11 +739,13 @@ function BackToTop() {
  */
 function ShopFooter({
   name,
+  logoUrl,
   phone,
   address,
   categories,
 }: {
   name: string;
+  logoUrl: string | null;
   phone: string | null;
   address: string | null;
   categories: ShopCategory[];
@@ -791,9 +802,11 @@ function ShopFooter({
         <div className="shop-wrap grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <span className="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white">
-                {name.slice(0, 1)}
-              </span>
+              <SiteMark
+                name={name}
+                logoUrl={logoUrl}
+                boxClassName="brand-wash grid size-9 place-items-center rounded-xl text-sm font-bold text-white"
+              />
               <span className="font-bold">{name}</span>
             </div>
 

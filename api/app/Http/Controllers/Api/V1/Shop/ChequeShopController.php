@@ -142,7 +142,7 @@ class ChequeShopController extends Controller
     {
         $productModels = $this->candidates(Product::query(), $groupId)
             ->when($term !== '', fn (Builder $query) => $query->search($term))
-            ->with(['primaryImage', 'unit', 'priceRows', 'festival'])
+            ->with(['primaryImage', 'unit', 'priceRows', 'festival', 'brand'])
             ->get();
 
         $products = $this->cards->forMany($productModels, $groupId, withCheque: true);
@@ -160,7 +160,7 @@ class ChequeShopController extends Controller
         $meta = [];
 
         foreach ($productModels as $product) {
-            $meta[$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand];
+            $meta[$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand?->name];
         }
 
         $cards = [

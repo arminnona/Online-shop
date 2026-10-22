@@ -4,11 +4,12 @@ import { Suspense } from "react";
 
 import { FilterLayout } from "@/components/shop/filters/filter-layout";
 import { useListFilters } from "@/components/shop/filters/use-list-filters";
-import { PriceListTable } from "@/components/shop/price-list-table";
+import { BrandPriceList } from "@/components/shop/brand-price-list";
 import { usePriceList } from "@/lib/api/shop";
 
 /**
- * لیست قیمت با فیلتر: جستجو، دسته، برند، موجودی، چکی و حداقل مدت چک.
+ * لیست قیمت با فیلتر: جستجو، دسته، برند، موجودی، چکی و حداقل مدت چک؛ جدول
+ * گروه‌گروه بر اساس برند (`BrandPriceList`).
  *
  * **قیمت فیلتر نمی‌شود:** این فهرست همهٔ کالاهاست و قیمت فقط برای ردیف‌های
  * همان صفحه حساب می‌شود (`PriceListService`)، پس پخش قیمت همه در دست نیست؛
@@ -36,13 +37,13 @@ function Filtered() {
       reset={reset}
       total={Number(list.data?.meta.total ?? 0)}
       config={{
+        price: true,
         category: true,
         brand: true,
-        days: true,
-        toggles: ["in_stock", "cheque"],
+        toggles: ["in_stock", "discounted", "cheque"],
       }}
     >
-      <PriceListTable
+      <BrandPriceList
         filters={filters}
         perPage={50}
         onPage={(page) => change({ page })}

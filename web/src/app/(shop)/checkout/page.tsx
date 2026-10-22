@@ -10,24 +10,16 @@ import {
   presetCheques,
   type ChequeDraft,
 } from "@/components/shop/cheque/cheque-builder";
-import {
-  useCartChequeAt,
-  useCartTerm,
-} from "@/components/shop/cheque/cart-cheque-planner";
-import { weightedDay } from "@/lib/cheque-math";
+import { dueLabel, durationLabel, weightedDay } from "@/lib/cheque-math";
 
-import {
-  ChequeReasonNote,
-  PaymentModeSwitch,
-  useEffectivePaymentMode,
-} from "@/components/shop/payment-mode-switch";
+import { AddressForm } from "@/components/shop/address-form";
 import { IconCheck, IconPin } from "@/components/shop/icons";
 import { Steps } from "@/components/shop/steps";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { ApiError, fieldError } from "@/lib/api/errors";
-import { useCheckout, usePlaceOrder } from "@/lib/api/cart";
+import { useCart, useCheckout, usePlaceOrder } from "@/lib/api/cart";
 import { errorMessage } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -55,9 +47,12 @@ export default function CheckoutPage() {
   const { user, isLoading: authLoading } = useAuth();
 
   const info = useCheckout(user !== null);
+  const cart = useCart();
   const place = usePlaceOrder();
 
   const [addressId, setAddressId] = useState<number | null>(null);
+  // پنجرهٔ «آدرس تازه» همین‌جا، بی بیرون رفتن از پرداخت.
+  const [addingAddress, setAddingAddress] = useState(false);
   const [note, setNote] = useState("");
   const [nameInput, setNameInput] = useState<string | null>(null);
   // کد ملی یا اقتصادی: اجباری و روی فاکتور می‌آید؛ اگر قبلاً ثبت شده، پیش‌پر است.
@@ -66,13 +61,12 @@ export default function CheckoutPage() {
   // مرحلهٔ ۲: اطلاعات و آدرس. مرحلهٔ ۳: روش پرداخت و چک. (۱ سبد است و ۴ صفحهٔ سفارش.)
   const [step, setStep] = useState<2 | 3>(2);
 
-  const [mode] = useEffectivePaymentMode(info.data?.cheque);
-  const [termDays] = useCartTerm(info.data?.cheque);
-  const atTerm = useCartChequeAt(info.data?.cheque);
+  // نقدی یا چکی، سهم چک و رأس همه از انتخاب ردیف‌های سبد می‌آیند (سرور).
+  const quote = info.data?.cheque ?? null;
+  const termDays = quote?.term_days ?? 0;
   const [drafts, setDrafts] = useState<ChequeDraft[] | null>(null);
-  const defaultPortion =
-    atTerm?.chequeRial ?? info.data?.cheque?.cheque_portion_rial ?? 0;
-  const defaultSingleMax = info.data?.cheque?.single_max_days ?? termDays;
+  const defaultPortion = quote?.cheque_portion_rial ?? 0;
+  const defaultSingleMax = quote?.single_max_days ?? termDays;
   // چک پیش‌فرض یک بار برای هر مبلغ و روز ساخته می‌شود تا کلیدش ثابت بماند.
   const defaultCheques = useMemo(
     () =>
@@ -103,7 +97,7 @@ export default function CheckoutPage() {
         <h1 className="text-2xl font-bold">پرداخت</h1>
         <Alert tone="info">برای ثبت سفارش باید وارد شوید.</Alert>
         <Button asChild>
-          <Link href="/login?next=/checkout">ورود</Link>
+          <Link href="/login?next=/cart">ورود</Link>
         </Button>
       </div>
     );
@@ -119,6 +113,9 @@ export default function CheckoutPage() {
     return <Alert tone="info">سبد خرید خالی است.</Alert>;
   }
 
+  const downgraded = (cart.data?.lines ?? []).filter(
+    (line) => line.cheque_notice !== null,
+  );
   const chosen = addressId ?? data.addresses.find((one) => one.is_default)?.id ?? null;
   const customerName = (nameInput ?? data.customer_name ?? "").trim();
   const nameInvalid = customerName.length < 3;
@@ -135,16 +132,13 @@ export default function CheckoutPage() {
   ).replace(/\D/g, "");
   const idInvalid = !isValidBuyerId(idType, idValue);
 
-  // خرید اعتباری: کل سفارش با قیمت چکی حساب می‌شود. سهم چکی را **سیستم**
-  // تعیین می‌کند (کمینه‌ی جمع چکی و سقف باقی‌مانده)؛ مشتری انتخابی ندارد.
-  // اگر کل سفارش در سقف بجا شود، سفارش فقط‌چکی است و سهم نقدی ندارد.
+  // سهم چکی را **سیستم** تعیین می‌کند: ردیف‌های چکی، و اگر از سقف اعتبار
+  // بیشتر باشند، بالای سقف به یک نسبت از همه نقد می‌شود. مشتری انتخابی ندارد.
   const cheque = data.cheque ?? null;
-  const isCheque =
-    mode === "cheque" && cheque !== null && cheque.cheque_total_rial !== null;
-  // مبلغ‌ها در تاریخ تسویهٔ انتخاب‌شده در سبد (همان حساب سرور، در مرورگر).
-  const chequeTotal = atTerm?.totalRial ?? cheque?.cheque_total_rial ?? 0;
-  const chequePortion = atTerm?.chequeRial ?? cheque?.cheque_portion_rial ?? 0;
-  const cashPortion = atTerm?.cashRial ?? cheque?.cash_portion_rial ?? 0;
+  const isCheque = cheque !== null && cheque.has_cheque && cheque.cheque_portion_rial > 0;
+  const orderTotal = cheque?.total_rial ?? data.totals.total_rial;
+  const chequePortion = cheque?.cheque_portion_rial ?? 0;
+  const cashPortion = cheque?.cash_portion_rial ?? 0;
   const chequeOnly = isCheque && cashPortion === 0;
   const singleMax = cheque?.single_max_days ?? termDays;
 
@@ -175,7 +169,7 @@ export default function CheckoutPage() {
     (isCheque && chequePortion < 1) ||
     !chequesReady;
 
-  const signature = `${chosen}|${note}|${customerName}|${idType}:${idValue}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${mode}|${isCheque ? `${chequePortion}|${termDays}|${chequeList.map((d) => `${d.amount}@${d.day}#${d.sayad}`).join(",")}` : 0}`;
+  const signature = `${chosen}|${note}|${customerName}|${idType}:${idValue}|${data.totals.total_rial}|${data.totals.base_unit_count}|${data.blocked_lines.length}|${orderTotal}|${isCheque ? `${chequePortion}|${termDays}|${chequeList.map((d) => `${d.amount}@${d.day}#${d.sayad}`).join(",")}` : 0}`;
 
   const submit = () => {
     if (keyRef.current === null || keyRef.current.signature !== signature) {
@@ -190,8 +184,6 @@ export default function CheckoutPage() {
         buyerIdType: idType,
         buyerId: idValue,
         idempotencyKey: keyRef.current.key,
-        paymentMode: isCheque ? "cheque" : "cash",
-        chequeTermDays: isCheque ? termDays : null,
         cheques: isCheque
           ? chequeList.map((d) => ({
               amount_rial: d.amount ?? 0,
@@ -233,6 +225,25 @@ export default function CheckoutPage() {
             {data.blocked_lines.map((row) => (
               <li key={row.name}>
                 {row.name} — {row.problem}
+              </li>
+            ))}
+          </ul>
+          <Link href="/cart" className="mt-2 inline-block font-medium underline">
+            بازگشت به سبد
+          </Link>
+        </Alert>
+      )}
+
+      {/* ردیفی که چکی انتخاب شده ولی برای این حساب نقدی حساب شد: پیش از پرداخت گفته شود. */}
+      {downgraded.length > 0 && (
+        <Alert tone="warning">
+          <p className="font-medium">
+            این کالاها چکی انتخاب شده بودند ولی نقدی حساب شدند:
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {downgraded.map((line) => (
+              <li key={line.id}>
+                {line.name} — {line.cheque_notice}
               </li>
             ))}
           </ul>
@@ -348,10 +359,7 @@ export default function CheckoutPage() {
 
                 {data.addresses.length === 0 ? (
                   <Alert tone="info">
-                    آدرسی ثبت نکرده‌اید.{" "}
-                    <Link href="/account/addresses" className="font-medium underline">
-                      افزودن آدرس
-                    </Link>
+                    آدرسی ثبت نکرده‌اید؛ یک آدرس تحویل اضافه کنید.
                   </Alert>
                 ) : (
                   /*
@@ -419,6 +427,24 @@ export default function CheckoutPage() {
                     })}
                   </ul>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setAddingAddress(true)}
+                  className="border-line text-brand-deep hover:border-brand/50 hover:bg-brand-tint flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed p-3.5 text-sm font-semibold transition"
+                >
+                  <span className="text-lg leading-none">+</span>
+                  آدرس جدید
+                </button>
+
+                {addingAddress && (
+                  <AddressForm
+                    address={null}
+                    onClose={() => setAddingAddress(false)}
+                    // آدرس تازه برای همین سفارش انتخاب می‌شود.
+                    onSaved={(savedId) => setAddressId(savedId)}
+                  />
+                )}
               </section>
 
               <section className="space-y-2">
@@ -453,29 +479,31 @@ export default function CheckoutPage() {
 
           {step === 3 && (
             <>
-              {cheque === null || cheque.reason === "group_not_allowed" ? (
+              {!isCheque ? (
                 <Alert tone="info">
                   پرداخت این سفارش نقدی است. بعد از ثبت، در صفحهٔ سفارش فیش پرداخت را ثبت
                   می‌کنید.
                 </Alert>
               ) : (
                 <section className="space-y-3">
-                  <PaymentModeSwitch cheque={cheque} showHints={false} />
-
                   {isCheque && (
                     <>
                       <div className="glass-card flex flex-wrap items-center gap-3 rounded-3xl p-4 text-sm">
-                        <span className="text-ink-muted">مدت انتخابی در سبد:</span>
-                        <b>{toPersianDigits(termDays)} روز</b>
+                        <span className="bg-brand inline-block size-2 animate-pulse rounded-full" />
+                        <span className="text-ink-muted">رأس چک‌ها:</span>
+                        <b>{dueLabel(termDays, true)}</b>
+                        <span className="text-ink-muted text-xs">
+                          ({durationLabel(termDays)})
+                        </span>
                         <Link
                           href="/cart"
                           className="text-brand-deep text-xs font-semibold underline"
                         >
-                          تغییر مدت
+                          تغییر تاریخ کالاها
                         </Link>
                         {!chequeOnly && (
                           <span className="ms-auto text-xs">
-                            سهم نقد (بیشتر از سقف اعتبار چک): <Money rial={cashPortion} />
+                            سهم نقد: <Money rial={cashPortion} />
                           </span>
                         )}
                       </div>
@@ -492,8 +520,6 @@ export default function CheckoutPage() {
                       />
                     </>
                   )}
-
-                  {mode === "cheque" && !isCheque && <ChequeReasonNote cheque={cheque} />}
                 </section>
               )}
 
@@ -533,13 +559,18 @@ export default function CheckoutPage() {
                 !isCheque && "border-line border-t pt-2",
               )}
             >
-              <dt className="font-medium">
-                {isCheque ? "جمع با قیمت چکی" : "قابل پرداخت"}
-              </dt>
+              <dt className="font-medium">{isCheque ? "جمع سفارش" : "قابل پرداخت"}</dt>
               <dd className="text-brand-fg text-lg font-bold" data-numeric>
-                <Money rial={isCheque ? chequeTotal : data.totals.total_rial} />
+                <Money rial={orderTotal} />
               </dd>
             </div>
+
+            {isCheque && (
+              <>
+                <Row label="با چک" rial={chequePortion} />
+                {cashPortion > 0 && <Row label="نقدی" rial={cashPortion} />}
+              </>
+            )}
           </dl>
 
           {step === 3 && (

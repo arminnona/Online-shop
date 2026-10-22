@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { IconSearch } from "@/components/shop/icons";
 import { Alert } from "@/components/ui/alert";
@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/cn";
 import { toEnglishDigits, toPersianDigits } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useScrollHint } from "@/lib/use-scroll-hint";
 
 /**
  * جدول «لیست کالا»: کالا، موجودی، قیمت نقد، و قیمت چکی در ۱، ۲، ۳، … ماه، با
@@ -354,76 +355,4 @@ function Row({
       )}
     </tr>
   );
-}
-
-/**
- * راهنمای «این جدول به چپ می‌رود» روی گوشی.
- *
- * دو و نیم ثانیه بعد از رسیدن ردیف‌ها، جدول یک بار نرم کمی به چپ می‌لغزد و
- * برمی‌گردد. فقط اگر واقعاً ستونی بیرون از دید باشد و مشتری خودش هنوز دست
- * نزده باشد؛ و در هر نشست مرورگر فقط یک بار، که آزاردهنده نشود.
- *
- * راست‌به‌چپ: `scrollLeft` از ۰ شروع می‌شود و به سمت چپ منفی می‌شود.
- */
-function useScrollHint(ready: boolean) {
-  const ref = useRef<HTMLDivElement>(null);
-  const touchedRef = useRef(false);
-  const [atEnd, setAtEnd] = useState(false);
-
-  const measure = () => {
-    const el = ref.current;
-    if (el === null) return;
-    setAtEnd(el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft) < 4);
-  };
-
-  useEffect(() => {
-    if (!ready) return;
-    const el = ref.current;
-    if (el === null) return;
-
-    const KEY = "shop.price-list.hinted";
-    let frame = 0;
-
-    const timer = window.setTimeout(() => {
-      measure();
-      const hidden = el.scrollWidth - el.clientWidth;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      let seen = false;
-      try {
-        seen = sessionStorage.getItem(KEY) === "1";
-        sessionStorage.setItem(KEY, "1");
-      } catch {
-        // بدون حافظهٔ نشست، راهنما هر بار می‌آید؛ ایرادی نیست.
-      }
-      if (hidden < 24 || seen || reduce || touchedRef.current || el.scrollLeft !== 0)
-        return;
-
-      const distance = Math.min(72, hidden);
-      const duration = 1400;
-      const start = performance.now();
-      const step = (now: number) => {
-        if (touchedRef.current) return;
-        const t = Math.min(1, (now - start) / duration);
-        // رفت و برگشت روی یک نیم‌موج سینوسی، با شروع و پایان آرام.
-        el.scrollLeft =
-          -distance * Math.sin(Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * t)));
-        if (t < 1) frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    }, 2500);
-
-    return () => {
-      window.clearTimeout(timer);
-      cancelAnimationFrame(frame);
-    };
-  }, [ready]);
-
-  return {
-    ref,
-    atEnd,
-    onScroll: measure,
-    touched: () => {
-      touchedRef.current = true;
-    },
-  };
 }

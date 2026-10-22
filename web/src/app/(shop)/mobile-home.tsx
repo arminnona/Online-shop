@@ -20,6 +20,7 @@ import {
 import { FestivalTile } from "@/components/shop/festival-tile";
 import { CardRail } from "@/components/shop/product-card";
 import { RailPanel, RailTile } from "@/components/shop/rail-panel";
+import { RecentlyViewed } from "@/components/shop/recently-viewed";
 import { Alert } from "@/components/ui/alert";
 import { Reveal } from "@/components/ui/reveal";
 import type { ShopBanner } from "@/lib/api/banners";
@@ -151,6 +152,8 @@ export function MobileHome() {
           />
         </Reveal>
       )}
+
+      <RecentlyViewed />
 
       <Reveal>
         <Promises />

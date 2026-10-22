@@ -36,6 +36,7 @@ import {
   type OrderStage,
 } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
+import { durationLabel, formatPercent } from "@/lib/cheque-math";
 import { formatJalaliIso, gregorianToJalali } from "@/lib/jalali";
 import { parseNumberInput } from "@/lib/number-input";
 import { formatJalaliShort, formatNumber, formatToman } from "@/lib/format";
@@ -417,7 +418,15 @@ function Lines({ order }: { order: OrderDetail }) {
 
             <p className="text-ink-muted text-xs">
               منبع قیمت: {line.price_source_label} — نوع قیمت:{" "}
-              {line.price_type === "cheque" ? "چکی" : "نقدی"} — بدون مالیات{" "}
+              {line.price_type === "cheque" ? "چکی" : "نقدی"}
+              {line.price_type === "cheque" && line.cheque_days != null && (
+                <ChequeTermNote
+                  days={line.cheque_days}
+                  percent={line.cheque_percent ?? null}
+                  placedAt={order.placed_at}
+                />
+              )}{" "}
+              — بدون مالیات{" "}
               <span data-numeric>
                 <Money rial={line.net_rial} />
               </span>{" "}
@@ -564,6 +573,30 @@ function Lines({ order }: { order: OrderDetail }) {
  *
  * @see docs/SPEC.md بخش ۱۱
  */
+/**
+ * مدت و سررسیدی که قیمت چکیِ ردیف با آن حساب شد؛ روزها از روز ثبت سفارش.
+ * (`cheque_days` و `cheque_percent` لحظهٔ ثبت روی ردیف قفل شده‌اند.)
+ */
+function ChequeTermNote({
+  days,
+  percent,
+  placedAt,
+}: {
+  days: number;
+  percent: number | null;
+  placedAt: string;
+}) {
+  const due = new Date(new Date(placedAt).getTime() + days * 86_400_000).toISOString();
+
+  return (
+    <b className="text-brand-deep font-semibold">
+      {" "}
+      ({durationLabel(days)}، سررسید {formatJalaliShort(due)}
+      {percent !== null && percent > 0 && <>، +{formatPercent(percent)} روی نقد</>})
+    </b>
+  );
+}
+
 function ReassignModal({
   line,
   allocation,

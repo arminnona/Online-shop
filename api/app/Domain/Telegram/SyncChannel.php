@@ -110,7 +110,7 @@ class SyncChannel
         $products = Product::query()
             ->visibleInShop()
             ->visibleToGroup(null)
-            ->with(['primaryImage', 'unit', 'priceRows', 'festival'])
+            ->with(['primaryImage', 'unit', 'priceRows', 'festival', 'brand'])
             ->get();
 
         $packages = Package::query()

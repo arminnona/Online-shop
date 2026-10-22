@@ -13,16 +13,17 @@ use Mpdf\MpdfException;
 use RuntimeException;
 
 /**
- * لیست قیمت PDF: همان داده‌ی «لیست کالا» (`PriceListService`) روی یک جدول A4 افقی.
+ * لیست قیمت PDF: همان داده و همان چیدمان صفحهٔ «لیست کالا» — گروه‌گروه بر اساس
+ * برند (لوگو، نام و تعداد کالا)، و برای هر کالا عکس، نام و کد، قیمت و امکان خرید
+ * چکی — روی A4 عمودی.
  *
  * مشتری‌ها همین را برای هم می‌فرستند، پس سرتیتر فروشگاه (لوگو، نام، تماس) و
- * تاریخ دارد. ستون‌های ماه تا ۶ ماه می‌آیند (بیشتر در عرض A4 جا نمی‌شود)، و
- * «سقف مدت» همیشه آخر است. قیمت‌ها به تومان و شامل مالیات‌اند.
+ * تاریخ دارد. قیمت‌ها به تومان و شامل مالیات‌اند.
  */
 final class PriceListPdf
 {
-    /** بیشترین ستون ماه در PDF. */
-    public const PDF_MONTHS = 6;
+    /** بیشترین ردیف زیر یک خانهٔ برند؛ بلندتر از یک صفحه نشود. */
+    private const ROWS_PER_BLOCK = 10;
 
     /** سقف ردیف‌ها در یک فایل؛ بیشتر از این PDF بی‌معنا و سنگین می‌شود. */
     public const MAX_ROWS = 1000;
@@ -39,7 +40,7 @@ final class PriceListPdf
     }
 
     /**
-     * @param  bool  $canViewCheque  بیننده قیمت چکی را می‌بیند؟ نه ⟵ ستون‌های چکی نمی‌آید.
+     * @param  bool  $canViewCheque  بیننده قیمت چکی را می‌بیند؟ (فقط امکان خرید چکی چاپ می‌شود)
      */
     public function render(?int $groupId, string $term, bool $onlyCheque, bool $canViewCheque): string
     {
@@ -47,7 +48,7 @@ final class PriceListPdf
 
         try {
             $pdf = PdfFactory::make([
-                'format' => 'A4-L',
+                'format' => 'A4',
                 'margin_top' => 10,
                 'margin_bottom' => 12,
                 'margin_left' => 10,
@@ -69,28 +70,80 @@ final class PriceListPdf
     /** HTML پیش از تبدیل به PDF؛ تست‌ها محتوا را از همین می‌خوانند. */
     public function html(?int $groupId, string $term, bool $onlyCheque, bool $canViewCheque): string
     {
-        $light = array_slice($this->list->lightList($groupId, $term, $onlyCheque), 0, self::MAX_ROWS);
-        $rows = $this->list->present($light, $groupId, $canViewCheque);
+        // همان گروه‌بندی صفحهٔ «لیست کالا»: برند، بعد بی‌برندها، آخر پکیج‌ها.
+        $all = $this->list->groupByBrand($this->list->lightList($groupId, $term, $onlyCheque));
+        $light = array_slice($all, 0, self::MAX_ROWS);
+        $rows = $this->list->withBrands(
+            $this->list->present($light, $groupId, $canViewCheque, withPaths: true),
+            $light,
+            $all,
+            withPaths: true,
+        );
 
-        $months = $canViewCheque ? min($this->list->maxMonths($light), self::PDF_MONTHS) : 0;
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $key = $row['brand'] !== null ? 'b:'.$row['brand']['name'] : ($row['type'] === 'package' ? 'pkg' : 'none');
+            $last = array_key_last($groups);
+
+            if ($last !== null && $groups[$last]['key'] === $key) {
+                $groups[$last]['rows'][] = $row;
+
+                continue;
+            }
+
+            $groups[] = [
+                'key' => $key,
+                'label' => $row['brand']['name'] ?? ($row['type'] === 'package' ? 'پکیج‌ها' : 'سایر کالاها'),
+                'count' => $row['brand']['count'] ?? null,
+                'logo' => PdfImage::fit((string) ($row['brand']['logo_path'] ?? ''), 22, 16),
+                'rows' => [$row],
+            ];
+        }
+
+        foreach ($groups as &$group) {
+            $group['count'] ??= count($group['rows']);
+
+            foreach ($group['rows'] as &$row) {
+                $row['thumb'] = PdfImage::fit((string) ($row['image_path'] ?? ''), 15, 15);
+            }
+
+            unset($row);
+        }
+
+        unset($group);
+
+        /*
+         | خانهٔ برند چند ردیف را می‌پوشاند (rowspan) و mPDF چنین خانه‌ای را بین دو
+         | صفحه نمی‌شکند؛ پس گروه بلند تکه‌تکه می‌شود و هر تکه خانهٔ برند خودش را
+         | دارد — همان‌طور که در صفحهٔ بعد دوباره نام برند دیده شود.
+         */
+        $chunks = [];
+
+        foreach ($groups as $group) {
+            foreach (array_chunk($group['rows'], self::ROWS_PER_BLOCK) as $rowsChunk) {
+                $chunks[] = [...$group, 'rows' => $rowsChunk];
+            }
+        }
+
+        $groups = $chunks;
 
         $placed = Jalalian::fromCarbon(Carbon::instance(now()->setTimezone((string) config('shop.timezone', 'Asia/Tehran'))));
 
         return view('price-list-pdf', [
-            'rows' => $rows,
-            'months' => $months,
-            'showCheque' => $canViewCheque && $months > 0,
+            'groups' => $groups,
+            'rowCount' => count($rows),
             'onlyCheque' => $onlyCheque,
             'term' => $term,
             'truncated' => count($light) >= self::MAX_ROWS,
             'dateJalali' => $placed->format('Y/m/d'),
+            // بالای جدول فقط لوگو، نام، آدرس سایت و تلفن.
             'brand' => [
                 'name' => trim((string) $this->settings->get('brand.name')) ?: 'فروشگاه',
                 'phone' => trim((string) $this->settings->get('brand.phone')),
                 'website' => trim((string) $this->settings->get('brand.website')),
-                'address' => trim((string) $this->settings->get('brand.address')),
             ],
-            'logo' => PdfImage::fit((string) $this->settings->get('post.logo_path'), 34, 14),
+            'logo' => PdfImage::fit((string) $this->settings->get('post.logo_path'), 48, 14),
         ])->render();
     }
 }

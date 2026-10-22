@@ -239,7 +239,7 @@ class ProductRequest extends FormRequest
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:999999'],
 
             'irc_code' => ['nullable', 'string', 'max:32'],
-            'brand' => ['nullable', 'string', 'max:120'],
+            'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
             'origin_country' => ['nullable', 'string', 'max:80'],
 
             // مقدار مشخصه‌ها جداگانه و بر اساس تعریف دسته سنجیده می‌شود.

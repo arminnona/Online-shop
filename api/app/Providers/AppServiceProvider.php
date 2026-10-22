@@ -14,6 +14,7 @@ use App\Domain\Telegram\Bot\AdminBot;
 use App\Domain\Telegram\Bot\BotNotifier;
 use App\Domain\Telegram\Bot\NotifyAdminJob;
 use App\Domain\Telegram\TelegramClient;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\GoodsReceipt;
 use App\Models\Package;
@@ -145,6 +146,7 @@ class AppServiceProvider extends ServiceProvider
             'product' => Product::class,
             'package' => Package::class,
             'category' => Category::class,
+            'brand' => Brand::class,
             'receipt' => GoodsReceipt::class,
             'payment' => Payment::class,
             'ticket_message' => TicketMessage::class,

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandChip } from "@/components/shop/brand-chip";
 import { ChequeBadge } from "@/components/shop/cheque-badge";
 
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { BuyBox } from "@/components/shop/buy-box";
 import { Gallery } from "@/components/shop/gallery";
 import { IconHeadset, IconShield, IconStar, IconTruck } from "@/components/shop/icons";
 import { LikeButton } from "@/components/shop/like-button";
+import { RecentlyViewed } from "@/components/shop/recently-viewed";
 import { RelatedItems } from "@/components/shop/related-items";
 import { ReviewsSection } from "@/components/shop/reviews-section";
 import { Tabs, type Tab } from "@/components/shop/tabs";
@@ -196,11 +198,7 @@ export function ProductView({
               </span>
             )}
 
-            {item.brand !== null && (
-              <span className="text-ink-muted text-sm">
-                برند: <span className="text-ink font-medium">{item.brand}</span>
-              </span>
-            )}
+            {item.brand !== null && <BrandChip brand={item.brand} />}
 
             {/*
                 موجودی اینجا هم می‌آید با اینکه جعبه خرید هم داردش: آن
@@ -311,6 +309,8 @@ export function ProductView({
           excludeId={item.id}
         />
       )}
+
+      <RecentlyViewed current={{ type: "product", id: item.id }} />
     </div>
   );
 }

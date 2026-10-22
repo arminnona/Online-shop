@@ -82,6 +82,8 @@ export interface ShopCategory {
 
 export interface ShopBrand {
   name: string;
+  /** لوگوی سایت (همان لوگوی برچسب پست)؛ null یعنی حرف اول نام. */
+  logo_url?: string | null;
   tagline: string | null;
   phone: string | null;
   address: string | null;
@@ -99,6 +101,15 @@ export interface ShopFilter {
   unit_label: string | null;
 }
 
+/** برند در فروشگاه: نام، نامک صفحه، کشور و لوگو. */
+export interface ShopBrandInfo {
+  name: string;
+  name_en: string | null;
+  slug: string;
+  country: string | null;
+  logo: { url: string; thumb_url: string } | null;
+}
+
 export interface SalesUnitOption {
   unit_id: number | null;
   name: string | null;
@@ -111,7 +122,8 @@ export interface ShopProduct {
   name: string;
   slug: string;
   description: string | null;
-  brand: string | null;
+  /** slug خالی یعنی برند غیرفعال است و صفحه ندارد. */
+  brand: (ShopBrandInfo & { slug: string | null }) | null;
   category: { name: string; slug: string } | null;
   unit_name: string | null;
   sales_units: SalesUnitOption[];
@@ -209,6 +221,8 @@ export const SORT_LABELS: Record<SortKey, string> = {
 export type CategoryFilters = {
   /** `attr[voltage]=۲۲۰` — فقط مشخصه‌های «قابل فیلتر» اعمال می‌شوند. */
   attr?: Record<string, string>;
+  /** فیلترهای مشترک فهرست‌ها (قیمت، برند، موجود، تخفیف، چک). */
+  list?: ListFilters;
   page?: number;
   sort?: SortKey;
 };
@@ -219,6 +233,8 @@ export const shopKeys = {
   brand: ["shop", "brand"] as const,
   home: ["shop", "home"] as const,
   categories: ["shop", "categories"] as const,
+  brands: ["shop", "brands"] as const,
+  brandPage: (slug: string, query: string) => ["shop", "brands", slug, query] as const,
   category: (slug: string, filters: CategoryFilters) =>
     ["shop", "category", slug, filters] as const,
   product: (slug: string) => ["shop", "product", slug] as const,
@@ -258,6 +274,20 @@ export function useHome() {
   });
 }
 
+/** کارت تازهٔ چند کالا به همان ترتیب (`product:3`)؛ برای «بازدیدهای اخیر». */
+export function useShopCards(keys: string[]) {
+  const items = keys.join(",");
+
+  return useQuery({
+    queryKey: ["shop", "cards", items] as const,
+    enabled: items !== "",
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      (await api.get<{ items: ShopCard[] }>("/shop/cards", { query: { items } })).data
+        .items,
+  });
+}
+
 export function useShopCategories() {
   return useQuery({
     queryKey: shopKeys.categories,
@@ -273,6 +303,8 @@ export type CategoryPageData = {
   items: ShopCard[];
   sorts: SortKey[];
   sort: SortKey;
+  /** فست‌های مشترک فهرست‌ها؛ برای دستهٔ خیلی بزرگ نمی‌آید. */
+  facets?: ListFacets;
   meta: ApiMeta;
 };
 
@@ -290,6 +322,7 @@ export function useCategoryPage(
       // `attr` یک شیء است و کلاینت فقط مقدار ساده می‌گیرد، پس به
       // `attr[key]=value` باز می‌شود.
       const query: Record<string, string | number | undefined> = {
+        ...(filters.list === undefined ? {} : listQuery({ ...filters.list, q: "" })),
         page: filters.page,
         sort: filters.sort,
       };
@@ -304,6 +337,8 @@ export function useCategoryPage(
         items: ShopCard[];
         sorts: SortKey[];
         sort: SortKey;
+        /** فست‌های مشترک؛ برای دستهٔ خیلی بزرگ نمی‌آید. */
+        facets?: ListFacets;
       }>(`/shop/categories/${encodeURIComponent(slug)}`, { query });
 
       return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
@@ -409,6 +444,38 @@ export function useShopSearch(filters: ListFilters) {
   });
 }
 
+/** برندهای فعالی که کالای قابل‌دیدن دارند. */
+export function useShopBrands() {
+  return useQuery({
+    queryKey: shopKeys.brands,
+    queryFn: async () =>
+      (
+        await api.get<{ brands: (ShopBrandInfo & { products_count: number })[] }>(
+          "/shop/brands",
+        )
+      ).data.brands,
+  });
+}
+
+/** صفحهٔ یک برند: کالاهایش با همان فیلترهای جستجو. */
+export function useShopBrandPage(slug: string, filters: ListFilters) {
+  const query = listQuery({ ...filters, q: "", brands: [] });
+
+  return useQuery({
+    queryKey: shopKeys.brandPage(slug, JSON.stringify(query)),
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const result = await api.get<{
+        brand: ShopBrandInfo & { description: string | null };
+        items: ShopCard[];
+        facets?: ListFacets;
+      }>(`/shop/brands/${encodeURIComponent(slug)}`, { query });
+
+      return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };
+    },
+  });
+}
+
 export type SearchSuggestion = {
   id: number;
   name: string;
@@ -495,6 +562,17 @@ export interface PriceListRow {
   name: string;
   slug: string;
   sku: string | null;
+  /** بندانگشتی تصویر اصلی؛ null یعنی تصویری نیست. */
+  image: string | null;
+  /** برند ردیف (برای گروه‌بندی)؛ null برای کالای بی‌برند و پکیج. */
+  brand: {
+    name: string;
+    /** null یعنی برند غیرفعال است و صفحه ندارد. */
+    slug: string | null;
+    logo: { url: string; thumb_url: string } | null;
+    /** تعداد کالاهای این برند در کل فهرست فیلترشده */
+    count: number;
+  } | null;
   unit_name: string | null;
   /** موجودی قابل فروش؛ ۰ یعنی ناموجود. */
   stock: number;

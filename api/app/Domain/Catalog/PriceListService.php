@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Catalog;
 
+use App\Domain\Media\ImageStore;
 use App\Domain\Pricing\ChequePlan;
+use App\Domain\Pricing\ResolvedPrice;
 use App\Domain\Pricing\ResolvePrice;
+use App\Models\Brand;
 use App\Models\Package;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -55,10 +58,10 @@ final class PriceListService
      * فهرست سبک: دیدنی، فیلترشده و مرتب. فقط همین‌جا موجودیِ همه خوانده می‌شود تا
      * کالای «مخفی در ناموجودی» به فهرست نیاید.
      *
-     * `category_id`، `brand` و `in_stock` برای فیلترها و فست‌های صفحه‌اند (پکیج
-     * دسته و برند ندارد).
+     * `category_id`، `brand`، `in_stock` و قیمت نقدی برای فیلترها و فست‌های صفحه‌اند
+     * (پکیج دسته و برند ندارد).
      *
-     * @return list<array{type: string, id: int, name: string, cheque_days: int|null, category_id: int|null, brand: string|null, in_stock: bool}>
+     * @return list<array{type: string, id: int, name: string, cheque_days: int|null, category_id: int|null, brand: string|null, brand_id: int|null, brand_sort: int|null, in_stock: bool, cash_rial: int, compare_at_rial: int|null}>
      */
     public function lightList(?int $groupId, string $term, bool $onlyCheque): array
     {
@@ -66,7 +69,8 @@ final class PriceListService
             ->visibleInShop()
             ->visibleToGroup($groupId)
             ->search($term)
-            ->get([...self::LIGHT_COLUMNS, 'category_id', 'brand']);
+            ->with('brand:id,name,sort')
+            ->get([...self::LIGHT_COLUMNS, 'category_id', 'brand_id']);
 
         $packages = Package::query()
             ->visibleInShop()
@@ -78,6 +82,7 @@ final class PriceListService
         /** @var EloquentCollection<int, Product|Package> $all */
         $all = new EloquentCollection([...$products->all(), ...$packages->all()]);
         $stock = $this->cards->availabilityFor($all);
+        $prices = $this->pricesFor($products, $packages, $groupId);
 
         $rows = [];
 
@@ -100,8 +105,12 @@ final class PriceListService
                 'name' => (string) $item->name,
                 'cheque_days' => $plan?->maxDays(),
                 'category_id' => $item instanceof Product ? $item->category_id : null,
-                'brand' => $item instanceof Product ? $item->brand : null,
+                'brand' => $item instanceof Product ? $item->brand?->name : null,
+                'brand_id' => $item instanceof Product ? $item->brand_id : null,
+                'brand_sort' => $item instanceof Product ? $item->brand?->sort : null,
                 'in_stock' => ($stock[$key] ?? 0) > 0,
+                'cash_rial' => $prices[$key]->unitPriceRial,
+                'compare_at_rial' => $prices[$key]->compareAtRial(),
             ];
         }
 
@@ -112,9 +121,10 @@ final class PriceListService
 
     /**
      * @param  list<array{type: string, id: int, name: string, cheque_days: int|null}>  $slice
+     * @param  bool  $withPaths  مسیر تصویر روی دیسک هم بیاید (PDF)
      * @return list<array<string, mixed>>
      */
-    public function present(array $slice, ?int $groupId, bool $canView): array
+    public function present(array $slice, ?int $groupId, bool $canView, bool $withPaths = false): array
     {
         if ($slice === []) {
             return [];
@@ -123,13 +133,13 @@ final class PriceListService
         $productIds = array_column(array_filter($slice, static fn (array $r): bool => $r['type'] === 'product'), 'id');
         $packageIds = array_column(array_filter($slice, static fn (array $r): bool => $r['type'] === 'package'), 'id');
 
-        $products = Product::query()->whereIn('id', $productIds)->with(['unit', 'priceRows', 'festival'])->get()->keyBy('id');
-        $packages = Package::query()->whereIn('id', $packageIds)->with(['priceRows', 'festival', 'items.product'])->get()->keyBy('id');
+        $products = Product::query()->whereIn('id', $productIds)->with(['unit', 'priceRows', 'festival', 'primaryImage'])->get()->keyBy('id');
+        $packages = Package::query()->whereIn('id', $packageIds)->with(['priceRows', 'festival', 'items.product', 'primaryImage'])->get()->keyBy('id');
 
         /** @var EloquentCollection<int, Product|Package> $loaded */
         $loaded = new EloquentCollection([...$products->all(), ...$packages->all()]);
 
-        $prices = $this->resolver->forMany($loaded, $groupId, 1);
+        $prices = $this->pricesFor($products, $packages, $groupId);
         $stock = $this->cards->availabilityFor($loaded);
 
         $out = [];
@@ -141,7 +151,7 @@ final class PriceListService
                 continue;
             }
 
-            $price = $prices[$item->getKey()];
+            $price = $prices[$row['type'].':'.$row['id']];
 
             $out[] = [
                 'id' => $row['id'],
@@ -149,6 +159,10 @@ final class PriceListService
                 'name' => $item->name,
                 'slug' => $item->slug,
                 'sku' => $item instanceof Product ? $item->sku : null,
+                // بندانگشتی تصویر اصلی؛ null یعنی تصویری نیست.
+                'image' => $item->primaryImage?->thumbUrl(),
+                // مسیر بندانگشتی روی دیسک `media`، فقط برای PDF
+                ...($withPaths ? ['image_path' => $item->primaryImage === null ? null : ImageStore::thumbPathFor($item->primaryImage->path)] : []),
                 'unit_name' => $item instanceof Product ? $item->unit?->name : null,
                 'stock' => $stock[$row['type'].':'.$row['id']] ?? 0,
                 'cash_rial' => $price->unitPriceRial,
@@ -158,6 +172,28 @@ final class PriceListService
                 // اجزای پکیج (نام و تعداد)، برای نوشتن زیر نام در جدول؛ کالای تکی null.
                 'contents' => $item instanceof Package ? $this->contents($item) : null,
             ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * قیمت نقدی یک‌عددی، با کلید «نوع:شناسه» — کالا و پکیج شناسهٔ مشترک دارند.
+     *
+     * @param  EloquentCollection<int, Product>  $products
+     * @param  EloquentCollection<int, Package>  $packages
+     * @return array<string, ResolvedPrice>
+     */
+    private function pricesFor(EloquentCollection $products, EloquentCollection $packages, ?int $groupId): array
+    {
+        $out = [];
+
+        foreach ($this->resolver->forMany($products, $groupId, 1) as $id => $price) {
+            $out['product:'.$id] = $price;
+        }
+
+        foreach ($this->resolver->forMany($packages, $groupId, 1) as $id => $price) {
+            $out['package:'.$id] = $price;
         }
 
         return $out;
@@ -208,5 +244,71 @@ final class PriceListService
             'months' => $months,
             'max_price_rial' => ChequePlan::unitPrice($cash, $plan->percentAt($max)),
         ];
+    }
+
+    /**
+     * گروه‌گروه بر اساس برند: اول برندها (ترتیب برند، بعد نام برند، بعد نام کالا)،
+     * بعد کالاهای بی‌برند و آخر پکیج‌ها؛ تا گروه یک برند در صفحه‌ها پشت هم بماند.
+     *
+     * @param  list<array<string, mixed>>  $light
+     * @return list<array<string, mixed>>
+     */
+    public function groupByBrand(array $light): array
+    {
+        $rank = static fn (array $row): int => match (true) {
+            $row['type'] === 'package' => 2,
+            $row['brand_id'] === null => 1,
+            default => 0,
+        };
+
+        usort($light, static fn (array $a, array $b): int => [$rank($a), $a['brand_sort'] ?? 0, (string) $a['brand'], $a['name']]
+            <=> [$rank($b), $b['brand_sort'] ?? 0, (string) $b['brand'], $b['name']]);
+
+        return $light;
+    }
+
+    /**
+     * برند هر ردیف (نام، نامک، لوگو و تعداد کالایش در کل فهرست) برای گروه‌بندی؛
+     * کالای بی‌برند و پکیج `brand` خالی دارند. با `$withPaths` مسیر لوگو روی دیسک
+     * هم می‌آید (PDF).
+     *
+     * @param  list<array<string, mixed>>  $items  خروجی `present`
+     * @param  list<array<string, mixed>>  $slice  ردیف‌های سبکِ همین صفحه
+     * @param  list<array<string, mixed>>  $all  کل فهرست فیلترشده، برای شمردن
+     * @return list<array<string, mixed>>
+     */
+    public function withBrands(array $items, array $slice, array $all, bool $withPaths = false): array
+    {
+        $counts = [];
+
+        foreach ($all as $row) {
+            if ($row['brand_id'] !== null) {
+                $counts[$row['brand_id']] = ($counts[$row['brand_id']] ?? 0) + 1;
+            }
+        }
+
+        $brandOf = [];
+
+        foreach ($slice as $row) {
+            $brandOf[$row['type'].':'.$row['id']] = $row['brand_id'];
+        }
+
+        $brands = Brand::query()
+            ->whereIn('id', array_values(array_unique(array_filter($brandOf, 'is_int'))))
+            ->with('primaryImage')
+            ->get()
+            ->keyBy('id');
+
+        return array_map(static function (array $item) use ($brandOf, $brands, $counts, $withPaths): array {
+            $brand = $brands->get($brandOf[$item['type'].':'.$item['id']] ?? 0);
+
+            return [...$item, 'brand' => $brand === null ? null : [
+                'name' => $brand->name,
+                'slug' => $brand->is_active ? $brand->slug : null,
+                'logo' => $brand->logoPayload(),
+                'count' => $counts[$brand->id] ?? 0,
+                ...($withPaths ? ['logo_path' => $brand->primaryImage?->path] : []),
+            ]];
+        }, $items);
     }
 }

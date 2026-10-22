@@ -72,6 +72,8 @@ class CartController extends Controller
 
         $item = $this->findItem($validated['item_type'], (int) $validated['item_id']);
         $unitId = $this->checkUnit($item, $validated['unit_id'] ?? null);
+        $paymentType = $validated['payment_type'] ?? 'cash';
+        $chequeDays = $this->rules->chequeDays($item, $paymentType, $validated['cheque_days'] ?? null);
 
         $customer = $this->customer($request);
         $opened = $this->session->open($customer, $request->cookie(self::TOKEN_COOKIE));
@@ -89,6 +91,8 @@ class CartController extends Controller
             (int) $item->getKey(),
             $unitId,
             (int) $validated['qty'],
+            $paymentType,
+            $chequeDays,
         );
 
         $cart->touchActivity();
@@ -96,11 +100,42 @@ class CartController extends Controller
         return $this->respond($cart, $customer, $opened['token'], 201);
     }
 
-    /** تعداد یک ردیف. تعداد صفر یعنی حذف. */
+    /**
+     * تعداد، نقدی/چکی یا مدت چکِ یک ردیف. تعداد صفر یعنی حذف.
+     *
+     * هر کدام که نیامده باشد دست نمی‌خورد.
+     */
     public function update(Request $request, CartItem $cartItem): JsonResponse
     {
         $customer = $this->customer($request);
         $cart = $this->ownedCart($request, $cartItem, $customer);
+
+        if ($request->hasAny(['payment_type', 'cheque_days'])) {
+            $choice = $request->validate([
+                'payment_type' => ['nullable', 'string', 'in:cash,cheque'],
+                'cheque_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            ]);
+
+            $type = $choice['payment_type'] ?? $cartItem->payment_type;
+            $cartItem->loadMissing('item');
+            $item = $cartItem->item;
+
+            if (! $item instanceof Model) {
+                throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این کالا پیدا نشد.');
+            }
+
+            $cartItem = $this->session->changeChoice(
+                $cartItem,
+                $type,
+                $this->rules->chequeDays($item, $type, $choice['cheque_days'] ?? $cartItem->cheque_days),
+            );
+        }
+
+        if (! $request->has('qty')) {
+            $cart->touchActivity();
+
+            return $this->respond($cart, $customer, null);
+        }
 
         $qty = (int) Digits::toLatin((string) $request->input('qty', 0));
 
@@ -190,6 +225,8 @@ class CartController extends Controller
             'item_id' => ['required', 'integer'],
             'qty' => ['required', 'integer', 'min:1', 'max:999999'],
             'unit_id' => ['nullable', 'integer', 'exists:units,id'],
+            'payment_type' => ['nullable', 'string', 'in:cash,cheque'],
+            'cheque_days' => ['nullable', 'integer', 'min:0', 'max:365'],
         ], [
             'item_type.in' => 'نوع کالا باید محصول یا پکیج باشد.',
             'qty.min' => 'تعداد باید حداقل ۱ باشد.',
@@ -258,7 +295,8 @@ class CartController extends Controller
      */
     private function payload(Cart $cart, ?Customer $customer): array
     {
-        $lines = $this->contents->lines($cart, $customer);
+        // هر ردیف با حالت خودش؛ جمع‌ها در سهم پوشش ۱، کم شدنِ بالای سقف در `cheque`.
+        $lines = $this->contents->chosenLines($cart, $customer);
         $totals = $this->contents->totals($lines);
 
         return [
@@ -266,8 +304,7 @@ class CartController extends Controller
                 'id' => $cart->id,
                 'lines' => array_map(fn (CartLine $line): array => $this->linePayload($line), $lines),
                 'totals' => $totals,
-                // مهمان سبد چکی ندارد: خرید چکی ورود می‌خواهد.
-                'cheque' => $customer === null ? null : ($this->quote)($cart, $customer, $lines, $totals),
+                'cheque' => $this->quote->chosen($cart, $customer, $lines, $totals),
             ],
         ];
     }
@@ -282,6 +319,7 @@ class CartController extends Controller
                 'id' => null,
                 'lines' => [],
                 'totals' => $this->contents->totals([]),
+                'cheque' => null,
             ],
         ];
     }

@@ -21,6 +21,7 @@ import {
 import { FestivalTile } from "@/components/shop/festival-tile";
 import { CardGrid } from "@/components/shop/product-card";
 import { RailPanel, RailTile } from "@/components/shop/rail-panel";
+import { RecentlyViewed } from "@/components/shop/recently-viewed";
 import { SectionHeader } from "@/components/shop/section";
 import { Alert } from "@/components/ui/alert";
 import { Reveal } from "@/components/ui/reveal";
@@ -147,6 +148,8 @@ export default function HomePage() {
         )}
 
         <ChequeSection />
+
+        <RecentlyViewed />
 
         <Reveal>
           <HelpStrip phone={brandData?.phone ?? null} signedIn={user !== null} />

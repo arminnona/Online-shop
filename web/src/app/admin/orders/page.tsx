@@ -73,6 +73,7 @@ function OrdersList() {
     stage: params.get("stage") ?? undefined,
     overdue: params.get("overdue") === "1" || undefined,
     uncleared_cheque: params.get("uncleared_cheque") === "1" || undefined,
+    cheque_due_soon: params.get("cheque_due_soon") === "1" || undefined,
     awaiting_cheque_settlement:
       params.get("awaiting_cheque_settlement") === "1" || undefined,
   }));

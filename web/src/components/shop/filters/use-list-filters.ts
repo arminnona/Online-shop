@@ -27,10 +27,15 @@ export function useListFilters(sorts: readonly string[]) {
       const next = { ...filters, ...patch };
       if (!("page" in patch)) next.page = 1;
 
-      const query = writeFilters(next).toString();
+      const written = writeFilters(next);
+      // پارامترهایی که مال این فیلترها نیستند (مثل `attr[...]` مشخصه‌های دسته) می‌مانند.
+      for (const [key, value] of params.entries()) {
+        if (key.startsWith("attr[")) written.append(key, value);
+      }
+      const query = written.toString();
       router.replace(query === "" ? pathname : `${pathname}?${query}`, { scroll: false });
     },
-    [filters, pathname, router],
+    [filters, params, pathname, router],
   );
 
   const reset = useCallback(

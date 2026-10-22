@@ -7,7 +7,8 @@
  *
  *   • `percentAt`  ← `ChequePlan::percentAt`
  *   • `unitPrice`  ← `ChequePlan::unitPrice`
- *   • `ceiling`, `lineDays`, `coverage`, `nextWindow` ← `ChequeTerms`
+ *   • `chosenTotals` ← `ChequeQuote::settle`
+ *   • `coverageFor`, `nextWindow` ← `ChequeTerms`
  *
  * ثبت سفارش دوباره روی سرور حساب می‌شود؛ عدد اینجا فقط برای نمایش است.
  *
@@ -57,28 +58,6 @@ export function unitPrice(cashUnitRial: number, percent: number, coverage = 1): 
   return phpRound(cashUnitRial * (1 + (percent * coverage) / 100));
 }
 
-export interface ChequeLine {
-  id: number | string;
-  name: string;
-  baseQty: number;
-  cashUnitRial: number;
-  points: ChequePoint[];
-}
-
-/** سقف روز سبد: میانگین وزنیِ سقف کالاها بر اساس مبلغ نقد، رو به پایین. */
-export function cartCeiling(lines: ChequeLine[]): number {
-  let weight = 0;
-  let weighted = 0;
-
-  for (const line of lines) {
-    const amount = line.cashUnitRial * line.baseQty;
-    weight += amount;
-    weighted += amount * planMaxDays(line.points);
-  }
-
-  return weight <= 0 ? 0 : Math.floor(weighted / weight);
-}
-
 export const CHEQUE_STEPS = [1, 10, 15, 30] as const;
 
 /** روز مجاز: مضرب گام تا سقف، یا خود سقف (همان `ChequePlan::allowsDay`). */
@@ -102,86 +81,87 @@ export function stepLabel(step: number): string {
   return `${step.toLocaleString("fa-IR")} روزه`;
 }
 
-/** روزی که یک ردیف با سقف `cap` در تاریخ تسویه `day` حساب می‌شود. */
-export function lineDays(cap: number, day: number, ceiling: number): number {
-  if (ceiling <= 0 || day <= 0) return 0;
-  return Math.max(0, Math.min(cap, phpRound((cap * day) / ceiling)));
-}
-
 export function coverageFor(availableLimitRial: number, fullTotalRial: number): number {
   if (fullTotalRial <= 0 || availableLimitRial >= fullTotalRial) return 1;
   return Math.max(0, availableLimitRial / fullTotalRial);
 }
 
-export interface CartQuoteAtDay {
-  day: number;
-  /** مبلغ کل سفارش (کالا + ارسال) */
-  totalRial: number;
-  /** سهم چک */
-  chequeRial: number;
-  /** سهم نقد (وقتی سقف اعتبار کل سفارش را نپوشاند) */
-  cashRial: number;
-  /** سود چک نسبت به نقد */
-  extraRial: number;
-  lines: {
-    id: number | string;
-    name: string;
+/** یک ردیف سبد برای `chosenTotals`: ردیف نقدی فقط مبلغش، ردیف چکی طرح و روزش. */
+export interface ChosenLine {
+  /** مبلغ ردیف نقدی (قیمت سرور) */
+  grossRial: number;
+  cheque: {
     days: number;
-    percent: number;
-    grossRial: number;
-  }[];
+    cashUnitRial: number;
+    points: ChequePoint[];
+    baseQty: number;
+  } | null;
+}
+
+export interface ChosenTotals {
+  totalRial: number;
+  /** جمع چکی با سود کامل (+ ارسال اگر ردیف نقدی نباشد) */
+  fullChequeRial: number;
+  chequeRial: number;
+  cashRial: number;
+  /** سودِ بخشی که بالای سقف بود و نقد شد */
+  waivedRial: number;
+  /** رأس؛ null بی ردیف چکی */
+  termDays: number | null;
+}
+
+/** مبلغ یک ردیف چکی در روز خودش (همان `ResolvePrice` سرور). */
+export function chequeLineRial(
+  line: NonNullable<ChosenLine["cheque"]>,
+  coverage = 1,
+  days = line.days,
+): number {
+  return (
+    unitPrice(line.cashUnitRial, percentAt(line.points, days) * coverage) * line.baseQty
+  );
 }
 
 /**
- * جمع سبد در یک روز.
+ * جمع سبدی که هر ردیفش نقدی یا چکیِ خودش است.
  *
- * @param limitRial سقف اعتبار چکی باقی‌مانده؛ null یعنی بی‌سقف (فقط نمایش)
+ * بالای سقف اعتبار به یک نسبت از همهٔ ردیف‌های چکی نقد می‌شود و آن بخش سود
+ * ندارد؛ رأس میانگین وزنیِ روز ردیف‌های چکی است، رو به پایین.
+ *
+ * @param limitRial سقف اعتبار باقی‌مانده؛ null یعنی نامعلوم (مهمان)
  */
-export function cartAtDay(
-  lines: ChequeLine[],
-  day: number,
+export function chosenTotals(
+  lines: ChosenLine[],
   shippingRial: number,
-  limitRial: number | null = null,
-): CartQuoteAtDay {
-  const ceiling = cartCeiling(lines);
-  const d = Math.max(0, Math.min(ceiling, day));
+  limitRial: number | null,
+): ChosenTotals {
+  const cheques = lines.flatMap((line) => (line.cheque === null ? [] : [line.cheque]));
+  const cashRial = lines.reduce(
+    (total, line) => total + (line.cheque === null ? line.grossRial : 0),
+    0,
+  );
+  const hasCash = cheques.length !== lines.length;
+  const shipInCheque = hasCash ? 0 : shippingRial;
 
-  const priced = (coverage: number) =>
-    lines.map((line) => {
-      const days = lineDays(planMaxDays(line.points), d, ceiling);
-      const percent = percentAt(line.points, days) * coverage;
-      return {
-        id: line.id,
-        name: line.name,
-        days,
-        percent,
-        grossRial: unitPrice(line.cashUnitRial, percent) * line.baseQty,
-      };
-    });
+  const sum = (coverage: number) =>
+    cheques.reduce((total, line) => total + chequeLineRial(line, coverage), 0);
 
-  const sum = (rows: { grossRial: number }[]) =>
-    rows.reduce((total, row) => total + row.grossRial, 0) + shippingRial;
+  const full = cheques.length === 0 ? 0 : sum(1) + shipInCheque;
+  const coverage = limitRial === null ? 1 : coverageFor(limitRial, full);
+  const chequeLines = coverage < 1 ? sum(coverage) : full - shipInCheque;
+  const base = cheques.length === 0 ? 0 : chequeLines + shipInCheque;
+  const total = cashRial + chequeLines + shippingRial;
+  const portion = limitRial === null ? base : Math.min(base, limitRial);
 
-  let rows = priced(1);
-  let total = sum(rows);
-  const coverage = limitRial === null ? 1 : coverageFor(limitRial, total);
-
-  if (coverage < 1) {
-    rows = priced(coverage);
-    total = sum(rows);
-  }
-
-  const cash =
-    lines.reduce((t, line) => t + line.cashUnitRial * line.baseQty, 0) + shippingRial;
-  const cheque = limitRial === null ? total : Math.min(total, limitRial);
+  let weighted = 0;
+  for (const line of cheques) weighted += chequeLineRial(line, coverage) * line.days;
 
   return {
-    day: d,
     totalRial: total,
-    chequeRial: cheque,
-    cashRial: total - cheque,
-    extraRial: total - cash,
-    lines: rows,
+    fullChequeRial: full,
+    chequeRial: portion,
+    cashRial: total - portion,
+    waivedRial: full - base,
+    termDays: chequeLines > 0 ? Math.floor(weighted / chequeLines) : null,
   };
 }
 

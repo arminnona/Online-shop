@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, inputClass } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { useSaveAddress, type AccountAddress } from "@/lib/api/account";
+import { errorMessage, fieldError } from "@/lib/api/errors";
+import { toEnglishDigits } from "@/lib/format";
+
+/**
+ * فرم افزودن یا ویرایش آدرس، در یک پنجره؛ مشترک بین «آدرس‌ها»ی حساب و صفحهٔ
+ * پرداخت (تا مشتری برای این سفارش آدرس تازه بدهد و از پرداخت بیرون نرود).
+ *
+ * **سه فیلد اجباری**: استان، شهر و نشانی. کد پستی و تلفن اختیاری‌اند
+ * (تصمیم ۶۲).
+ */
+export function AddressForm({
+  address,
+  onClose,
+  onSaved,
+}: {
+  address: AccountAddress | null;
+  onClose: () => void;
+  /** بعد از ذخیره، با فهرست تازهٔ آدرس‌ها و شناسهٔ آدرس ذخیره‌شده */
+  onSaved?: (savedId: number | null, addresses: AccountAddress[]) => void;
+}) {
+  const save = useSaveAddress();
+
+  const [province, setProvince] = useState(address?.province ?? "");
+  const [city, setCity] = useState(address?.city ?? "");
+  const [line, setLine] = useState(address?.address ?? "");
+  const [postalCode, setPostalCode] = useState(address?.postal_code ?? "");
+  const [phone, setPhone] = useState(address?.phone ?? "");
+  const [isDefault, setIsDefault] = useState(address?.is_default ?? false);
+
+  return (
+    <Modal
+      open
+      title={address === null ? "آدرس تازه" : "ویرایش آدرس"}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            بستن
+          </Button>
+          <Button
+            loading={save.isPending}
+            onClick={() =>
+              save.mutate(
+                {
+                  id: address?.id ?? null,
+                  input: {
+                    province,
+                    city,
+                    address: line,
+                    postal_code: postalCode === "" ? null : postalCode,
+                    phone: phone === "" ? null : phone,
+                    is_default: isDefault,
+                  },
+                },
+                {
+                  onSuccess: (addresses) => {
+                    // آدرس تازه همان شناسه‌ای است که پیش‌تر نبود (بزرگ‌ترین).
+                    const savedId =
+                      address?.id ??
+                      addresses.reduce<number | null>(
+                        (max, one) => (max === null || one.id > max ? one.id : max),
+                        null,
+                      );
+                    onSaved?.(savedId, addresses);
+                    onClose();
+                  },
+                },
+              )
+            }
+          >
+            ذخیره
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="استان" required error={fieldError(save.error, "province")}>
+            {(props) => (
+              <input
+                {...props}
+                className={inputClass}
+                value={province}
+                onChange={(event) => setProvince(event.target.value)}
+              />
+            )}
+          </Field>
+
+          <Field label="شهر" required error={fieldError(save.error, "city")}>
+            {(props) => (
+              <input
+                {...props}
+                className={inputClass}
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+
+        <Field label="نشانی" required error={fieldError(save.error, "address")}>
+          {(props) => (
+            <textarea
+              {...props}
+              rows={3}
+              className={inputClass}
+              value={line}
+              onChange={(event) => setLine(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="کد پستی" error={fieldError(save.error, "postal_code")}>
+            {(props) => (
+              <input
+                {...props}
+                className={inputClass}
+                dir="ltr"
+                inputMode="numeric"
+                value={postalCode}
+                onChange={(event) => setPostalCode(toEnglishDigits(event.target.value))}
+              />
+            )}
+          </Field>
+
+          <Field label="تلفن" error={fieldError(save.error, "phone")}>
+            {(props) => (
+              <input
+                {...props}
+                className={inputClass}
+                dir="ltr"
+                inputMode="tel"
+                value={phone}
+                onChange={(event) => setPhone(toEnglishDigits(event.target.value))}
+              />
+            )}
+          </Field>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-current"
+            checked={isDefault}
+            onChange={(event) => setIsDefault(event.target.checked)}
+          />
+          آدرس پیش‌فرض من
+        </label>
+      </div>
+    </Modal>
+  );
+}

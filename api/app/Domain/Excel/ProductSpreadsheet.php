@@ -7,6 +7,7 @@ namespace App\Domain\Excel;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Catalog\SaveProduct;
 use App\Domain\Pricing\SavePriceRows;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
@@ -56,7 +57,7 @@ final class ProductSpreadsheet
      */
     private function exportRows(): Generator
     {
-        $products = Product::query()->with(['category', 'unit'])->orderBy('id')->lazyById(500);
+        $products = Product::query()->with(['category', 'unit', 'brand'])->orderBy('id')->lazyById(500);
 
         foreach ($products as $product) {
             yield [
@@ -68,7 +69,7 @@ final class ProductSpreadsheet
                 $product->status->value,
                 $product->is_tax_exempt ? 1 : 0,
                 $product->low_stock_threshold,
-                $product->brand,
+                $product->brand?->name,
             ];
         }
     }
@@ -237,8 +238,12 @@ final class ProductSpreadsheet
             $data['low_stock_threshold'] = $threshold;
         }
 
+        // برند با نام فارسی یا انگلیسی پیدا می‌شود؛ اگر نبود ساخته می‌شود.
         if (($brand = trim((string) ($row['brand'] ?? ''))) !== '') {
-            $data['brand'] = $brand;
+            $data['brand_id'] = (Brand::query()
+                ->where('name', $brand)
+                ->orWhereRaw('lower(name_en) = ?', [mb_strtolower($brand)])
+                ->first() ?? Brand::query()->create(['name' => $brand]))->id;
         }
 
         return $data;

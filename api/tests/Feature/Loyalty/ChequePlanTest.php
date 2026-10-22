@@ -39,7 +39,8 @@ use Spatie\Permission\PermissionRegistrar;
  * قیمت چکی روزشمار، رأس سبد، چند چک در صفحهٔ پرداخت و مراحل بررسی چک.
  *
  * مثال اصلی همان مثال پلن است: کالای A ۱۰ میلیون (سقف ۳۰ روز، ۳٪ ماهانه)
- * و کالای B ۲۰ میلیون (سقف ۶۰ روز، ۴٪ ماهانه) → سقف سبد ۵۰ روز.
+ * و کالای B ۲۰ میلیون (سقف ۶۰ روز، ۴٪ ماهانه)، هر دو چکی در سقف خودشان →
+ * رأس سبد ۵۰ روز.
  *
  * @see docs/CHEQUE_PLAN.md
  */
@@ -78,8 +79,11 @@ beforeEach(function (): void {
     $this->b = $make(20_000_000, 60, 4);
 
     $cart = Cart::query()->create(['customer_id' => $this->customer->id, 'last_activity_at' => now()]);
-    CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->a->id, 'qty' => 1]);
-    CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->b->id, 'qty' => 1]);
+    $this->rowA = CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->a->id, 'qty' => 1, 'payment_type' => 'cheque', 'cheque_days' => 30]);
+    $this->rowB = CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->b->id, 'qty' => 1, 'payment_type' => 'cheque', 'cheque_days' => 60]);
+
+    // مدت چکِ یک ردیف، از همان راهی که سبد عوضش می‌کند.
+    $this->days = fn (CartItem $row, int $days) => $this->putJson("/api/v1/shop/cart/items/{$row->id}", ['cheque_days' => $days]);
 
     $this->sayad = 1000000000000000;
     $this->cheque = fn (int $amount, int $inDays) => [
@@ -124,33 +128,52 @@ describe('the rules', function (): void {
 });
 
 describe('cart quote', function (): void {
-    it('quotes the ceiling, the per-cap total and the curve data', function (): void {
-        $quote = $this->getJson('/api/v1/shop/cart')->assertOk()->json('data.cart.cheque');
+    it('prices each line at its own day and takes the amount-weighted term', function (): void {
+        $cart = $this->getJson('/api/v1/shop/cart')->assertOk()->json('data.cart');
+        $quote = $cart['cheque'];
 
-        expect($quote['ceiling_days'])->toBe(50)
-            // A با ۳۰ روز (۳٪) و B با ۶۰ روز (۸٪)
-            ->and($quote['cheque_total_rial'])->toBe(10_300_000 + 21_600_000 + $quote['shipping_rial'])
+        // A با ۳۰ روز (۳٪) و B با ۶۰ روز (۸٪)؛ رأس (۱۰٫۳×۳۰ + ۲۱٫۶×۶۰) ÷ ۳۱٫۹ = ۵۰٫۳ → ۵۰
+        expect($quote['has_cheque'])->toBeTrue()
+            ->and($quote['total_rial'])->toBe(10_300_000 + 21_600_000 + $this->ship)
+            ->and($quote['cheque_portion_rial'])->toBe(10_300_000 + 21_600_000 + $this->ship)
+            ->and($quote['cash_portion_rial'])->toBe(0)
+            ->and($quote['term_days'])->toBe(50)
             ->and($quote['single_max_days'])->toBe(60)
-            ->and($quote['lines'])->toHaveCount(2)
-            ->and($quote['lines'][0]['cash_unit_rial'])->toBe(10_000_000)
-            ->and($quote['lines'][0]['points'][0]['day'])->toBe(30);
+            ->and($cart['lines'][0]['payment_type'])->toBe('cheque')
+            ->and($cart['lines'][0]['priced_as'])->toBe('cheque')
+            ->and($cart['lines'][0]['cheque_days'])->toBe(30)
+            ->and($cart['lines'][0]['gross_rial'])->toBe(10_300_000)
+            ->and($cart['lines'][0]['cheque_plan']['cash_unit_rial'])->toBe(10_000_000)
+            ->and($cart['lines'][0]['cheque_plan']['points'][0]['day'])->toBe(30);
+    });
+
+    it('moves the term when one line gets another day', function (): void {
+        ($this->days)($this->rowB, 30)->assertOk();
+
+        // A ۳۰ روز ۱۰٫۳ و B ۳۰ روز ۲۰٫۸ → رأس ۳۰
+        $quote = $this->getJson('/api/v1/shop/cart')->json('data.cart.cheque');
+
+        expect($quote['term_days'])->toBe(30)
+            ->and($quote['total_rial'])->toBe(10_300_000 + 20_800_000 + $this->ship);
     });
 });
 
 describe('checkout with cheques', function (): void {
-    it('prices the order at the chosen day and records the cheques for review', function (): void {
-        // روز ۲۵: A با ۱۵ روز (۱٫۵٪)، B با ۳۰ روز (۴٪)
+    it('prices the order at the days of its lines and records the cheques for review', function (): void {
+        ($this->days)($this->rowA, 15)->assertOk();
+        ($this->days)($this->rowB, 30)->assertOk();
+
+        // A با ۱۵ روز (۱٫۵٪)، B با ۳۰ روز (۴٪)؛ رأس ۲۵
         $total = 10_150_000 + 20_800_000;
 
         $response = ($this->checkout)([
-            'payment_mode' => 'cheque',
-            'cheque_term_days' => 25,
             'cheques' => [($this->cheque)(15_000_000, 10), ($this->cheque)($total - 15_000_000 + $this->ship, 38)],
         ])->assertCreated();
 
         $order = Order::query()->sole();
 
-        expect($response->json('data.order.cheque_term_days'))->toBe(25)
+        expect($response->json('data.order.payment_mode'))->toBe('cheque')
+            ->and($response->json('data.order.cheque_term_days'))->toBe(25)
             ->and($order->items_gross_rial)->toBe($total)
             ->and($order->lines->pluck('cheque_days')->sort()->values()->all())->toBe([15, 30])
             ->and($order->stage)->toBe(OrderStage::PaymentReview)
@@ -160,11 +183,12 @@ describe('checkout with cheques', function (): void {
     });
 
     it('refuses cheques whose weighted day is later than the term', function (): void {
+        ($this->days)($this->rowA, 15)->assertOk();
+        ($this->days)($this->rowB, 30)->assertOk();
+
         $total = 10_150_000 + 20_800_000 + $this->ship;
 
         ($this->checkout)([
-            'payment_mode' => 'cheque',
-            'cheque_term_days' => 25,
             'cheques' => [($this->cheque)(15_000_000, 20), ($this->cheque)($total - 15_000_000, 40)],
         ])->assertUnprocessable()->assertJsonPath('errors.cheques.0', 'رأس چک‌ها از تاریخ تسویه دیرتر است.');
 
@@ -177,7 +201,6 @@ describe('checkout with cheques', function (): void {
         ]);
 
         ($this->checkout)([
-            'payment_mode' => 'cheque',
             'address_id' => (string) $address->id,
             'cheques' => [($this->cheque)(10_300_000 + 21_600_000 + $this->ship, 50)],
         ])->assertCreated();
@@ -187,34 +210,30 @@ describe('checkout with cheques', function (): void {
     });
 
     it('requires a photo of every cheque', function (): void {
-        $cheque = ($this->cheque)(10_150_000 + 20_800_000 + $this->ship, 25);
+        $cheque = ($this->cheque)(10_300_000 + 21_600_000 + $this->ship, 50);
         unset($cheque['image']);
 
-        ($this->checkout)(['payment_mode' => 'cheque', 'cheque_term_days' => 25, 'cheques' => [$cheque]])
+        ($this->checkout)(['cheques' => [$cheque]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['cheques.0.image' => 'عکس چک را بارگذاری کنید.']);
     });
 
     it('refuses cheques that do not add up to the cheque portion', function (): void {
         ($this->checkout)([
-            'payment_mode' => 'cheque',
-            'cheque_term_days' => 25,
             'cheques' => [($this->cheque)(1_000_000, 10)],
         ])->assertUnprocessable();
 
         expect(Order::query()->count())->toBe(0);
     });
 
-    it('refuses a term beyond the cart ceiling and a cheque beyond the single cap', function (): void {
-        ($this->checkout)(['payment_mode' => 'cheque', 'cheque_term_days' => 51])
-            ->assertUnprocessable();
-
+    it('refuses a cheque beyond the single cap', function (): void {
         $total = 10_300_000 + 21_600_000 + $this->ship;
 
         ($this->checkout)([
-            'payment_mode' => 'cheque',
             'cheques' => [($this->cheque)($total - 1_000_000, 45), ($this->cheque)(1_000_000, 61)],
         ])->assertUnprocessable();
+
+        expect(Order::query()->count())->toBe(0);
     });
 });
 
@@ -229,26 +248,24 @@ describe('selection step', function (): void {
             ->and(ChequePlan::snap(7, 10, 60))->toBe(10);
     });
 
-    it('uses the largest step of the cart and checks the term against it', function (): void {
+    it('snaps each line to its own step and cap', function (): void {
         $this->a->update(['cheque_step' => 10]);
         $this->b->update(['cheque_step' => 30]);
 
-        $quote = $this->getJson('/api/v1/shop/cart')->assertOk()->json('data.cart.cheque');
-        expect($quote['step'])->toBe(30)
-            ->and($quote['lines'][0]['step'])->toBe(10);
+        ($this->days)($this->rowA, 17)->assertOk();
+        ($this->days)($this->rowB, 200)->assertOk();
 
-        ($this->checkout)(['payment_mode' => 'cheque', 'cheque_term_days' => 25])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.cheque_term_days.0', 'مدت چک روی گام سبد نیست.');
+        $lines = $this->getJson('/api/v1/shop/cart')->json('data.cart.lines');
 
-        ($this->checkout)(['payment_mode' => 'cheque', 'cheque_term_days' => 30])
-            ->assertCreated();
+        expect($lines[0]['cheque_days'])->toBe(20)
+            ->and($lines[0]['cheque_plan']['step'])->toBe(10)
+            ->and($lines[1]['cheque_days'])->toBe(60);
     });
 
     it('falls back to the default step from settings', function (): void {
         app(Settings::class)->set('cheque.default_step', 15);
 
-        expect($this->getJson('/api/v1/shop/cart')->json('data.cart.cheque.step'))->toBe(15);
+        expect($this->getJson('/api/v1/shop/cart')->json('data.cart.lines.0.cheque_plan.step'))->toBe(15);
     });
 });
 
@@ -257,7 +274,6 @@ describe('review steps', function (): void {
         $total = 10_300_000 + 21_600_000 + $this->ship;
 
         ($this->checkout)([
-            'payment_mode' => 'cheque',
             'cheques' => [($this->cheque)($total, 50)],
         ])->assertCreated();
 

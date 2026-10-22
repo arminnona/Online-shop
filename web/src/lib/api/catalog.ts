@@ -96,13 +96,28 @@ export interface Product {
   attributes: Record<string, unknown>;
   notes: ItemNote[];
   irc_code: string | null;
-  brand: string | null;
+  brand_id: number | null;
+  brand?: { id: number; name: string } | null;
   origin_country: string | null;
   visible_group_ids?: number[];
   sales_units?: SalesUnit[];
   media?: MediaItem[];
   /** فهرست‌ها فقط همین را می‌گیرند، نه گالری کامل. */
   primary_image?: MediaItem | null;
+}
+
+/** برند در پنل ادمین (کنار دسته‌ها و مشخصات). */
+export interface Brand {
+  id: number;
+  name: string;
+  name_en: string | null;
+  slug: string;
+  country: string | null;
+  description: string | null;
+  is_active: boolean;
+  sort: number;
+  products_count: number;
+  logo: { url: string; thumb_url: string } | null;
 }
 
 export interface PackageItem {
@@ -160,6 +175,7 @@ export interface LabelledValue {
 
 export const catalogKeys = {
   categories: ["catalog", "categories"] as const,
+  brands: ["catalog", "brands"] as const,
   category: (id: number) => ["catalog", "categories", id] as const,
   attributes: (categoryId: number) =>
     ["catalog", "categories", categoryId, "attributes"] as const,
@@ -377,6 +393,49 @@ export function useDeleteCategory() {
       await api.delete(`/admin/categories/${id}`);
     },
     [catalogKeys.categories],
+  );
+}
+
+/* ─── برندها ─────────────────────────────────────────────────────────── */
+
+export function useBrands() {
+  return useQuery({
+    queryKey: catalogKeys.brands,
+    queryFn: async () =>
+      (await api.get<{ brands: Brand[] }>("/admin/brands")).data.brands,
+  });
+}
+
+export type BrandInput = {
+  name: string;
+  name_en?: string | null;
+  slug?: string;
+  country?: string | null;
+  description?: string | null;
+  sort?: number;
+  is_active?: boolean;
+};
+
+export function useSaveBrand(id: number | null) {
+  return useInvalidatingMutation<BrandInput, { brand: Brand }>(
+    async (input) => {
+      const result =
+        id === null
+          ? await api.post<{ brand: Brand }>("/admin/brands", input)
+          : await api.put<{ brand: Brand }>(`/admin/brands/${id}`, input);
+
+      return result.data;
+    },
+    [catalogKeys.brands],
+  );
+}
+
+export function useDeleteBrand() {
+  return useInvalidatingMutation<number, void>(
+    async (id) => {
+      await api.delete(`/admin/brands/${id}`);
+    },
+    [catalogKeys.brands, ["catalog", "products"]],
   );
 }
 

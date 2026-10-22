@@ -18,16 +18,19 @@ import { formatToman } from "@/lib/format";
 import { useCompact } from "@/lib/use-compact";
 
 /**
- * محاسبه‌گر چکِ صفحهٔ کالا: فقط برای دیدن قیمت، نه انتخاب.
+ * محاسبه‌گر چکِ صفحهٔ کالا.
  *
  * مشتری دایره را روی نمودار می‌کشد و قیمت همین تعداد را برای هر مدت
- * می‌بیند؛ انتخاب مدت واقعی در سبد است، روی کل سبد (رأس).
+ * می‌بیند. با `value`/`onChange` انتخاب است: کالا با همین مدت به سبد می‌رود
+ * (روز صفر یعنی نقدی). بی آن‌ها فقط برای دیدن است.
  */
 export function ChequeCalculator({
   cashUnitRial,
   points,
   qty,
   step = 1,
+  value,
+  onChange,
   className,
 }: {
   cashUnitRial: number;
@@ -36,11 +39,19 @@ export function ChequeCalculator({
   step?: number;
   /** تعداد به واحد پایه */
   qty: number;
+  /** مدت انتخاب‌شده (روز صفر = نقد)؛ بدون آن محاسبه‌گر حالت خودش را دارد. */
+  value?: number;
+  onChange?: (day: number) => void;
   className?: string;
 }) {
   const compact = useCompact();
   const max = planMaxDays(points);
-  const [day, setDay] = useState(max);
+  const [own, setOwn] = useState(max);
+  const day = value ?? own;
+  const setDay = (d: number) => {
+    setOwn(d);
+    onChange?.(d);
+  };
 
   const priceAt = useCallback(
     (d: number) => unitPrice(cashUnitRial, percentAt(points, d)) * qty,
@@ -129,9 +140,11 @@ export function ChequeCalculator({
         ))}
       </ul>
 
-      <p className="text-ink-muted mt-3 text-[11px] leading-5 max-sm:hidden">
-        مدت نهایی در سبد خرید، بر اساس همهٔ کالاهای سبد انتخاب می‌شود.
-      </p>
+      {onChange !== undefined && (
+        <p className="text-ink-muted mt-3 text-[11px] leading-5 max-sm:hidden">
+          کالا با همین مدت به سبد می‌رود؛ در سبد هم می‌توانید مدتش را عوض کنید.
+        </p>
+      )}
     </section>
   );
 }

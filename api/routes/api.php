@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Account\WishlistController;
 use App\Http\Controllers\Api\V1\Admin\ActivityLogController;
 use App\Http\Controllers\Api\V1\Admin\AttributeDefinitionController;
 use App\Http\Controllers\Api\V1\Admin\BannerController;
+use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ChequeController;
 use App\Http\Controllers\Api\V1\Admin\CreditController;
@@ -159,6 +160,10 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('shop.cache:30,group')->name('home');
             Route::get('categories', [CatalogController::class, 'categories'])
                 ->middleware('shop.cache:60,any')->name('categories');
+            Route::get('brands', [CatalogController::class, 'brands'])
+                ->middleware('shop.cache:60,group')->name('brands');
+            Route::get('brands/{slug}', [CatalogController::class, 'brandPage'])
+                ->middleware('shop.cache:30,group')->name('brand-page');
             Route::get('categories/{slug}', [CatalogController::class, 'category'])
                 ->middleware('shop.cache:30,group')->name('category');
             Route::get('products/{slug}', [CatalogController::class, 'product'])
@@ -188,6 +193,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('search/suggest', [CatalogController::class, 'suggest'])
             ->middleware(['throttle:240,1,suggest', 'search.limit', 'shop.cache:20,group'])
             ->name('search.suggest');
+
+        Route::get('cards', [CatalogController::class, 'cards'])
+            ->middleware(['throttle:120,1,cards', 'shop.cache:20,group'])
+            ->name('cards');
 
         Route::get('search', [CatalogController::class, 'search'])
             ->middleware(['throttle:120,1,search', 'search.limit', 'shop.cache:20,group'])
@@ -342,6 +351,29 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('admin')->name('admin.')
         ->middleware(['auth:sanctum'])
         ->group(function (): void {
+
+            // ─── برندها (کنار دسته‌ها و مشخصات) ──────────────────────
+            Route::prefix('brands')->name('brands.')->group(function (): void {
+                Route::get('/', [BrandController::class, 'index'])
+                    ->middleware('permission:catalog.view')
+                    ->name('index');
+
+                Route::get('{brand}', [BrandController::class, 'show'])
+                    ->middleware('permission:catalog.view')
+                    ->name('show');
+
+                Route::post('/', [BrandController::class, 'store'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('store');
+
+                Route::put('{brand}', [BrandController::class, 'update'])
+                    ->middleware('permission:catalog.edit')
+                    ->name('update');
+
+                Route::delete('{brand}', [BrandController::class, 'destroy'])
+                    ->middleware('permission:catalog.delete')
+                    ->name('destroy');
+            });
 
             // ─── دسته‌بندی و مشخصات ─────────────────────────────────
             Route::prefix('categories')->name('categories.')->group(function (): void {

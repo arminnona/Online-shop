@@ -65,6 +65,7 @@ final class SettingRules
             'cheque.default_step' => ['required', 'integer', 'in:1,10,15,30'],
             'cheque.single_max_mode' => ['required', 'string', 'in:cart,fixed'],
             'cheque.max_count' => ['required', 'integer', 'min:0', 'max:100'],
+            'cheque.due_soon_days' => ['required', 'integer', 'min:0', 'max:90'],
             'cheque.min_amount_rial' => ['required', 'integer', 'min:0', 'max:'.self::MAX_RIAL],
             'cheque.approve_at' => ['required', 'string', 'in:terms,sayad,received'],
             'cheque.price_visibility' => ['required', 'string', 'in:public,login,eligible'],

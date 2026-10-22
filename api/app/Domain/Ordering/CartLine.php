@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Ordering;
 
+use App\Domain\Pricing\PaymentType;
 use App\Domain\Pricing\ResolvedPrice;
 use Illuminate\Database\Eloquent\Model;
 
@@ -30,6 +31,8 @@ final readonly class CartLine
      * @param  int|null  $available  موجودی قابل خرید؛ null یعنی محدودیتی نیست
      * @param  string|null  $problem  دلیل اینکه این ردیف قابل خرید نیست
      * @param  ResolvedPrice|null  $chequePrice  قیمت چکی برای نمایش؛ فقط برای مشتری گروه `allow_cheque` و کالایی که قیمت چکی دارد (حساب سبد همچنان نقدی است)
+     * @param  string|null  $choice  حالتی که مشتری برای این ردیف انتخاب کرده (`cash` یا `cheque`)؛ null یعنی سبد یک‌حالته (ثبت کارمند)
+     * @param  string|null  $chequeNotice  چرا ردیفِ چکی نقدی حساب شد (گروه، چک برگشتی، بی‌اعتباری، طرح خاموش)
      */
     public function __construct(
         public int $cartItemId,
@@ -47,7 +50,15 @@ final readonly class CartLine
         public ?int $available,
         public ?string $problem,
         public ?ResolvedPrice $chequePrice = null,
+        public ?string $choice = null,
+        public ?string $chequeNotice = null,
     ) {}
+
+    /** این ردیف با قیمت چکی حساب شده است؟ */
+    public function isCheque(): bool
+    {
+        return $this->price->paymentType === PaymentType::Cheque;
+    }
 
     public function isBuyable(): bool
     {

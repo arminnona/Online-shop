@@ -87,10 +87,93 @@ final class CartContents
     }
 
     /**
-     * @param  array{day: int, ceiling: int}|null  $term
+     * ردیف‌ها، هر کدام با حالتی که مشتری **برای همان ردیف** انتخاب کرده.
+     *
+     * ردیف نقدی با قیمت نقد، ردیف چکی با قیمت چکیِ مدت خودش. ردیف چکی
+     * وقتی نقدی حساب می‌شود (بی‌صدا نه، با `chequeNotice`) که کالا دیگر طرح
+     * چک ندارد یا مشتری حالا نمی‌تواند چکی بخرد (گروه، چک برگشتی، سقف پر؛
+     * مهمان اگر قیمت چکی برایش پنهان است). انتخاب در سبد می‌ماند، پس اگر
+     * مانع برطرف شود ردیف دوباره چکی می‌شود.
+     *
+     * @param  float  $coverage  سهمی از سود چک که گرفته می‌شود؛ فقط روی ردیف‌های چکی
      * @return list<CartLine>
      */
-    private function priced(Cart $cart, ?Customer $customer, PaymentType $mode, ?array $term, float $coverage, ?float $percentOverride = null): array
+    public function chosenLines(Cart $cart, ?Customer $customer, float $coverage = 1.0): array
+    {
+        $this->loadCart($cart);
+
+        $groupId = $customer?->group_id;
+        $vatRateBp = $this->settings->int('tax.vat_rate_bp');
+        $blocked = $this->chequeBlock($customer);
+        // قیمت چکیِ ردیف نقدی (برای «چکی کن») با همان قاعدهٔ نمایش سبد؛ سقف پر آن را پنهان نمی‌کند.
+        $showCheque = $customer === null
+            ? $blocked === null
+            : $this->eligibility->canSeeChequePrices($customer);
+
+        $lines = [];
+        $totals = $this->quantityTotals($cart);
+
+        foreach ($cart->items as $row) {
+            $item = $row->item;
+
+            if (! $item instanceof Model) {
+                continue;
+            }
+
+            $days = null;
+            $notice = null;
+
+            if ($row->payment_type === 'cheque') {
+                $plan = $this->resolvePrice->chequePlan($item);
+
+                if ($plan === null) {
+                    $notice = 'این کالا دیگر خرید چکی ندارد و نقدی حساب شد.';
+                } elseif ($blocked !== null) {
+                    $notice = $blocked;
+                } else {
+                    // طرح ممکن است بعد از افزودن کوتاه‌تر شده باشد: روی سقف و گام امروزش.
+                    $days = CartItemRules::snapDays($plan, (int) ($row->cheque_days ?? $plan->maxDays()));
+                }
+            }
+
+            $lines[] = $this->line(
+                $row, $item, $groupId, $customer, $vatRateBp, $totals,
+                showCheque: $showCheque,
+                mode: $days === null ? PaymentType::Cash : PaymentType::Cheque,
+                coverage: $coverage,
+                fixedDays: $days,
+                choice: $row->payment_type,
+                notice: $notice,
+            );
+        }
+
+        return $lines;
+    }
+
+    /**
+     * چرا این بیننده الان نمی‌تواند چکی بخرد، یا null.
+     *
+     * مهمان هنوز معلوم نیست: اگر قیمت چکی برایش نمایش داده می‌شود، ردیف
+     * چکی‌اش چکی می‌ماند و ورود و ثبت سفارش دوباره می‌سنجد.
+     */
+    private function chequeBlock(?Customer $customer): ?string
+    {
+        if ($customer === null) {
+            return $this->eligibility->canViewChequePrices(null)
+                ? null
+                : 'برای خرید چکی وارد حساب شوید؛ فعلاً نقدی حساب شد.';
+        }
+
+        $result = $this->eligibility->for($customer);
+
+        if ($result->eligible) {
+            return null;
+        }
+
+        return rtrim($result->reason?->label() ?? 'خرید اعتباری برای شما فعال نیست.', '.').'؛ این کالا نقدی حساب شد.';
+    }
+
+    private function loadCart(Cart $cart): void
     {
         $cart->loadMissing(['items.item', 'items.unit']);
 
@@ -105,6 +188,15 @@ final class CartContents
             Product::class => ['unit'],
             Package::class => ['items.product'],
         ]);
+    }
+
+    /**
+     * @param  array{day: int, ceiling: int}|null  $term
+     * @return list<CartLine>
+     */
+    private function priced(Cart $cart, ?Customer $customer, PaymentType $mode, ?array $term, float $coverage, ?float $percentOverride = null): array
+    {
+        $this->loadCart($cart);
 
         $groupId = $customer?->group_id;
         $vatRateBp = $this->settings->int('tax.vat_rate_bp');
@@ -246,6 +338,9 @@ final class CartContents
         ?array $term = null,
         float $coverage = 1.0,
         ?float $percentOverride = null,
+        ?int $fixedDays = null,
+        ?string $choice = null,
+        ?string $notice = null,
     ): CartLine {
         $factor = $this->factor($item, $row->unit_id);
         $baseQty = $row->qty * $factor;
@@ -255,6 +350,8 @@ final class CartContents
         if ($term !== null) {
             $plan = $this->resolvePrice->chequePlan($item);
             $chequeDays = $plan === null ? null : ChequeTerms::lineDays($plan->maxDays(), $term['day'], $term['ceiling']);
+        } elseif ($fixedDays !== null) {
+            $chequeDays = $fixedDays;
         }
 
         $price = ($mode === PaymentType::Cheque
@@ -286,6 +383,8 @@ final class CartContents
                 $showCheque => $this->resolvePrice->for($item, $groupId, $baseQty, PaymentType::Cheque),
                 default => null,
             },
+            choice: $choice,
+            chequeNotice: $notice,
         );
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Media;
 
 use App\Exceptions\ApiException;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Package;
@@ -29,7 +30,7 @@ use Throwable;
  *
  * @see docs/SPEC.md بخش ۴
  *
- * @phpstan-type MediaOwner = Product|Package|Category
+ * @phpstan-type MediaOwner = Product|Package|Category|Brand
  */
 final class MediaLibrary
 {
@@ -47,7 +48,7 @@ final class MediaLibrary
      *
      * @param  MediaOwner  $item
      */
-    public function add(Product|Package|Category $item, UploadedFile $file, ?string $alt = null): Media
+    public function add(Product|Package|Category|Brand $item, UploadedFile $file, ?string $alt = null): Media
     {
         $stored = $this->images->store($file, $this->folderFor($item));
 
@@ -141,7 +142,7 @@ final class MediaLibrary
      * @param  MediaOwner  $item
      * @param  list<int>  $orderedIds
      */
-    public function reorder(Product|Package|Category $item, array $orderedIds): void
+    public function reorder(Product|Package|Category|Brand $item, array $orderedIds): void
     {
         // شناسه‌ها از فرم‌دیتا ممکن است رشته بیایند؛ مقایسه سخت‌گیرانه
         // `in_array` رشته و عدد را برابر نمی‌گرفت و ترتیب بی‌صدا اعمال نمی‌شد.
@@ -162,7 +163,7 @@ final class MediaLibrary
     }
 
     /** چند تصویر دیگر می‌شود اضافه کرد. */
-    public function remainingSlots(Product|Package|Category $item): int
+    public function remainingSlots(Product|Package|Category|Brand $item): int
     {
         return max(0, self::MAX_PER_ITEM - $item->media()->count());
     }
@@ -171,17 +172,17 @@ final class MediaLibrary
      * پوشه هر کالا جدا است تا پاک کردن کالا، پاک کردن یک پوشه باشد و
      * نام مستعار چندریختی (`product`) به‌جای نام کلاس در مسیر بنشیند.
      */
-    private function folderFor(Product|Package|Category $item): string
+    private function folderFor(Product|Package|Category|Brand $item): string
     {
         return $item->getMorphClass().'/'.$item->getKey();
     }
 
-    private function hasPrimary(Product|Package|Category $item): bool
+    private function hasPrimary(Product|Package|Category|Brand $item): bool
     {
         return $item->media()->where('is_primary', true)->exists();
     }
 
-    private function nextSort(Product|Package|Category $item): int
+    private function nextSort(Product|Package|Category|Brand $item): int
     {
         return (int) $item->media()->max('sort') + 1;
     }

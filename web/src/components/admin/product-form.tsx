@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { AttributeFields } from "@/components/admin/attribute-fields";
+import { BrandPicker } from "@/components/admin/brand-picker";
 import { ChequePlanEditor, type ChequeMode } from "@/components/admin/cheque-plan-editor";
 import { MediaManager } from "@/components/admin/media-manager";
 import { NotesEditor, type ItemNote } from "@/components/admin/notes-editor";
@@ -49,6 +50,7 @@ interface FormState {
   name: string;
   description: string;
   category_id: string;
+  brand_id: string;
   unit_id: string;
   is_tax_exempt: boolean;
   base_price_rial: number | null;
@@ -65,6 +67,7 @@ const EMPTY: FormState = {
   name: "",
   description: "",
   category_id: "",
+  brand_id: "",
   unit_id: "",
   is_tax_exempt: false,
   base_price_rial: null,
@@ -124,6 +127,7 @@ function toFormState(product: Product | undefined): FormState {
     name: product.name,
     description: product.description ?? "",
     category_id: String(product.category_id ?? ""),
+    brand_id: String(product.brand_id ?? ""),
     unit_id: String(product.unit_id ?? ""),
     is_tax_exempt: product.is_tax_exempt,
     base_price_rial: product.base_price_rial,
@@ -182,6 +186,7 @@ function ProductFormFields({
         name: state.name,
         description: state.description === "" ? null : state.description,
         category_id: state.category_id === "" ? null : Number(state.category_id),
+        brand_id: state.brand_id === "" ? null : Number(state.brand_id),
         unit_id: state.unit_id === "" ? null : Number(state.unit_id),
         status,
         is_tax_exempt: state.is_tax_exempt,
@@ -276,7 +281,7 @@ function ProductFormFields({
           )}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <Field
             label="دسته"
             required
@@ -297,6 +302,16 @@ function ProductFormFields({
                   </option>
                 ))}
               </select>
+            )}
+          </Field>
+
+          <Field label="برند" error={fieldError(save.error, "brand_id")}>
+            {(props) => (
+              <BrandPicker
+                id={props.id}
+                value={state.brand_id}
+                onChange={(value) => set("brand_id", value)}
+              />
             )}
           </Field>
 

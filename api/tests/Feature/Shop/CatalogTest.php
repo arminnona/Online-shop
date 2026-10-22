@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\ProductStatus;
 use App\Models\AttributeDefinition;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
@@ -168,14 +169,14 @@ it('sends what the product page needs', function (): void {
         'name' => 'پالس اکسیمتر',
         'slug' => 'pulse',
         'description' => 'توضیح کوتاه',
-        'brand' => 'بیورر',
+        'brand_id' => Brand::factory()->create(['name' => 'بیورر'])->id,
     ], stock: 5);
 
     $response = $this->getJson('/api/v1/shop/products/pulse')->assertOk();
     $payload = $response->json('data.product');
 
     expect($payload['name'])->toBe('پالس اکسیمتر')
-        ->and($payload['brand'])->toBe('بیورر')
+        ->and($payload['brand']['name'])->toBe('بیورر')
         ->and($payload['category']['slug'])->toBe('masrafi')
         ->and($payload['unit_price_rial'])->toBe(10_000_000)
         // عدد دقیق **در صفحه محصول** می‌آید: مشتری باید بداند چند تا

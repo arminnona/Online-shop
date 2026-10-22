@@ -703,6 +703,19 @@ function SettingsWorkspace({
                     />,
                   )}
                 {item(
+                  "cheque.due_soon_days",
+                  "کار باز شدن چک",
+                  "چک نقدنشده از چند روز مانده به سررسید در «کار باز روی میز» داشبورد شمرده شود. چکِ سررسیدگذشته همیشه شمرده می‌شود.",
+                  <NumberControl
+                    label="روز مانده به سررسید"
+                    value={num("cheque.due_soon_days")}
+                    unit="روز"
+                    onChange={(v) =>
+                      set("cheque.due_soon_days", Math.max(0, Math.min(90, v)))
+                    }
+                  />,
+                )}
+                {item(
                   "cheque.max_count",
                   "حداکثر تعداد چک",
                   "صفر یعنی بدون محدودیت.",

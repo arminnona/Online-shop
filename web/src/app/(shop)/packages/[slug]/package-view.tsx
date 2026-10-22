@@ -15,6 +15,7 @@ import {
   IconStar,
   IconTruck,
 } from "@/components/shop/icons";
+import { RecentlyViewed } from "@/components/shop/recently-viewed";
 import { ReviewsSection } from "@/components/shop/reviews-section";
 import { Tabs, type Tab } from "@/components/shop/tabs";
 import { Alert } from "@/components/ui/alert";
@@ -267,6 +268,8 @@ export function PackageView({
           <Tabs tabs={tabs} />
         </div>
       </div>
+
+      <RecentlyViewed current={{ type: "package", id: item.id }} />
     </div>
   );
 }

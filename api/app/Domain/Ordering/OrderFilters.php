@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Support\Digits;
 use App\Support\JalaliDateRange;
 use App\Support\Like;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 
@@ -41,6 +42,7 @@ final class OrderFilters
             'stages.*' => [Rule::enum(OrderStage::class)],
             'overdue' => ['nullable', 'boolean'],
             'uncleared_cheque' => ['nullable', 'boolean'],
+            'cheque_due_soon' => ['nullable', 'boolean'],
             'awaiting_cheque_settlement' => ['nullable', 'boolean'],
             'payment_mode' => ['nullable', Rule::in(['cash', 'cheque'])],
             'payment_state' => ['nullable', Rule::in(['unpaid', 'partial', 'paid', 'outstanding'])],
@@ -105,6 +107,23 @@ final class OrderFilters
                 ->where('method', 'cheque')
                 ->where('status', 'approved')
                 ->whereNot('cheque_status', 'cleared'));
+        }
+
+        /*
+         | چک نقدنشده‌ای که سررسیدش نزدیک است (`cheque.due_soon_days`) یا گذشته.
+         | چکی که تا سررسیدش راه زیادی مانده کاری روی میز نیست؛ فقط وقتی
+         | نزدیک شد باید به بانک برود یا پیگیری شود.
+         */
+        if (self::flag($filters, 'cheque_due_soon')) {
+            $until = now((string) config('shop.timezone', 'Asia/Tehran'))
+                ->addDays(app(Settings::class)->int('cheque.due_soon_days'))
+                ->toDateString();
+
+            $query->whereHas('payments', fn ($payment) => $payment
+                ->where('method', 'cheque')
+                ->where('status', 'approved')
+                ->whereNot('cheque_status', 'cleared')
+                ->whereDate('cheque_due_date', '<=', $until));
         }
 
         if (self::flag($filters, 'awaiting_cheque_settlement')) {

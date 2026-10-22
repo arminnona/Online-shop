@@ -58,6 +58,32 @@ final class ChequeTerms
     }
 
     /**
+     * رأس سبدی که هر ردیفش مدت خودش را دارد: میانگین وزنیِ روزِ ردیف‌های
+     * چکی، وزن = مبلغ چکیِ هر ردیف.
+     *
+     * رو به پایین گرد می‌شود تا رأس چک‌ها از تاریخی که مشتری برای کالاها
+     * انتخاب کرده دیرتر نشود.
+     *
+     * @param  list<CartLine>  $lines
+     */
+    public static function chosenTerm(array $lines): int
+    {
+        $weight = 0;
+        $weighted = 0;
+
+        foreach ($lines as $line) {
+            if (! $line->isBuyable() || ! $line->isCheque()) {
+                continue;
+            }
+
+            $weight += $line->grossRial;
+            $weighted += $line->grossRial * (int) $line->price->chequeDays;
+        }
+
+        return $weight <= 0 ? 0 : intdiv($weighted, $weight);
+    }
+
+    /**
      * درصد افزودهٔ چک روی کل سبد: میانگین وزنیِ درصد هر ردیف، وزن = مبلغ نقدشان.
      *
      * @param  list<CartLine>  $lines  ردیف‌هایی که با قیمت چکی حساب شده‌اند

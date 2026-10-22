@@ -407,117 +407,119 @@ describe('shop read side', function (): void {
         ]);
         StockLot::factory()->of($this->product)->ownedBy($owner)->holding(50)->create();
 
-        $cart = Cart::query()->create(['customer_id' => $this->customer->id, 'last_activity_at' => now()]);
-        CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 2]);
+        // ۲ عدد، چکی در سقف ۶۰ روز (۲۰٪): ۲٫۴ میلیون
+        $this->cart = Cart::query()->create(['customer_id' => $this->customer->id, 'last_activity_at' => now()]);
+        $this->row = CartItem::query()->create([
+            'cart_id' => $this->cart->id, 'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 2,
+            'payment_type' => 'cheque', 'cheque_days' => 60,
+        ]);
 
         Sanctum::actingAs($this->customer->user);
     });
 
-    it('quotes cash and cheque totals, eligibility and term for the customer', function (): void {
+    it('quotes the cheque line at its own day, with eligibility and term', function (): void {
         $quote = $this->getJson('/api/v1/shop/checkout')->assertOk()->json('data.cheque');
 
-        expect($quote['cash_total_rial'])->toBe(2_000_000)
-            ->and($quote['cheque_total_rial'])->toBe(2_400_000)
+        expect($quote['has_cheque'])->toBeTrue()
+            ->and($quote['total_rial'])->toBe(2_400_000)
+            ->and($quote['cheque_portion_rial'])->toBe(2_400_000)
+            ->and($quote['cash_portion_rial'])->toBe(0)
+            ->and($quote['term_days'])->toBe(60)
             ->and($quote['eligible'])->toBeTrue()
             ->and($quote['reason'])->toBeNull()
-            ->and($quote['available_limit_rial'])->toBe(10_000_000)
-            ->and($quote['max_cheque_days'])->toBe(60)
-            ->and($quote['max_portion_rial'])->toBe(2_400_000)
-            ->and($quote['lines'][0]['cheque_available'])->toBeTrue();
+            ->and($quote['available_limit_rial'])->toBe(10_000_000);
 
         $cart = $this->getJson('/api/v1/shop/cart')->assertOk()->json('data.cart');
-        expect($cart['cheque']['cheque_total_rial'])->toBe(2_400_000)
-            ->and($cart['totals']['total_rial'])->toBe(2_000_000);
+        expect($cart['cheque']['total_rial'])->toBe(2_400_000)
+            ->and($cart['totals']['total_rial'])->toBe(2_400_000)
+            ->and($cart['lines'][0]['priced_as'])->toBe('cheque');
     });
 
-    it('has a null cheque total when a line has no cheque price', function (): void {
-        $this->product->update(['base_cheque_price_rial' => null, 'base_cheque_max_days' => null]);
-
-        $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
-
-        expect($quote['cheque_total_rial'])->toBeNull()
-            ->and($quote['lines'][0]['cheque_available'])->toBeFalse();
-    });
-
-    it('places a cheque order through the checkout endpoint', function (): void {
-        $response = $this->postJson('/api/v1/shop/checkout', [
-            'payment_mode' => 'cheque',
-            'cheque_portion_rial' => 1_000_000,
+    it('prices a cash line and a cheque line of the same product side by side', function (): void {
+        $this->postJson('/api/v1/shop/cart/items', [
+            'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1, 'payment_type' => 'cash',
         ])->assertCreated();
 
-        // سود چک فقط روی ۱ میلیونِ چکی: کمتر از ۲٫۴ میلیونِ تمام‌چکی
-        expect($response->json('data.order.payment_mode'))->toBe('cheque')
-            ->and($response->json('data.order.total_rial'))->toBeLessThan(2_400_000)
-            ->and($response->json('data.order.cheque_max_days'))->toBe(60);
+        $cart = $this->getJson('/api/v1/shop/cart')->json('data.cart');
+
+        expect($cart['lines'])->toHaveCount(2)
+            ->and(collect($cart['lines'])->pluck('priced_as')->sort()->values()->all())->toBe(['cash', 'cheque'])
+            ->and($cart['cheque']['total_rial'])->toBe(3_400_000)
+            ->and($cart['cheque']['cheque_portion_rial'])->toBe(2_400_000)
+            ->and($cart['cheque']['cash_portion_rial'])->toBe(1_000_000);
+    });
+
+    it('prices a cheque line as cash, with a notice, once the product has no cheque plan', function (): void {
+        $this->product->update(['base_cheque_price_rial' => null, 'base_cheque_max_days' => null]);
+
+        $cart = $this->getJson('/api/v1/shop/cart')->json('data.cart');
+
+        expect($cart['lines'][0]['payment_type'])->toBe('cheque')
+            ->and($cart['lines'][0]['priced_as'])->toBe('cash')
+            ->and($cart['lines'][0]['cheque_notice'])->not->toBeNull()
+            ->and($cart['cheque']['has_cheque'])->toBeFalse()
+            ->and($cart['cheque']['total_rial'])->toBe(2_000_000);
+    });
+
+    it('places a cheque order through the checkout endpoint and replays it idempotently', function (): void {
+        $headers = ['Idempotency-Key' => 'k-auto'];
+
+        $first = $this->postJson('/api/v1/shop/checkout', [], $headers)->assertCreated();
+
+        expect($first->json('data.order.payment_mode'))->toBe('cheque')
+            ->and($first->json('data.order.total_rial'))->toBe(2_400_000)
+            ->and($first->json('data.order.cheque_portion_rial'))->toBe(2_400_000)
+            ->and($first->json('data.order.cash_portion_rial'))->toBe(0)
+            ->and($first->json('data.order.cheque_only'))->toBeTrue()
+            ->and($first->json('data.order.cheque_term_days'))->toBe(60)
+            ->and($first->json('data.order.cheque_max_days'))->toBe(60);
+
+        $replay = $this->postJson('/api/v1/shop/checkout', [], $headers)->assertOk();
+
+        expect($replay->json('data.order.id'))->toBe($first->json('data.order.id'))
+            ->and(Order::query()->count())->toBe(1);
 
         $order = Order::query()->sole();
         $account = $this->getJson("/api/v1/account/orders/{$order->id}")->assertOk();
 
-        expect($account->json('data.order.cheque_exposure_rial'))->toBe(1_000_000)
+        expect($account->json('data.order.cheque_exposure_rial'))->toBe(2_400_000)
             ->and($account->json('data.order.lines.0.price_type'))->toBe('cheque');
 
-        $after = $this->getJson('/api/v1/shop/cart')->json('data.cart.cheque');
-        expect($after['available_limit_rial'])->toBe(9_000_000);
+        expect($this->getJson('/api/v1/shop/cart')->json('data.cart.cheque.available_limit_rial'))->toBe(7_600_000);
     });
 
-    it('quotes a system-chosen cheque-only portion', function (): void {
-        $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
-
-        expect($quote['cheque_portion_rial'])->toBe(2_400_000)
-            ->and($quote['cash_portion_rial'])->toBe(0)
-            ->and($quote['cheque_only'])->toBeTrue();
-    });
-
-    it('quotes a mixed portion when the total exceeds the limit', function (): void {
-        CartItem::query()->where('cart_id', Cart::query()->value('id'))->update(['qty' => 10]);
+    it('takes the part above the limit from every cheque line as cash, at the cash price', function (): void {
+        $this->row->update(['qty' => 10]);
 
         $quote = $this->getJson('/api/v1/shop/checkout')->json('data.cheque');
 
-        // سود فقط روی ۱۰ از ۱۲ میلیون
-        expect($quote['full_cheque_total_rial'])->toBe(12_000_000)
-            ->and($quote['cheque_total_rial'])->toBe(11_666_670)
+        // ۱۲ میلیون چکی، سقف ۱۰: سود فقط روی ۱۰ از ۱۲ → ۱۱٬۶۶۶٬۶۷۰
+        expect($quote['full_cheque_rial'])->toBe(12_000_000)
+            ->and($quote['total_rial'])->toBe(11_666_670)
             ->and($quote['cheque_portion_rial'])->toBe(10_000_000)
             ->and($quote['cash_portion_rial'])->toBe(1_666_670)
-            ->and($quote['cheque_only'])->toBeFalse();
+            ->and($quote['interest_waived_rial'])->toBe(333_330)
+            ->and($quote['term_days'])->toBe(60);
+
+        $order = $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
+
+        expect($order->json('data.order.cheque_portion_rial'))->toBe(10_000_000)
+            ->and($order->json('data.order.cash_portion_rial'))->toBe(1_666_670)
+            ->and($order->json('data.order.cheque_only'))->toBeFalse();
     });
 
-    it('places a cheque order without a portion and replays it idempotently', function (): void {
-        $headers = ['Idempotency-Key' => 'k-auto'];
+    it('places a cash order when the cart has only cash lines', function (): void {
+        $this->row->update(['payment_type' => 'cash', 'cheque_days' => null]);
 
-        $first = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'], $headers)->assertCreated();
+        $order = $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
 
-        expect($first->json('data.order.cheque_portion_rial'))->toBe(2_400_000)
-            ->and($first->json('data.order.cash_portion_rial'))->toBe(0)
-            ->and($first->json('data.order.cheque_only'))->toBeTrue();
-
-        $replay = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'], $headers)->assertOk();
-
-        expect($replay->json('data.order.id'))->toBe($first->json('data.order.id'))
-            ->and(Order::query()->count())->toBe(1);
+        expect($order->json('data.order.payment_mode'))->toBe('cash')
+            ->and($order->json('data.order.total_rial'))->toBe(2_000_000)
+            ->and($order->json('data.order.cheque_portion_rial'))->toBe(0);
     });
 
-    it('places a mixed order with the cash part as the remainder', function (): void {
-        CartItem::query()->where('cart_id', Cart::query()->value('id'))->update(['qty' => 10]);
-
-        $response = $this->postJson('/api/v1/shop/checkout', ['payment_mode' => 'cheque'])->assertCreated();
-
-        expect($response->json('data.order.cheque_portion_rial'))->toBe(10_000_000)
-            ->and($response->json('data.order.cash_portion_rial'))->toBe(1_666_670)
-            ->and($response->json('data.order.cheque_only'))->toBeFalse();
-    });
-
-    it('rejects an oversized portion at the endpoint', function (): void {
-        $this->postJson('/api/v1/shop/checkout', [
-            'payment_mode' => 'cheque',
-            'cheque_portion_rial' => 3_000_000,
-        ])->assertStatus(422)->assertJsonPath('code', ErrorCode::CHEQUE_LIMIT_EXCEEDED);
-    });
-
-    it('hides cheque prices from a customer with an unsettled bounced cheque', function (): void {
-        $this->postJson('/api/v1/shop/checkout', [
-            'payment_mode' => 'cheque',
-            'cheque_portion_rial' => 1_000_000,
-        ])->assertCreated();
+    it('prices cheque lines as cash for a customer with an unsettled bounced cheque', function (): void {
+        $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
 
         $order = Order::query()->sole();
         $payment = ($this->record)($order, PaymentMethod::Cheque, [
@@ -535,13 +537,129 @@ describe('shop read side', function (): void {
         expect($this->getJson('/api/v1/shop/products/chequey')->json('data.product.cheque_price'))->toBeNull()
             ->and($this->getJson('/api/v1/shop/home')->json('data.newest.0.cheque_price'))->toBeNull();
 
-        $cart = Cart::query()->where('customer_id', $this->customer->id)->first();
-        CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1]);
+        CartItem::query()->create([
+            'cart_id' => $this->cart->id, 'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1,
+            'payment_type' => 'cheque', 'cheque_days' => 60,
+        ]);
 
-        $quote = $this->getJson('/api/v1/shop/cart')->json('data.cart.cheque');
-        expect($quote['eligible'])->toBeFalse()
-            ->and($quote['reason'])->toBe('bounced_unsettled')
-            ->and($quote['cheque_total_rial'])->toBeNull();
+        $cart = $this->getJson('/api/v1/shop/cart')->json('data.cart');
+        expect($cart['cheque']['eligible'])->toBeFalse()
+            ->and($cart['cheque']['reason'])->toBe('bounced_unsettled')
+            ->and($cart['cheque']['has_cheque'])->toBeFalse()
+            ->and($cart['lines'][0]['priced_as'])->toBe('cash')
+            ->and($cart['lines'][0]['cheque_notice'])->toContain('نقدی حساب شد');
+    });
+});
+
+describe('choosing cash or cheque per cart line', function (): void {
+    beforeEach(function (): void {
+        $group = CustomerGroup::factory()->allowingCheque()->create();
+        $level = LoyaltyLevel::factory()->atPoints(10)->withChequeLimit(100_000_000)->create();
+        $this->customer = Customer::factory()->inGroup($group)->create(['level_id' => $level->id, 'level_locked' => true]);
+
+        $owner = Owner::factory()->core(100)->create();
+        $this->product = Product::factory()->create([
+            'unit_id' => Unit::query()->value('id'),
+            'status' => ProductStatus::Active,
+            'base_price_rial' => 1_000_000,
+            'cheque_mode' => 'manual',
+            'cheque_points' => [['day' => 90, 'percent' => 9]],
+        ]);
+        StockLot::factory()->of($this->product)->ownedBy($owner)->holding(50)->create();
+
+        $this->add = fn (array $data) => $this->postJson('/api/v1/shop/cart/items', [
+            'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1, ...$data,
+        ]);
+
+        Sanctum::actingAs($this->customer->user);
+    });
+
+    it('adds a cheque line at the chosen day and keeps the latest day when added again', function (): void {
+        $first = ($this->add)(['payment_type' => 'cheque', 'cheque_days' => 45])->assertCreated();
+
+        expect($first->json('data.cart.lines.0.cheque_days'))->toBe(45)
+            // ۹٪ در ۹۰ روز ← ۴٫۵٪ در ۴۵ روز
+            ->and($first->json('data.cart.lines.0.gross_rial'))->toBe(1_045_000);
+
+        $again = ($this->add)(['payment_type' => 'cheque', 'cheque_days' => 30, 'qty' => 2])->assertCreated();
+
+        expect($again->json('data.cart.lines'))->toHaveCount(1)
+            ->and($again->json('data.cart.lines.0.qty'))->toBe(3)
+            ->and($again->json('data.cart.lines.0.cheque_days'))->toBe(30);
+    });
+
+    it('keeps cash as the default and as a separate line', function (): void {
+        ($this->add)(['payment_type' => 'cheque', 'cheque_days' => 90])->assertCreated();
+        $both = ($this->add)([])->assertCreated();
+
+        expect(collect($both->json('data.cart.lines'))->pluck('payment_type')->sort()->values()->all())->toBe(['cash', 'cheque']);
+    });
+
+    it('switches a line between cash and cheque and merges it into a twin line', function (): void {
+        ($this->add)(['payment_type' => 'cheque', 'cheque_days' => 90])->assertCreated();
+        $cash = ($this->add)(['qty' => 2])->json('data.cart.lines');
+        $cashId = collect($cash)->firstWhere('payment_type', 'cash')['id'];
+
+        $merged = $this->putJson("/api/v1/shop/cart/items/{$cashId}", ['payment_type' => 'cheque', 'cheque_days' => 60])->assertOk();
+
+        expect($merged->json('data.cart.lines'))->toHaveCount(1)
+            ->and($merged->json('data.cart.lines.0.qty'))->toBe(3)
+            ->and($merged->json('data.cart.lines.0.cheque_days'))->toBe(60);
+
+        $back = $this->putJson('/api/v1/shop/cart/items/'.$merged->json('data.cart.lines.0.id'), ['payment_type' => 'cash'])->assertOk();
+
+        expect($back->json('data.cart.lines.0.priced_as'))->toBe('cash')
+            ->and($back->json('data.cart.lines.0.cheque_days'))->toBeNull()
+            ->and($back->json('data.cart.lines.0.qty'))->toBe(3);
+    });
+
+    it('refuses a cheque line for a product sold only for cash', function (): void {
+        $this->product->update(['cheque_mode' => 'off']);
+
+        ($this->add)(['payment_type' => 'cheque', 'cheque_days' => 30])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.payment_type.0', 'این کالا فقط نقدی فروخته می‌شود.');
+    });
+
+    it('folds an older account line of the same product into the guest choice on sign-in', function (): void {
+        $mine = Cart::query()->create(['customer_id' => $this->customer->id, 'last_activity_at' => now()]);
+        CartItem::query()->create(['cart_id' => $mine->id, 'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 5]);
+
+        app()->forgetInstance('auth');
+        $this->app['auth']->forgetGuards();
+
+        $this->postJson('/api/v1/shop/cart/items', [
+            'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1,
+            'payment_type' => 'cheque', 'cheque_days' => 30,
+        ])->assertCreated();
+        $token = Cart::query()->whereNotNull('token')->value('token');
+
+        Sanctum::actingAs($this->customer->user);
+        $adopted = $this->withCookie('cart_token', $token)->postJson('/api/v1/shop/cart/adopt')->assertOk();
+
+        expect($adopted->json('data.cart.lines'))->toHaveCount(1)
+            ->and($adopted->json('data.cart.lines.0.payment_type'))->toBe('cheque')
+            ->and($adopted->json('data.cart.lines.0.qty'))->toBe(6)
+            ->and($adopted->json('data.cart.lines.0.cheque_days'))->toBe(30);
+    });
+
+    it('keeps the cheque choice of a guest cart after signing in', function (): void {
+        app()->forgetInstance('auth');
+        $this->app['auth']->forgetGuards();
+
+        $guest = $this->postJson('/api/v1/shop/cart/items', [
+            'item_type' => 'product', 'item_id' => $this->product->id, 'qty' => 1,
+            'payment_type' => 'cheque', 'cheque_days' => 30,
+        ])->assertCreated();
+
+        $token = Cart::query()->whereNotNull('token')->value('token');
+        expect($guest->json('data.cart.lines.0.payment_type'))->toBe('cheque');
+
+        Sanctum::actingAs($this->customer->user);
+        $adopted = $this->withCookie('cart_token', $token)->postJson('/api/v1/shop/cart/adopt')->assertOk();
+
+        expect($adopted->json('data.cart.lines.0.priced_as'))->toBe('cheque')
+            ->and($adopted->json('data.cart.lines.0.cheque_days'))->toBe(30);
     });
 });
 
@@ -607,5 +725,32 @@ describe('legacy order data migration', function (): void {
         ($this->run)();
 
         expect($order->fresh()->cheque_portion_rial)->toBe(1_000_000);
+    });
+});
+
+describe('cheques as open work', function (): void {
+    it('counts an uncleared cheque only from a few days before its due date', function (): void {
+        $admin = User::factory()->staff()->create();
+        $admin->assignRole(Roles::SUPER_ADMIN);
+        $this->actingAs($admin);
+        app(Settings::class)->set('cheque.due_soon_days', 7);
+
+        $order = placeTestOrder()['order'];
+        $order->group->update(['allow_cheque' => true]);
+        $order = makeChequeOrder($order, 4_000_000, 60);
+
+        $far = ($this->cheque)($order, 2_000_000, 40);
+        $this->review->approve($far);
+
+        $soon = fn () => $this->getJson('/api/v1/admin/orders?cheque_due_soon=1')->assertOk()->json('meta.total');
+
+        // ۴۰ روز مانده: هنوز کاری نیست، ولی «چک نقد نشده» هست.
+        expect($soon())->toBe(0)
+            ->and($this->getJson('/api/v1/admin/orders?uncleared_cheque=1')->json('meta.total'))->toBe(1);
+
+        $near = ($this->cheque)($order, 2_000_000, 5);
+        $this->review->approve($near);
+
+        expect($soon())->toBe(1);
     });
 });

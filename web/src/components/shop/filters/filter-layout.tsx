@@ -15,6 +15,13 @@ import type { ListFacets, ListFilters } from "@/lib/api/shop";
 import { cn } from "@/lib/cn";
 import { formatToman, toPersianDigits } from "@/lib/format";
 
+/** چیپ یک فیلتر فعال بالای نتیجه؛ با یک لمس برداشته می‌شود. */
+export interface FilterChip {
+  key: string;
+  label: string;
+  clear: () => void;
+}
+
 export interface SortOption {
   /** undefined یعنی مرتب‌سازی پیش‌فرض سرور. */
   value: string | undefined;
@@ -22,7 +29,11 @@ export interface SortOption {
 }
 
 /**
- * چیدمان فهرست فیلترشده — جستجو، خرید اعتباری و لیست قیمت از همین یکی.
+ * چیدمان فهرست فیلترشده — همهٔ فهرست‌های فروشگاه (جستجو، دسته، برند، خرید
+ * اعتباری و لیست قیمت) از همین یکی، تا فیلترها همه‌جا یک شکل باشند.
+ *
+ * `extra`: بخش‌های اضافهٔ همان صفحه (مثل مشخصه‌های دسته) زیر فیلترهای مشترک، با
+ * همان ظاهر؛ `extraActive` و `extraChips` شمار و چیپ‌های فعال همان بخش‌ها.
  *
  * **دسکتاپ:** ستون فیلتر سمت راست، چسبیده هنگام اسکرول، با شمار زندهٔ نتیجه
  * بالایش. مرتب‌سازی و چیپ‌های فیلتر فعال بالای نتیجه.
@@ -40,6 +51,9 @@ export function FilterLayout({
   config,
   sorts,
   total,
+  extra,
+  extraActive = 0,
+  extraChips = [],
   children,
 }: {
   facets: ListFacets | undefined;
@@ -49,20 +63,28 @@ export function FilterLayout({
   config: FilterConfig;
   sorts?: SortOption[];
   total: number;
+  extra?: ReactNode;
+  extraActive?: number;
+  extraChips?: FilterChip[];
   children: ReactNode;
 }) {
   const [sheet, setSheet] = useState(false);
-  const active = activeFilterCount(filters);
-  const chips = activeChips(filters, facets, change);
+  const active = activeFilterCount(filters) + extraActive;
+  const chips = [...extraChips, ...activeChips(filters, facets, change)];
 
   const panel = (
-    <FilterPanel facets={facets} filters={filters} change={change} config={config} />
+    <>
+      <FilterPanel facets={facets} filters={filters} change={change} config={config} />
+      {extra !== undefined && (
+        <div className="divide-line/70 border-line/70 divide-y border-t">{extra}</div>
+      )}
+    </>
   );
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6">
       {/* دسکتاپ: اول در DOM، پس در راست‌به‌چپ ستون راست. */}
-      <aside className="max-lg:hidden lg:sticky lg:top-36" aria-label="فیلتر نتایج">
+      <aside className="max-lg:hidden" aria-label="فیلتر نتایج">
         <div className="glass-card overflow-hidden rounded-3xl">
           <header className="filter-head relative overflow-hidden px-4 pt-4 pb-3.5">
             <div className="relative flex items-center gap-2.5">
@@ -91,7 +113,7 @@ export function FilterLayout({
             </div>
           </header>
 
-          <div className="thin-scroll max-h-[calc(100vh-14rem)] overflow-y-auto px-4 pb-3">
+          <div className="px-4 pb-3">
             {panel}
           </div>
         </div>

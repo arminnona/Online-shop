@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api/client";
 import type { ItemType } from "@/lib/api/shop";
+import type { ChequePoint } from "@/lib/cheque-math";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -47,52 +48,69 @@ export interface CartLine {
   cheque_price?: { unit_price_rial: number; max_cheque_days: number | null } | null;
   /** امکان خرید اعتباری (نشان «چک»)؛ برای همه، جدا از دیدن قیمت چکی. */
   cheque_available?: boolean;
+  /** حالتی که مشتری برای این ردیف انتخاب کرده. */
+  payment_type: PaymentType;
+  /** حالتی که واقعاً حساب شد (ردیف چکیِ کسی که الان نمی‌تواند چکی بخرد، نقدی است). */
+  priced_as: PaymentType;
+  /** مدت چک این ردیف (روز از امروز)؛ فقط ردیف چکی. */
+  cheque_days: number | null;
+  cheque_percent: number | null;
+  /** چرا ردیفِ چکی نقدی حساب شد. */
+  cheque_notice: string | null;
+  /** دادهٔ نمودار مدت؛ null یعنی این بیننده این کالا را چکی نمی‌خرد. */
+  cheque_plan: ChequePlanData | null;
+}
+
+export type PaymentType = "cash" | "cheque";
+
+export interface ChequePlanData {
+  /** قیمت نقدِ پایهٔ هر واحد پایه، مبنای درصدها */
+  cash_unit_rial: number;
+  points: ChequePoint[];
+  step: number;
+  max_days: number;
 }
 
 export type ChequeReason = "group_not_allowed" | "bounced_unsettled" | "no_limit";
 
-/** پیش‌فاکتور چکی سبد (`ChequeQuote` سرور) — فرانت چیزی حساب نمی‌کند. */
+/**
+ * حساب سبدی که هر ردیفش نقدی یا چکیِ خودش است (`ChequeQuote::chosen` سرور).
+ *
+ * ردیف‌ها قیمت کامل چکیِ مدت خودشان را نشان می‌دهند؛ اگر جمع چکی از سقف
+ * اعتبار بیشتر باشد، بخش اضافه به یک نسبت از همه نقد می‌شود و فقط در همین
+ * جمع‌ها دیده می‌شود.
+ */
 export interface ChequeQuote {
-  cash_total_rial: number;
-  /** null: دست‌کم یک ردیف قابل‌خرید قیمت چکی ندارد. */
-  cheque_total_rial: number | null;
-  eligible: boolean;
+  /** دست‌کم یک ردیف چکی حساب شده است. */
+  has_cheque: boolean;
+  /** مبلغ کل سفارش (بعد از نقد شدنِ بالای سقف) */
+  total_rial: number;
+  /** جمع ردیف‌های چکی با سود کامل (+ ارسال اگر ردیف نقدی نباشد) */
+  full_cheque_rial: number;
+  /** سهمی که با چک پرداخت می‌شود */
+  cheque_portion_rial: number;
+  /** سهمی که نقد پرداخت می‌شود: ردیف‌های نقدی + بالای سقف */
+  cash_portion_rial: number;
+  /** سودی که از بخشِ بالای سقف گرفته نشد */
+  interest_waived_rial: number;
+  coverage: number;
+  /** رأس: میانگین وزنیِ روز ردیف‌های چکی */
+  term_days: number | null;
+  /** دورترین روزی که یک چک می‌تواند داشته باشد. */
+  single_max_days: number | null;
+  /** صفر یعنی بی‌محدودیت. */
+  max_count: number;
+  min_amount_rial: number;
+  shipping_rial: number;
+  signed_in: boolean;
+  /** null برای مهمان */
+  eligible: boolean | null;
   reason: ChequeReason | null;
   reason_label: string | null;
-  available_limit_rial: number;
-  limit_rial: number;
-  used_rial: number;
-  max_cheque_days: number | null;
-  /** min(جمع چکی، سقف باقی‌مانده)؛ ۰ اگر جمع چکی نیست. */
-  max_portion_rial: number;
-  /** سهمی که سیستم برای چک می‌گذارد: min(جمع چکی، سقف باقی‌مانده)؛ مشتری انتخاب نمی‌کند. */
-  cheque_portion_rial: number;
-  /** بقیه‌ی سفارش که نقدی است (۰ یعنی سفارش فقط‌چکی). */
-  cash_portion_rial: number;
-  cheque_only: boolean;
-  /** جمع چکی اگر سقف اعتبار کل سفارش را می‌پوشاند (در سقف روز). */
-  full_cheque_total_rial?: number | null;
-  /** سقف روز سبد (رأس): میانگین وزنی سقف کالاها بر اساس مبلغ. */
-  ceiling_days?: number | null;
-  /** دورترین روزی که یک چک می‌تواند داشته باشد. */
-  single_max_days?: number | null;
-  /** صفر یعنی بی‌محدودیت. */
-  max_count?: number;
-  min_amount_rial?: number;
-  shipping_rial?: number;
-  lines: {
-    id: number;
-    name: string;
-    buyable?: boolean;
-    cheque_available: boolean;
-    max_cheque_days: number | null;
-    base_qty?: number;
-    cash_unit_rial?: number | null;
-    points?: { day: number; percent: number }[] | null;
-    step?: number | null;
-  }[];
-  /** گام انتخاب مدت سبد: بزرگ‌ترین گام کالاها (خود سقف همیشه مجاز است). */
-  step?: number;
+  /** null برای مهمان: سقفی معلوم نیست */
+  available_limit_rial: number | null;
+  limit_rial: number | null;
+  used_rial: number | null;
 }
 
 export interface CartTotals {
@@ -113,7 +131,7 @@ export interface Cart {
   id: number | null;
   lines: CartLine[];
   totals: CartTotals;
-  /** برای مهمان null است. */
+  /** برای سبد خالی null است. */
   cheque?: ChequeQuote | null;
 }
 
@@ -231,29 +249,47 @@ function useCartMutation<TInput>(mutationFn: (input: TInput) => Promise<Cart>) {
   });
 }
 
+/** کالا با همان حالتی که مشتری انتخاب کرده به سبد می‌رود: نقدی، یا چکی با مدت. */
 export function useAddToCart() {
   return useCartMutation<{
     itemType: ItemType;
     itemId: number;
     qty: number;
     unitId?: number | null;
+    paymentType?: PaymentType;
+    /** مدت چک (روز از امروز)؛ فقط برای چکی */
+    chequeDays?: number | null;
   }>(
-    async ({ itemType, itemId, qty, unitId }) =>
+    async ({ itemType, itemId, qty, unitId, paymentType = "cash", chequeDays }) =>
       (
         await api.post<{ cart: Cart }>("/shop/cart/items", {
           item_type: itemType,
           item_id: itemId,
           qty,
           unit_id: unitId ?? undefined,
+          payment_type: paymentType,
+          cheque_days: paymentType === "cheque" ? (chequeDays ?? undefined) : undefined,
         })
       ).data.cart,
   );
 }
 
+/** تعداد، نقدی/چکی یا مدت چکِ یک ردیف؛ هر کدام نیامده باشد دست نمی‌خورد. */
 export function useUpdateCartLine() {
-  return useCartMutation<{ lineId: number; qty: number }>(
-    async ({ lineId, qty }) =>
-      (await api.put<{ cart: Cart }>(`/shop/cart/items/${lineId}`, { qty })).data.cart,
+  return useCartMutation<{
+    lineId: number;
+    qty?: number;
+    paymentType?: PaymentType;
+    chequeDays?: number | null;
+  }>(
+    async ({ lineId, qty, paymentType, chequeDays }) =>
+      (
+        await api.put<{ cart: Cart }>(`/shop/cart/items/${lineId}`, {
+          qty,
+          payment_type: paymentType,
+          cheque_days: chequeDays ?? undefined,
+        })
+      ).data.cart,
   );
 }
 
@@ -293,9 +329,7 @@ export function usePlaceOrder() {
       buyerIdType?: "national" | "economic";
       buyerId?: string;
       idempotencyKey?: string;
-      paymentMode?: "cash" | "cheque";
-      /** تاریخ تسویه (رأس) سفارش چکی */
-      chequeTermDays?: number | null;
+      /** نقدی یا چکی، سهم چک و رأس را سرور از ردیف‌های سبد درمی‌آورد. */
       cheques?: PlaceCheque[];
     }
   >({
@@ -306,8 +340,6 @@ export function usePlaceOrder() {
       buyerIdType,
       buyerId,
       idempotencyKey,
-      paymentMode,
-      chequeTermDays,
       cheques = [],
     }) => {
       const fields: Record<string, unknown> = {
@@ -316,10 +348,6 @@ export function usePlaceOrder() {
         customer_name: customerName === "" ? undefined : customerName,
         buyer_id_type: buyerId === undefined || buyerId === "" ? undefined : buyerIdType,
         buyer_id: buyerId === "" ? undefined : buyerId,
-        // سهم چکی را سرور حساب می‌کند.
-        payment_mode: paymentMode,
-        cheque_term_days:
-          paymentMode === "cheque" ? (chequeTermDays ?? undefined) : undefined,
       };
 
       // چک‌ها با عکس → multipart؛ بدون عکس همان JSON.

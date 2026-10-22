@@ -83,6 +83,11 @@ export function OrderFilterPanel({
           onChange={(on) => set("uncleared_cheque", on || undefined)}
         />
         <Check
+          label="چک نزدیک سررسید"
+          checked={filters.cheque_due_soon === true}
+          onChange={(on) => set("cheque_due_soon", on || undefined)}
+        />
+        <Check
           label="در انتظار تسویه چک"
           checked={filters.awaiting_cheque_settlement === true}
           onChange={(on) => set("awaiting_cheque_settlement", on || undefined)}
@@ -362,6 +367,7 @@ function hasQuick(filters: OrderFilterValues, view: "list" | "board"): boolean {
     (view === "list" && (filters.stage ?? "") !== "") ||
     filters.overdue === true ||
     filters.uncleared_cheque === true ||
+    filters.cheque_due_soon === true ||
     filters.awaiting_cheque_settlement === true
   );
 }

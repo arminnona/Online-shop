@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property int $item_id
  * @property int $qty
  * @property int|null $unit_id
+ * @property string $payment_type `cash` یا `cheque`
+ * @property int|null $cheque_days مدت چک (روز از امروز)؛ فقط ردیف چکی
  */
 class CartItem extends Model
 {
@@ -29,6 +31,8 @@ class CartItem extends Model
         'item_id',
         'qty',
         'unit_id',
+        'payment_type',
+        'cheque_days',
     ];
 
     /**
@@ -36,7 +40,7 @@ class CartItem extends Model
      */
     protected function casts(): array
     {
-        return ['qty' => 'integer'];
+        return ['qty' => 'integer', 'cheque_days' => 'integer'];
     }
 
     /**

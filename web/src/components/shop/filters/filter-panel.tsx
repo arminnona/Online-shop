@@ -7,6 +7,7 @@ import {
   IconBox,
   IconCheck,
   IconCheque,
+  IconChevronDown,
   IconClock,
   IconGrid,
   IconSearch,
@@ -133,10 +134,16 @@ export function FilterPanel({
           title="برند"
           onClear={filters.brands.length > 0 ? () => change({ brands: [] }) : undefined}
         >
-          <BrandPicker
-            options={facets.brands}
+          <OptionDropdown
+            options={facets.brands.map((one) => ({
+              value: one.name,
+              label: one.name,
+              count: one.count,
+            }))}
             value={filters.brands}
             onChange={(brands) => change({ brands })}
+            allLabel="همهٔ برندها"
+            searchLabel="جستجوی برند"
           />
         </Section>
       )}
@@ -168,7 +175,7 @@ function togglePatch(key: FilterToggle, next: boolean): Partial<ListFilters> {
 
 /* ─── قطعه‌ها ─────────────────────────────────────────────────────── */
 
-function Section({
+export function Section({
   icon,
   title,
   onClear,
@@ -342,72 +349,177 @@ function CategoryList({
   );
 }
 
-/** برندها: چیپ‌های چندانتخابی با تعداد؛ بیش از ۸ تا یک کادر جستجوی کوچک دارد. */
-function BrandPicker({
+export interface DropdownOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+/**
+ * گزینه‌ها **زیر هم و بازوبسته‌شو** — برند، و مشخصه‌های دسته، همه با همین.
+ *
+ * بسته که باشد فقط یک ردیف است با انتخاب‌ها (یا «همه»)؛ باز که شود فهرست
+ * عمودی با تیک، تعداد و جستجو (وقتی گزینه زیاد است) می‌آید و با «تأیید»
+ * دوباره بسته می‌شود. تعداد گزینه‌ها هرچه باشد، ستون فیلتر بلند نمی‌شود.
+ * `multiple={false}`: فقط یک گزینه؛ زدن روی گزینهٔ دیگر جایش را می‌گیرد و
+ * فهرست بسته می‌شود.
+ */
+export function OptionDropdown({
   options,
   value,
   onChange,
+  multiple = true,
+  allLabel = "همه",
+  searchLabel = "جستجو",
 }: {
-  options: ListFacets["brands"];
+  options: DropdownOption[];
   value: string[];
-  onChange: (brands: string[]) => void;
+  onChange: (next: string[]) => void;
+  multiple?: boolean;
+  allLabel?: string;
+  searchLabel?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
   const clean = normalizeSearch(term);
   const shown =
     clean === ""
       ? options
-      : options.filter((one) => normalizeSearch(one.name).includes(clean));
+      : options.filter((one) => normalizeSearch(one.label).includes(clean));
+  const labelOf = (key: string) => options.find((one) => one.value === key)?.label ?? key;
+
+  const summary =
+    value.length === 0
+      ? allLabel
+      : value.length <= 2
+        ? value.map(labelOf).join("، ")
+        : `${value.slice(0, 2).map(labelOf).join("، ")} و ${toPersianDigits(value.length - 2)} مورد دیگر`;
 
   return (
-    <div className="space-y-2.5">
-      {options.length > 8 && (
-        <label className="bg-page-tint/70 flex items-center gap-2 rounded-xl px-3">
-          <IconSearch className="text-ink-muted size-4 shrink-0" />
-          <input
-            value={term}
-            onChange={(event) => setTerm(event.target.value)}
-            placeholder="جستجوی برند"
-            className="h-9 min-w-0 flex-1 bg-transparent text-xs outline-none"
-          />
-        </label>
-      )}
+    <div className="ring-line/70 bg-surface overflow-hidden rounded-2xl ring-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((old) => !old)}
+        className="hover:bg-page-tint flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm transition"
+      >
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            value.length > 0 ? "text-brand-fg font-semibold" : "text-ink-muted",
+          )}
+        >
+          {summary}
+        </span>
+        {value.length > 0 && (
+          <span
+            className="bg-brand rounded-full px-1.5 text-[10px] text-white tabular-nums"
+            data-numeric
+          >
+            {toPersianDigits(value.length)}
+          </span>
+        )}
+        <IconChevronDown
+          className={cn(
+            "text-ink-muted size-4 shrink-0 transition-transform duration-300",
+            open && "rotate-180",
+          )}
+        />
+      </button>
 
-      <div className="flex flex-wrap gap-1.5">
-        {shown.map((one) => {
-          const on = value.includes(one.name);
+      {/* باز و بسته شدن نرم با ترفند grid-rows (ارتفاع خودکار) */}
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows] duration-300 ease-out",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-line/70 space-y-2 border-t p-2">
+            {options.length > 6 && (
+              <label className="bg-page-tint/70 flex items-center gap-2 rounded-xl px-3">
+                <IconSearch className="text-ink-muted size-4 shrink-0" />
+                <input
+                  value={term}
+                  onChange={(event) => setTerm(event.target.value)}
+                  placeholder={searchLabel}
+                  tabIndex={open ? 0 : -1}
+                  className="h-9 min-w-0 flex-1 bg-transparent text-xs outline-none"
+                />
+              </label>
+            )}
 
-          return (
-            <button
-              key={one.name}
-              type="button"
-              aria-pressed={on}
-              onClick={() =>
-                onChange(
-                  on ? value.filter((name) => name !== one.name) : [...value, one.name],
-                )
-              }
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full py-1.5 ps-3 pe-2 text-xs font-medium ring-1 transition duration-200 active:scale-95",
-                on
-                  ? "btn-brand ring-transparent"
-                  : "bg-surface ring-line/70 hover:ring-brand/40 text-ink",
+            <ul className="space-y-0.5">
+              {shown.map((one) => {
+                const on = value.includes(one.value);
+
+                return (
+                  <li key={one.value}>
+                    <button
+                      type="button"
+                      role={multiple ? "checkbox" : "radio"}
+                      aria-checked={on}
+                      tabIndex={open ? 0 : -1}
+                      onClick={() => {
+                        if (!multiple) {
+                          onChange(on ? [] : [one.value]);
+                          setOpen(false);
+                          return;
+                        }
+                        onChange(
+                          on
+                            ? value.filter((key) => key !== one.value)
+                            : [...value, one.value],
+                        );
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-sm transition",
+                        on
+                          ? "bg-brand-tint text-brand-fg font-medium"
+                          : "hover:bg-page-tint",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "grid size-4.5 shrink-0 place-items-center ring-1 transition",
+                          multiple ? "rounded-md" : "rounded-full",
+                          on ? "bg-brand ring-brand text-white" : "ring-line bg-surface",
+                        )}
+                      >
+                        {on && <IconCheck className="size-3" />}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{one.label}</span>
+                      {one.count !== undefined && (
+                        <span
+                          className="text-ink-muted text-[11px] tabular-nums"
+                          data-numeric
+                        >
+                          {toPersianDigits(one.count)}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+              {shown.length === 0 && (
+                <li className="text-ink-muted px-2.5 py-2 text-xs">موردی پیدا نشد.</li>
               )}
+            </ul>
+
+            <button
+              type="button"
+              tabIndex={open ? 0 : -1}
+              onClick={() => {
+                setOpen(false);
+                setTerm("");
+              }}
+              className="btn-brand w-full rounded-xl py-2 text-xs font-bold"
             >
-              {one.name}
-              <span
-                className={cn(
-                  "rounded-full px-1.5 text-[10px] tabular-nums",
-                  on ? "bg-white/20" : "bg-page-tint text-ink-muted",
-                )}
-                data-numeric
-              >
-                {toPersianDigits(one.count)}
-              </span>
+              تأیید
             </button>
-          );
-        })}
-        {shown.length === 0 && <p className="text-ink-muted text-xs">برندی پیدا نشد.</p>}
+          </div>
+        </div>
       </div>
     </div>
   );

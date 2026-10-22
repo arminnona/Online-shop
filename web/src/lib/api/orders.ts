@@ -133,6 +133,9 @@ export interface OrderLine {
   price_source_label: string;
   /** اسنپ‌شات نوع قیمت: نقدی یا چکی. */
   price_type: "cash" | "cheque";
+  /** ردیف چکی: مدتی که قیمت با آن حساب شد (روز از ثبت سفارش) و درصد افزوده‌اش. */
+  cheque_days?: number | null;
+  cheque_percent?: number | null;
 
   gross_rial: number;
   net_rial: number;
@@ -273,6 +276,8 @@ export type OrderFilterValues = {
   stages?: string[];
   overdue?: boolean;
   uncleared_cheque?: boolean;
+  /** چک نقدنشده‌ای که سررسیدش نزدیک (`cheque.due_soon_days`) یا گذشته است. */
+  cheque_due_soon?: boolean;
   awaiting_cheque_settlement?: boolean;
   payment_mode?: "cash" | "cheque";
   payment_state?: "unpaid" | "partial" | "paid" | "outstanding";

@@ -62,7 +62,7 @@ export default async function ProductPage({
           brand:
             product.brand === null
               ? undefined
-              : { "@type": "Brand", name: product.brand },
+              : { "@type": "Brand", name: product.brand.name },
           url: `${siteUrl()}/products/${encodeURIComponent(product.slug)}`,
           aggregateRating:
             product.rating.count > 0

@@ -94,8 +94,7 @@ function ChequeList() {
             price: true,
             category: true,
             brand: true,
-            days: true,
-            toggles: ["in_stock", "discounted"],
+            toggles: ["in_stock", "discounted", "cheque"],
           }}
         >
           {cheque.isLoading ? (

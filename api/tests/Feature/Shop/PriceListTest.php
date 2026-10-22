@@ -6,6 +6,7 @@ use App\Domain\Catalog\OutOfStockBehavior;
 use App\Domain\Catalog\PriceListPdf;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Loyalty\ChequeEligibility;
+use App\Models\Brand;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\Owner;
@@ -92,6 +93,29 @@ it('filters to cheque products and searches by name', function (): void {
     expect(collect($found)->pluck('name')->all())->toBe(['ب کالای نقدی']);
 });
 
+it('filters by cash price with the same price facet as search', function (): void {
+    ($this->make)('ج کالای گران', ['base_price_rial' => 9_000_000]);
+
+    $all = $this->getJson('/api/v1/shop/price-list')->assertOk();
+    expect($all->json('data.facets.price.min'))->toBe(1_000_000)
+        ->and($all->json('data.facets.price.max'))->toBe(9_000_000);
+
+    $cheap = $this->getJson('/api/v1/shop/price-list?max_price=2000000')->json('data.items');
+    expect(collect($cheap)->pluck('name')->all())->toBe(['الف کالای چکی‌دار', 'ب کالای نقدی']);
+});
+
+it('prices a package and a product sharing an id each on its own', function (): void {
+    $package = Package::factory()->create([
+        'id' => $this->chequeable->id, 'name' => 'ت پکیج هم‌شناسه', 'status' => ProductStatus::Active, 'base_price_rial' => 4_000_000,
+    ]);
+    $package->items()->create(['product_id' => $this->cashOnly->id, 'qty' => 1]);
+
+    $rows = ($this->rows)($this->getJson('/api/v1/shop/price-list')->assertOk());
+
+    expect($rows['الف کالای چکی‌دار']['cash_rial'])->toBe(1_000_000)
+        ->and($rows['ت پکیج هم‌شناسه']['cash_rial'])->toBe(4_000_000);
+});
+
 it('paginates', function (): void {
     $response = $this->getJson('/api/v1/shop/price-list?per_page=1&page=2')->assertOk();
 
@@ -128,8 +152,9 @@ describe('who sees the cheque prices', function (): void {
 
         $product = $this->getJson("/api/v1/shop/products/{$this->chequeable->slug}")->assertOk();
 
+        // مهمانی که قیمت چکی را می‌بیند می‌تواند چکی به سبد بیندازد؛ بعد از ورود سبد دوباره می‌سنجد.
         expect($product->json('data.product.cheque_price.unit_price_rial'))->toBe(1_200_000)
-            ->and($product->json('data.product.cheque_can_buy'))->toBeFalse();
+            ->and($product->json('data.product.cheque_can_buy'))->toBeTrue();
     });
 
     it('hides the ladder from guests when set to login', function (): void {
@@ -180,16 +205,22 @@ describe('who sees the cheque prices', function (): void {
 });
 
 describe('the PDF', function (): void {
-    it('renders the same rows with the cheque months and the shop header', function (): void {
+    it('renders the rows grouped by brand, like the page, with the shop header', function (): void {
         app(Settings::class)->set('brand.name', 'فروشگاه آزمون');
+        $brand = Brand::factory()->create(['name' => 'امرن']);
+        ($this->make)('ج فشارسنج', ['brand_id' => $brand->id, 'sku' => 'BP-1']);
 
         $html = app(PriceListPdf::class)->html(null, '', false, true);
 
         expect($html)->toContain('لیست قیمت')
             ->and($html)->toContain('فروشگاه آزمون')
+            ->and($html)->toContain('امکان خرید چکی')
+            ->and($html)->toContain('امرن')
+            ->and($html)->toContain('BP-1')
+            ->and($html)->toContain('سایر کالاها')
             ->and($html)->toContain('الف کالای چکی‌دار')
-            ->and($html)->toContain('۱ ماهه')
-            ->and($html)->toContain('سقف مدت');
+            ->and(mb_strpos($html, 'ج فشارسنج'))->toBeLessThan(mb_strpos($html, 'الف کالای چکی‌دار'))
+            ->and($html)->not->toContain('ماهه');
     });
 
     it('serves a real PDF', function (): void {
@@ -198,14 +229,14 @@ describe('the PDF', function (): void {
         expect(substr($response->getContent(), 0, 5))->toBe('%PDF-');
     });
 
-    it('leaves the cheque columns out when the viewer may not see cheque prices', function (): void {
+    it('shows only whether a product sells on cheque, never cheque prices', function (): void {
         app(Settings::class)->set('cheque.price_visibility', 'eligible');
 
         $html = app(PriceListPdf::class)->html(null, '', false, false);
 
-        expect($html)->not->toContain('ماهه')
-            ->and($html)->not->toContain('سقف مدت')
-            ->and($html)->toContain('قیمت نقد');
+        expect($html)->toContain('دارد')
+            ->and($html)->toContain('ندارد')
+            ->and($html)->not->toContain('سقف مدت');
     });
 
     it('can be limited to cheque products', function (): void {
@@ -215,4 +246,26 @@ describe('the PDF', function (): void {
             ->and($html)->not->toContain('ب کالای نقدی')
             ->and($html)->toContain('فقط کالاهای خرید اعتباری');
     });
+});
+
+it('groups the rows by brand, in brand order, with each brand count and logo slot', function (): void {
+    $samsung = Brand::factory()->create(['name' => 'سامسونگ', 'sort' => 1]);
+    $apple = Brand::factory()->create(['name' => 'اپل', 'sort' => 2]);
+
+    ($this->make)('ج گوشی سامسونگ', ['brand_id' => $samsung->id]);
+    ($this->make)('الف تبلت سامسونگ', ['brand_id' => $samsung->id]);
+    ($this->make)('د هدفون اپل', ['brand_id' => $apple->id]);
+
+    $items = collect($this->getJson('/api/v1/shop/price-list')->assertOk()->json('data.items'));
+
+    expect($items->pluck('name')->all())->toBe([
+        'الف تبلت سامسونگ', 'ج گوشی سامسونگ', 'د هدفون اپل',
+        // بی‌برندها بعد از برندها
+        'الف کالای چکی‌دار', 'ب کالای نقدی',
+    ])
+        ->and($items[0]['brand']['name'])->toBe('سامسونگ')
+        ->and($items[0]['brand']['count'])->toBe(2)
+        ->and($items[2]['brand']['count'])->toBe(1)
+        ->and($items[3]['brand'])->toBeNull()
+        ->and($items[0])->toHaveKey('image');
 });

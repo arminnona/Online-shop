@@ -17,6 +17,7 @@ use App\Domain\Pricing\ResolvePrice;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeDefinition;
 use App\Models\Banner;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\Media;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -103,6 +105,12 @@ class CatalogController extends Controller
 
     private const SEARCH_PACKAGES = 60;
 
+    /** سقف کارت‌های «بازدیدهای اخیر» در یک درخواست. */
+    private const RECENT_CARDS_MAX = 12;
+
+    /** سقف کالاهای صفحهٔ یک برند (فیلتر و مرتب‌سازی روی کارت‌ها). */
+    private const BRAND_PRODUCTS = 300;
+
     public function __construct(
         private readonly ShopCards $cards,
         private readonly ResolvePrice $resolver,
@@ -115,7 +123,10 @@ class CatalogController extends Controller
     ) {}
 
     /**
-     * برند: نام و شعار و رنگ، از تنظیم‌ها.
+     * برند: نام و شعار و رنگ و لوگو، از تنظیم‌ها.
+     *
+     * لوگوی سایت همان لوگوی برچسب پست است (`post.logo_path`)؛ یک لوگو در یک جا
+     * آپلود می‌شود و هم روی برچسب و فاکتور و هم در سربرگ سایت می‌نشیند.
      *
      * جدا از صفحه اصلی است چون هدر و منو در **همه** صفحه‌ها به آن نیاز
      * دارند و نباید کل صفحه اصلی را برای یک نام بگیرند (SPEC بخش ۲۰).
@@ -125,6 +136,9 @@ class CatalogController extends Controller
         return ApiResponse::ok([
             'brand' => [
                 'name' => $this->settings->get('brand.name') ?: 'فروشگاه',
+                'logo_url' => ($logo = trim((string) $this->settings->get('post.logo_path'))) === ''
+                    ? null
+                    : Storage::disk('media')->url($logo),
                 'tagline' => $this->settings->get('brand.tagline'),
                 'phone' => $this->settings->get('brand.phone'),
                 'address' => $this->settings->get('brand.address'),
@@ -241,6 +255,16 @@ class CatalogController extends Controller
             'sorts' => $byPrice ? self::SORTS : self::SORTS_WITHOUT_PRICE,
             'sort' => $sort,
         ];
+
+        /*
+         | دستهٔ معمولی (تا همان سقف): همان فیلترهای مشترک جستجو و لیست کالا
+         | (قیمت، برند، موجود، تخفیف، چک) روی کارت‌های قیمت‌خورده، تا فیلترهای
+         | همهٔ صفحه‌ها یکی باشند. دستهٔ خیلی بزرگ همان مسیر صفحه‌بندی دیتابیس
+         | را می‌رود و فقط فیلتر مشخصات دارد (`facets` خالی).
+         */
+        if ($byPrice) {
+            return $this->categoryCards($request, $query, $groupId, $sort, $page, $perPage, $payload);
+        }
 
         if ($sort === 'price_asc' || $sort === 'price_desc') {
             return $this->pageSortedByPrice($query, $groupId, $sort, $page, $perPage, $payload, $this->canSeeCheque($request));
@@ -381,7 +405,7 @@ class CatalogController extends Controller
 
         $product = $this->shopProducts($groupId)
             ->where('slug', $slug)
-            ->with(['category', 'unit', 'media', 'productUnits.unit', 'festival'])
+            ->with(['category', 'brand.primaryImage', 'unit', 'media', 'productUnits.unit', 'festival'])
             ->firstOr(fn () => throw new NotFoundHttpException('این محصول پیدا نشد.'));
 
         $price = $this->resolver->for($product, $groupId, 1);
@@ -395,7 +419,14 @@ class CatalogController extends Controller
                 'name' => $product->name,
                 'slug' => $product->slug,
                 'description' => $product->description,
-                'brand' => $product->brand,
+                // برند با لوگو و پیوند صفحهٔ برند؛ برند غیرفعال پیوند ندارد.
+                'brand' => $product->brand === null ? null : [
+                    'name' => $product->brand->name,
+                    'name_en' => $product->brand->name_en,
+                    'slug' => $product->brand->is_active ? $product->brand->slug : null,
+                    'country' => $product->brand->country,
+                    'logo' => $product->brand->logoPayload(),
+                ],
 
                 'category' => $product->category === null ? null : [
                     'name' => $product->category->name,
@@ -411,7 +442,7 @@ class CatalogController extends Controller
                 'cheque_price' => $this->chequePayload($product, $groupId, $request),
                 'cheque_available' => $this->resolver->chequePlan($product) !== null,
                 // خرید چکی برای این بیننده فعال است؟ (قیمت را ممکن است همه ببینند، خرید را نه)
-                'cheque_can_buy' => $this->eligibility->canSeeChequePrices($request->user()?->customer),
+                'cheque_can_buy' => $this->chequeCanBuy($request),
                 'is_tax_exempt' => $product->is_tax_exempt,
 
                 'is_available' => $available > 0,
@@ -464,7 +495,7 @@ class CatalogController extends Controller
                 'price_source' => $price->source->value,
                 'cheque_price' => $this->chequePayload($package, $groupId, $request),
                 'cheque_available' => $this->resolver->chequePlan($package) !== null,
-                'cheque_can_buy' => $this->eligibility->canSeeChequePrices($request->user()?->customer),
+                'cheque_can_buy' => $this->chequeCanBuy($request),
 
                 'is_available' => $capacity > 0,
                 /*
@@ -500,6 +531,157 @@ class CatalogController extends Controller
      * یکسان‌سازی «ی/ي» و «ک/ك» و ارقام در scope مدل انجام می‌شود، پس
      * همان قاعده روی داده ذخیره‌شده هم اعمال است (SPEC بخش ۱۸).
      */
+    /**
+     * کالاهای یک دسته به شکل کارت، با فیلترها و فست‌های مشترک (`CardFacets`).
+     *
+     * @param  Builder<Product>  $query  کالاهای دسته، با فیلتر مشخصات
+     * @param  array<string, mixed>  $payload
+     */
+    private function categoryCards(
+        Request $request,
+        Builder $query,
+        ?int $groupId,
+        string $sort,
+        int $page,
+        int $perPage,
+        array $payload,
+    ): JsonResponse {
+        $products = (clone $query)->with('brand')->orderByDesc('id')->get();
+
+        $meta = [];
+
+        foreach ($products as $product) {
+            $meta[$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand?->name];
+        }
+
+        $cards = array_map(
+            static fn (array $card): array => [...$card, ...($meta[$card['id']] ?? ['_cat' => null, '_brand' => null])],
+            $this->cards->forMany($products, $groupId, $this->canSeeCheque($request)),
+        );
+
+        $facets = CardFacets::fromRequest($request);
+        $facetPayload = $facets->facets($cards);
+        $cards = CardFacets::strip($facets->filter($cards));
+
+        match ($sort) {
+            'price_asc' => usort($cards, static fn (array $x, array $y): int => $x['unit_price_rial'] <=> $y['unit_price_rial']),
+            'price_desc' => usort($cards, static fn (array $x, array $y): int => $y['unit_price_rial'] <=> $x['unit_price_rial']),
+            'name' => usort($cards, static fn (array $x, array $y): int => strcmp((string) $x['name'], (string) $y['name'])),
+            default => null, // تازه‌ترین: همان ترتیب پرسش
+        };
+
+        $total = count($cards);
+
+        return ApiResponse::ok([
+            ...$payload,
+            'items' => array_slice($cards, ($page - 1) * $perPage, $perPage),
+            'facets' => $facetPayload,
+        ], [
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+        ]);
+    }
+
+    /**
+     * برندهای فعالی که دست‌کم یک کالای قابل‌دیدن برای این گروه دارند، با لوگو.
+     */
+    public function brands(Request $request): JsonResponse
+    {
+        $groupId = $this->groupId($request);
+
+        $brands = Brand::query()
+            ->active()
+            ->with('primaryImage')
+            ->withCount(['products' => function ($query) use ($groupId): void {
+                /** @var Builder<Product> $query */
+                $query->visibleInShop()->visibleToGroup($groupId);
+            }])
+            ->orderBy('sort')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Brand $brand): bool => (int) $brand->products_count > 0);
+
+        return ApiResponse::ok([
+            'brands' => $brands->map(fn (Brand $brand): array => [
+                ...$this->brandPayload($brand),
+                'products_count' => (int) $brand->products_count,
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * صفحهٔ یک برند: کالاهایش با همان فیلترها و مرتب‌سازی جستجو (`CardFacets`).
+     */
+    public function brandPage(Request $request, string $slug): JsonResponse
+    {
+        $groupId = $this->groupId($request);
+
+        $brand = Brand::query()
+            ->active()
+            ->where('slug', $slug)
+            ->with('primaryImage')
+            ->firstOr(fn () => throw new NotFoundHttpException('این برند پیدا نشد.'));
+
+        $products = $this->shopProducts($groupId)
+            ->where('brand_id', $brand->id)
+            ->orderByDesc('id')
+            ->limit(self::BRAND_PRODUCTS)
+            ->get();
+
+        $cards = array_map(
+            static fn (array $card): array => [...$card, '_brand' => $brand->name],
+            $this->cards->forMany($products, $groupId, $this->canSeeCheque($request)),
+        );
+
+        $categories = $products->pluck('category_id', 'id');
+        $cards = array_map(
+            static fn (array $card): array => [...$card, '_cat' => $categories[$card['id']] ?? null],
+            $cards,
+        );
+
+        $facets = CardFacets::fromRequest($request);
+        $facetPayload = $facets->facets($cards);
+        $cards = CardFacets::strip($facets->filter($cards));
+
+        match ($request->string('sort')->toString()) {
+            'price_asc' => usort($cards, static fn (array $x, array $y): int => $x['unit_price_rial'] <=> $y['unit_price_rial']),
+            'price_desc' => usort($cards, static fn (array $x, array $y): int => $y['unit_price_rial'] <=> $x['unit_price_rial']),
+            'name' => usort($cards, static fn (array $x, array $y): int => strcmp((string) $x['name'], (string) $y['name'])),
+            default => null, // تازه‌ترین
+        };
+
+        $perPage = min(100, max(6, $request->integer('per_page', 48)));
+        $page = min(1000, max(1, $request->integer('page', 1)));
+        $total = count($cards);
+
+        return ApiResponse::ok([
+            'brand' => [...$this->brandPayload($brand), 'description' => $brand->description],
+            'items' => array_slice($cards, ($page - 1) * $perPage, $perPage),
+            'facets' => $facetPayload,
+        ], [
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+        ]);
+    }
+
+    /**
+     * @return array{name: string, name_en: string|null, slug: string, country: string|null, logo: array{url: string, thumb_url: string}|null}
+     */
+    private function brandPayload(Brand $brand): array
+    {
+        return [
+            'name' => $brand->name,
+            'name_en' => $brand->name_en,
+            'slug' => $brand->slug,
+            'country' => $brand->country,
+            'logo' => $brand->logoPayload(),
+        ];
+    }
+
     public function search(Request $request): JsonResponse
     {
         $groupId = $this->groupId($request);
@@ -510,7 +692,7 @@ class CatalogController extends Controller
             return ApiResponse::ok(['items' => [], 'term' => $term]);
         }
 
-        $products = $this->shopProducts($groupId)->search($term)->limit(self::SEARCH_PRODUCTS)->get();
+        $products = $this->shopProducts($groupId)->search($term)->with('brand')->limit(self::SEARCH_PRODUCTS)->get();
         $packages = $this->shopPackages($groupId)->search($term)->limit(self::SEARCH_PACKAGES)->get();
 
         $canSee = $this->canSeeCheque($request);
@@ -519,7 +701,7 @@ class CatalogController extends Controller
         $meta = [];
 
         foreach ($products as $product) {
-            $meta['product:'.$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand];
+            $meta['product:'.$product->id] = ['_cat' => $product->category_id, '_brand' => $product->brand?->name];
         }
 
         $cards = array_map(
@@ -557,6 +739,46 @@ class CatalogController extends Controller
             'per_page' => $perPage,
             'total' => $total,
             'last_page' => max(1, (int) ceil($total / $perPage)),
+        ]);
+    }
+
+    /**
+     * کارت چند کالا و پکیج به همان ترتیبی که خواسته شد (`items=product:3,package:7`)؛
+     * برای «بازدیدهای اخیر» که فهرستش در مرورگر است ولی قیمت و موجودی باید تازه
+     * باشد. کالای پنهان‌شده یا ناموجود در شناسه‌ها بی‌صدا کنار می‌رود.
+     */
+    public function cards(Request $request): JsonResponse
+    {
+        $groupId = $this->groupId($request);
+        $wanted = [];
+
+        foreach (explode(',', mb_substr($request->string('items')->toString(), 0, 600)) as $part) {
+            if (preg_match('/^(product|package):(\d{1,10})$/', trim($part), $match) === 1) {
+                $wanted[$match[1].':'.$match[2]] = [$match[1], (int) $match[2]];
+            }
+        }
+
+        $wanted = array_slice($wanted, 0, self::RECENT_CARDS_MAX, true);
+        $ids = fn (string $type): array => array_values(array_map(
+            static fn (array $one): int => $one[1],
+            array_filter($wanted, static fn (array $one): bool => $one[0] === $type),
+        ));
+
+        $canSee = $this->canSeeCheque($request);
+        $byKey = [];
+
+        foreach ([
+            ...$this->cards->forMany($this->shopProducts($groupId)->whereIn('id', $ids('product'))->get(), $groupId, $canSee),
+            ...$this->cards->forMany($this->shopPackages($groupId)->whereIn('id', $ids('package'))->get(), $groupId, $canSee),
+        ] as $card) {
+            $byKey[$card['type'].':'.$card['id']] = $card;
+        }
+
+        return ApiResponse::ok([
+            'items' => array_values(array_filter(array_map(
+                static fn (string $key): ?array => $byKey[$key] ?? null,
+                array_keys($wanted),
+            ))),
         ]);
     }
 
@@ -1077,5 +1299,21 @@ class CatalogController extends Controller
         }
 
         return $this->defaultGroup;
+    }
+
+    /**
+     * این بیننده می‌تواند کالا را «چکی» به سبد بیندازد؟
+     *
+     * مشتری: گروه مجاز و بدون چک برگشتی. مهمان: اگر قیمت چکی را می‌بیند؛
+     * انتخابش در سبد می‌ماند و بعد از ورود، سبد دوباره می‌سنجد (ردیف چکیِ
+     * کسی که اجازه ندارد با پیام نقدی حساب می‌شود).
+     */
+    private function chequeCanBuy(Request $request): bool
+    {
+        $customer = $request->user()?->customer;
+
+        return $customer === null
+            ? $this->eligibility->canViewChequePrices(null)
+            : $this->eligibility->canSeeChequePrices($customer);
     }
 }

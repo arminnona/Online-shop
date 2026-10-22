@@ -69,15 +69,13 @@ class PriceListController extends Controller
 
         $light = $this->list->lightList($groupId, $term, $onlyCheque);
 
-        // فیلترها و فست‌ها روی فهرست سبک. قیمت همهٔ ردیف‌ها حساب نشده (فقط ردیف‌های
-        // همین صفحه قیمت می‌خورند)، پس فیلتر و نمودار قیمت اینجا نیست. ردیف‌ها به
-        // شکل کارت درمی‌آیند تا همان `CardFacets` جستجو و خرید اعتباری را بخورند؛
-        // مدت چک فقط برای کسی که قیمت چکی را می‌بیند.
+        // فیلترها و فست‌ها روی فهرست سبک، به شکل کارت تا همان `CardFacets` جستجو را
+        // بخورند؛ مدت چک فقط برای کسی که قیمت چکی را می‌بیند.
         $facets = CardFacets::fromRequest($request);
         $cards = array_map(static fn (array $row): array => [
             ...$row,
-            'unit_price_rial' => 0,
-            'compare_at_rial' => null,
+            'unit_price_rial' => $row['cash_rial'],
+            'compare_at_rial' => $row['compare_at_rial'],
             'is_available' => $row['in_stock'],
             'cheque_available' => $row['cheque_days'] !== null,
             'cheque_price' => $canView && $row['cheque_days'] !== null ? ['max_cheque_days' => $row['cheque_days']] : null,
@@ -85,7 +83,7 @@ class PriceListController extends Controller
             '_brand' => $row['brand'],
         ], $light);
 
-        $facetPayload = $facets->facets($cards, withPrice: false);
+        $facetPayload = $facets->facets($cards);
         $kept = array_flip(array_map(
             static fn (array $card): string => $card['type'].':'.$card['id'],
             $facets->filter($cards),
@@ -95,11 +93,16 @@ class PriceListController extends Controller
             static fn (array $row): bool => isset($kept[$row['type'].':'.$row['id']]),
         ));
 
+        // گروه‌گروه بر اساس برند (ترتیب برندها، بعد نام)، بعد کالاهای بی‌برند و آخر
+        // پکیج‌ها؛ تا گروه یک برند در صفحه‌ها پشت هم بماند.
+        $light = $this->list->groupByBrand($light);
+
         $total = count($light);
         $slice = array_slice($light, ($page - 1) * $perPage, $perPage);
+        $items = $this->list->withBrands($this->list->present($slice, $groupId, $canView), $slice, $light);
 
         return ApiResponse::ok([
-            'items' => $this->list->present($slice, $groupId, $canView),
+            'items' => $items,
             // فرانت ستون‌های ماه را از همین می‌سازد؛ ۰ یعنی هیچ کالایی چکی نیست.
             'max_months' => $this->list->maxMonths($light),
             'can_view_cheque_prices' => $canView,

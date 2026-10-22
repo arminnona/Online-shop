@@ -1,5 +1,6 @@
 "use client";
 
+import { SiteMark } from "@/components/shop/site-mark";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,10 +26,12 @@ import { cn } from "@/lib/cn";
  */
 export function MobileHeader({
   name,
+  logoUrl,
   tagline,
   phone,
 }: {
   name: string;
+  logoUrl: string | null;
   tagline: string | null;
   phone: string | null;
 }) {
@@ -71,9 +74,11 @@ export function MobileHeader({
             <div className="overflow-hidden">
               <div className="flex items-center gap-3 pb-3.5">
                 <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-white/15 text-base font-bold ring-1 ring-white/20">
-                    {name.slice(0, 1)}
-                  </span>
+                  <SiteMark
+                    name={name}
+                    logoUrl={logoUrl}
+                    boxClassName="grid size-10 shrink-0 place-items-center rounded-2xl bg-white/15 text-base font-bold ring-1 ring-white/20"
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-base leading-6 font-bold">
                       {name}

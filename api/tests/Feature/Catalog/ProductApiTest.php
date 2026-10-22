@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Identity\Roles;
 use App\Models\AttributeDefinition;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\Product;
@@ -96,8 +97,9 @@ it('saves the credit cap per unit, and clears it when sent empty', function (): 
 });
 
 it('does not wipe fields the form step left out', function (): void {
+    $brand = Brand::factory()->create(['name' => 'برند اول']);
     $product = Product::factory()->inCategory($this->category)->create([
-        'brand' => 'برند اول',
+        'brand_id' => $brand->id,
         'base_price_rial' => 9_000_000,
     ]);
 
@@ -111,7 +113,7 @@ it('does not wipe fields the form step left out', function (): void {
     $product->refresh();
 
     expect($product->base_price_rial)->toBe(11_000_000);
-    expect($product->brand)->toBe('برند اول');
+    expect($product->brand_id)->toBe($brand->id);
 });
 
 it('stores attribute values the category defines', function (): void {

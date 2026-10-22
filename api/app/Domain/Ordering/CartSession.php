@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Ordering;
 
 use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Customer;
 use Illuminate\Support\Facades\DB;
 
@@ -112,7 +113,24 @@ final class CartSession
             );
 
             foreach ($guest->items as $item) {
-                $this->addItem($mine, $item->item_type, $item->item_id, $item->unit_id, $item->qty);
+                $this->addItem($mine, $item->item_type, $item->item_id, $item->unit_id, $item->qty, $item->payment_type, $item->cheque_days);
+
+                /*
+                 | انتخاب تازهٔ مهمان برنده است: ردیف قدیمیِ همین کالا در سبد حساب
+                 | با حالت دیگر (مثلاً نقدیِ جامانده از قبل) به همین حالت می‌پیوندد،
+                 | تا مشتری بعد از ورود یک کالا را در دو ردیف نبیند.
+                 */
+                $older = CartItem::query()
+                    ->where('cart_id', $mine->id)
+                    ->where('item_type', $item->item_type)
+                    ->where('item_id', $item->item_id)
+                    ->whereRaw('COALESCE(unit_id, 0) = ?', [$item->unit_id ?? 0])
+                    ->where('payment_type', '<>', $item->payment_type)
+                    ->first();
+
+                if ($older !== null) {
+                    $this->changeChoice($older, $item->payment_type, $item->cheque_days);
+                }
             }
 
             // سبد مهمان با همان توکن نباید دوباره قابل استفاده بماند،
@@ -131,21 +149,81 @@ final class CartSession
     /**
      * افزودن (جمع‌شدن) یک کالا در سبد، اتمیک و بدون ریسک ردیف تکراری.
      *
-     * `INSERT ... ON CONFLICT` روی ایندکس یکتای عبارتی (`COALESCE(unit_id, 0)`)
-     * کار می‌کند، پس دو افزودن هم‌زمان یا واحد خالی ردیف دوم نمی‌سازند.
-     * جمع تعداد از `MAX_QTY` بالاتر نمی‌رود تا سرریز نشود.
+     * `INSERT ... ON CONFLICT` روی ایندکس یکتای عبارتی (`COALESCE(unit_id, 0)`
+     * و حالت پرداخت) کار می‌کند، پس دو افزودن هم‌زمان یا واحد خالی ردیف دوم
+     * نمی‌سازند. جمع تعداد از `MAX_QTY` بالاتر نمی‌رود تا سرریز نشود.
+     *
+     * کالای چکی که دوباره با تاریخ دیگری اضافه شود، تعدادش جمع و **تاریخش
+     * تاریخ تازه** می‌شود: آخرین انتخاب مشتری همان چیزی است که می‌خواهد.
+     *
+     * @param  string  $paymentType  `cash` یا `cheque`
+     * @param  int|null  $chequeDays  مدت چک؛ برای نقدی null
      */
-    public function addItem(Cart $cart, string $itemType, int $itemId, ?int $unitId, int $qty): void
-    {
+    public function addItem(
+        Cart $cart,
+        string $itemType,
+        int $itemId,
+        ?int $unitId,
+        int $qty,
+        string $paymentType = 'cash',
+        ?int $chequeDays = null,
+    ): void {
         $qty = max(1, min($qty, self::MAX_QTY));
         $now = now();
+        $chequeDays = $paymentType === 'cheque' ? $chequeDays : null;
 
         DB::statement(
-            'INSERT INTO cart_items (cart_id, item_type, item_id, unit_id, qty, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (cart_id, item_type, item_id, (COALESCE(unit_id, 0)))
-             DO UPDATE SET qty = LEAST(cart_items.qty + EXCLUDED.qty, ?), updated_at = EXCLUDED.updated_at',
-            [$cart->id, $itemType, $itemId, $unitId, $qty, $now, $now, self::MAX_QTY],
+            'INSERT INTO cart_items (cart_id, item_type, item_id, unit_id, qty, payment_type, cheque_days, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (cart_id, item_type, item_id, (COALESCE(unit_id, 0)), payment_type)
+             DO UPDATE SET qty = LEAST(cart_items.qty + EXCLUDED.qty, ?),
+                 cheque_days = COALESCE(EXCLUDED.cheque_days, cart_items.cheque_days),
+                 updated_at = EXCLUDED.updated_at',
+            [$cart->id, $itemType, $itemId, $unitId, $qty, $paymentType, $chequeDays, $now, $now, self::MAX_QTY],
         );
+    }
+
+    /**
+     * نقدی/چکی یا مدت چکِ یک ردیف را عوض می‌کند.
+     *
+     * اگر همین کالا با همین واحد در حالت مقصد ردیف دیگری دارد، دو ردیف یکی
+     * می‌شوند (تعداد جمع) تا سبد دو ردیف یکسان نشان ندهد.
+     *
+     * @return CartItem ردیفی که حالا این کالا در آن است
+     */
+    public function changeChoice(CartItem $row, string $paymentType, ?int $chequeDays): CartItem
+    {
+        $chequeDays = $paymentType === 'cheque' ? $chequeDays : null;
+
+        if ($row->payment_type === $paymentType) {
+            $row->update(['cheque_days' => $chequeDays]);
+
+            return $row;
+        }
+
+        return DB::transaction(function () use ($row, $paymentType, $chequeDays): CartItem {
+            $sibling = CartItem::query()
+                ->where('cart_id', $row->cart_id)
+                ->where('item_type', $row->item_type)
+                ->where('item_id', $row->item_id)
+                ->whereRaw('COALESCE(unit_id, 0) = ?', [$row->unit_id ?? 0])
+                ->where('payment_type', $paymentType)
+                ->lockForUpdate()
+                ->first();
+
+            if ($sibling === null) {
+                $row->update(['payment_type' => $paymentType, 'cheque_days' => $chequeDays]);
+
+                return $row;
+            }
+
+            $sibling->update([
+                'qty' => min($sibling->qty + $row->qty, self::MAX_QTY),
+                'cheque_days' => $chequeDays ?? $sibling->cheque_days,
+            ]);
+            $row->delete();
+
+            return $sibling;
+        });
     }
 }

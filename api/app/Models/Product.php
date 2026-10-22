@@ -55,7 +55,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property array<string, mixed> $attributes_data
  * @property list<array{title: string, body: string}> $notes
  * @property string|null $irc_code
- * @property string|null $brand
+ * @property int|null $brand_id
+ * @property-read Brand|null $brand
  * @property string|null $origin_country
  * @property-read Category|null $category
  * @property-read Unit|null $unit
@@ -110,7 +111,7 @@ class Product extends Model
         'attributes',
         'notes',
         'irc_code',
-        'brand',
+        'brand_id',
         'origin_country',
     ];
 
@@ -204,6 +205,14 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * @return BelongsTo<Brand, $this>
+     */
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 
     /**
@@ -326,10 +335,12 @@ class Product extends Model
                     'translate(lower(name), ?, ?) LIKE ?',
                     [$map['from'], $map['to'], $like],
                 )
-                ->orWhereRaw(
-                    'translate(lower(coalesce(brand, \'\')), ?, ?) LIKE ?',
-                    [$map['from'], $map['to'], $like],
-                )
+                // نام فارسی یا انگلیسیِ برند
+                ->orWhereIn('brand_id', function ($brands) use ($like, $map): void {
+                    $brands->select('id')->from('brands')
+                        ->whereRaw('translate(lower(name), ?, ?) LIKE ?', [$map['from'], $map['to'], $like])
+                        ->orWhere('name_en', 'ILIKE', $like);
+                })
                 ->orWhere('sku', 'ILIKE', $like)
                 ->orWhere('irc_code', 'ILIKE', $like);
         });

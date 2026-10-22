@@ -15,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 
 /** کالاهایی که تصویر می‌گیرند؛ همان نام‌های مستعار چندریختی بک‌اند. */
-export type MediaOwnerType = "product" | "package" | "category";
+export type MediaOwnerType = "product" | "package" | "category" | "brand";
 
 export interface MediaItem {
   id: number;

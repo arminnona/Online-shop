@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Ordering;
 
+use App\Domain\Pricing\ChequePlan;
+use App\Domain\Pricing\ResolvePrice;
 use App\Exceptions\ApiException;
 use App\Models\Package;
 use App\Models\Product;
@@ -17,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class CartItemRules
 {
+    public function __construct(private readonly ResolvePrice $resolvePrice) {}
+
     /**
      * کالا را پیدا می‌کند و «اصلاً قابل فروش است؟» را می‌سنجد.
      *
@@ -86,5 +90,39 @@ final class CartItemRules
         }
 
         return $unitId;
+    }
+
+    /**
+     * مدت چکِ ردیف چکی، روی گام و سقف طرح همین کالا؛ برای ردیف نقدی null.
+     *
+     * کالایی که طرح چک ندارد چکی به سبد نمی‌رود. مدت کمتر از یک روز چک
+     * نیست؛ کمترین روز مجاز طرح گرفته می‌شود.
+     */
+    public function chequeDays(Model $item, string $paymentType, mixed $days): ?int
+    {
+        if ($paymentType !== 'cheque') {
+            return null;
+        }
+
+        $plan = $this->resolvePrice->chequePlan($item);
+
+        if ($plan === null) {
+            throw ApiException::unprocessable(
+                ErrorCode::VALIDATION_FAILED,
+                'این کالا خرید چکی ندارد.',
+                ['payment_type' => ['این کالا فقط نقدی فروخته می‌شود.']],
+            );
+        }
+
+        return self::snapDays($plan, (int) ($days ?? $plan->maxDays()));
+    }
+
+    /** روز مجازِ طرح، دست‌کم یک گام (چک صفرروزه نقد است). */
+    public static function snapDays(ChequePlan $plan, int $days): int
+    {
+        $max = $plan->maxDays();
+        $snapped = ChequePlan::snap(max(1, $days), $plan->step, $max);
+
+        return $snapped > 0 ? $snapped : min($plan->step, $max);
     }
 }

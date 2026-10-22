@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Catalog\ProductStatus;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Owner;
 use App\Models\Product;
@@ -119,7 +120,7 @@ it('counts the toggles with the other filters applied', function (): void {
 });
 
 it('filters by brand and lists brands with counts', function (): void {
-    ($this->make)('ماسک برنددار', 4_000_000, 10, ['brand' => 'سپید']);
+    ($this->make)('ماسک برنددار', 4_000_000, 10, ['brand_id' => Brand::factory()->create(['name' => 'سپید'])->id]);
 
     expect(($this->names)(['brands' => 'سپید']))->toBe(['ماسک برنددار']);
 

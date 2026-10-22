@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { AttributePanel } from "@/components/admin/attribute-panel";
+import { BrandsPanel } from "@/components/admin/brands-panel";
 import { CategoryChildren } from "@/components/admin/category-products";
 import { CategorySummary } from "@/components/admin/category-summary";
 import { CategoryForm } from "@/components/admin/category-form";
@@ -13,12 +14,17 @@ import { LoadingBlock } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api/errors";
 import { useCategories, type Category } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/cn";
 
 /**
- * درخت دسته‌بندی و مشخصه‌های هر دسته.
+ * درخت دسته‌بندی و مشخصه‌های هر دسته، و برندها.
  *
  * درخت و جزئیات کنار هم‌اند: ادمین مشخصه‌ها را در بافتِ جای دسته در
  * درخت می‌بیند، و ارث‌بری از دسته والد همان‌جا معنا پیدا می‌کند.
+ *
+ * برندها زبانهٔ کناری همین صفحه‌اند، نه بخشی زیر دسته‌ها: هر دو «چیدن
+ * کالاها» هستند ولی با هم قاطی نمی‌شوند، و هر زبانه همان چیدمان «فهرست
+ * کنار جزئیات» را دارد.
  *
  * @see docs/SPEC.md بخش ۳
  */
@@ -26,6 +32,7 @@ export default function CategoriesPage() {
   const { can } = useAuth();
   const categories = useCategories();
 
+  const [tab, setTab] = useState<"categories" | "brands">("categories");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editing, setEditing] = useState<{
     id: number | null;
@@ -45,20 +52,53 @@ export default function CategoriesPage() {
             دسته‌ها و مشخصات
           </h1>
           <p className="text-ink-muted mt-1 text-sm">
-            دسته‌ها درختی‌اند و زیرمجموعه‌ها مشخصه‌های دسته والد را به ارث می‌برند.
+            {tab === "categories"
+              ? "دسته‌ها درختی‌اند و زیرمجموعه‌ها مشخصه‌های دسته والد را به ارث می‌برند."
+              : "هر کالا یک برند دارد؛ برندها در فیلتر و صفحهٔ برند فروشگاه دیده می‌شوند."}
           </p>
         </div>
 
-        {canEdit && (
+        {canEdit && tab === "categories" && (
           <Button onClick={() => setEditing({ id: null, parentId: null })}>
             دسته اصلی تازه
           </Button>
         )}
       </header>
 
-      {categories.isError && <Alert tone="error">{errorMessage(categories.error)}</Alert>}
+      <div
+        role="tablist"
+        aria-label="بخش"
+        className="bg-page-tint ring-line/60 inline-flex rounded-2xl p-1 ring-1"
+      >
+        {(
+          [
+            ["categories", "دسته‌ها و مشخصات"],
+            ["brands", "برندها"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => setTab(value)}
+            className={cn(
+              "rounded-xl px-4 py-2 text-sm font-semibold transition",
+              tab === value
+                ? "bg-surface text-ink shadow-sm"
+                : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {categories.isLoading ? (
+      {tab === "brands" ? (
+        <BrandsPanel canEdit={canEdit} />
+      ) : categories.isError ? (
+        <Alert tone="error">{errorMessage(categories.error)}</Alert>
+      ) : categories.isLoading ? (
         <LoadingBlock />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">

@@ -65,7 +65,10 @@ class ProductResource extends JsonResource
             'attributes' => $product->attributeValues(),
 
             'irc_code' => $product->irc_code,
-            'brand' => $product->brand,
+            'brand_id' => $product->brand_id,
+            'brand' => $product->brand_id === null || ! $product->relationLoaded('brand') || $product->brand === null
+                ? null
+                : ['id' => $product->brand->id, 'name' => $product->brand->name],
             'origin_country' => $product->origin_country,
 
             // یادداشت‌های آزاد: «عنوان + توضیح» که ادمین خودش ساخته.

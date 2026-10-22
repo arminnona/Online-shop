@@ -246,6 +246,8 @@ return [
         'cheque.max_count' => 0,
         'cheque.min_amount_rial' => 0,
         'cheque.approve_at' => 'sayad',
+        // چک نقدنشده از چند روز مانده به سررسید «کار باز» داشبورد می‌شود (سررسیدگذشته همیشه).
+        'cheque.due_soon_days' => 7,
         // چه کسی قیمت چکی را در فروشگاه می‌بیند: public (همه، حتی مهمان)، login (هر واردشده)،
         // eligible (فقط مشتری مجاز به خرید چکی). خرید چکی همیشه فقط برای مجازهاست.
         'cheque.price_visibility' => 'public',

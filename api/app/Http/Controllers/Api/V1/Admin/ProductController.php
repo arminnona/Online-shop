@@ -48,7 +48,7 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Product::query()
-            ->with(['category', 'unit', 'primaryImage'])
+            ->with(['category', 'brand', 'unit', 'primaryImage'])
             ->search(mb_substr($request->string('q')->toString(), 0, 100));
 
         if ($request->filled('category_id')) {
@@ -81,7 +81,7 @@ class ProductController extends Controller
 
     public function show(Product $product): JsonResponse
     {
-        $product->load(['category', 'unit', 'visibilityRules', 'productUnits.unit', 'media']);
+        $product->load(['category', 'brand', 'unit', 'visibilityRules', 'productUnits.unit', 'media']);
 
         return ApiResponse::ok([
             'product' => new ProductResource($product),
@@ -109,7 +109,7 @@ class ProductController extends Controller
             return $created;
         });
 
-        $product->load(['category', 'unit', 'visibilityRules', 'productUnits.unit']);
+        $product->load(['category', 'brand', 'unit', 'visibilityRules', 'productUnits.unit']);
 
         return ApiResponse::created(['product' => new ProductResource($product)]);
     }
@@ -136,7 +136,7 @@ class ProductController extends Controller
             return $saved;
         });
 
-        $product->load(['category', 'unit', 'visibilityRules', 'productUnits.unit']);
+        $product->load(['category', 'brand', 'unit', 'visibilityRules', 'productUnits.unit']);
 
         return ApiResponse::ok(['product' => new ProductResource($product)]);
     }
