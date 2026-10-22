@@ -680,7 +680,13 @@ function Summary({
  * سقف اعتبار چک: چقدر از سقف باقی‌ماندهٔ مشتری را چک‌های همین سبد پر کرده‌اند،
  * پیش از آنکه مازادش نقدی حساب شود. هنگام کشیدن نوار مدت هم زنده جابه‌جا می‌شود.
  */
-function ChequeLimitMeter({ usedRial, limitRial }: { usedRial: number; limitRial: number }) {
+function ChequeLimitMeter({
+  usedRial,
+  limitRial,
+}: {
+  usedRial: number;
+  limitRial: number;
+}) {
   const full = limitRial <= 0 || usedRial >= limitRial;
   const ratio = limitRial <= 0 ? 1 : Math.min(1, usedRial / limitRial);
 
@@ -712,8 +718,9 @@ function ChequeLimitMeter({ usedRial, limitRial }: { usedRial: number; limitRial
           "سقف پر شده؛ هر مبلغ بیشتر نقدی حساب می‌شود."
         ) : (
           <>
-            <Money rial={limitRial - usedRial} /> دیگر تا سقف جا دارید
-            (از <Money rial={limitRial} />).
+            <Money rial={limitRial - usedRial} /> دیگر تا سقف جا دارید (از{" "}
+            <Money rial={limitRial} />
+            ).
           </>
         )}
       </p>

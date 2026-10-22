@@ -1859,12 +1859,19 @@ body:has(.admin-root) {
 
 /* نشان «به چپ بکشید» در جدول‌های افقی گوشی */
 @keyframes nudge-left {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(-5px); }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-5px);
+  }
 }
 @utility animate-nudge-left {
   animation: nudge-left 1.1s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-nudge-left { animation: none; }
+  .animate-nudge-left {
+    animation: none;
+  }
 }

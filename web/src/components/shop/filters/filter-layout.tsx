@@ -113,9 +113,7 @@ export function FilterLayout({
             </div>
           </header>
 
-          <div className="px-4 pb-3">
-            {panel}
-          </div>
+          <div className="px-4 pb-3">{panel}</div>
         </div>
       </aside>
 

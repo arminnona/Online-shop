@@ -20,7 +20,8 @@ export interface Point {
 /** خط نرم با منحنی‌های بزیهٔ درجه سه به‌جای شکستگی تیز بین نقطه‌ها. */
 function smoothPath(xs: number[], ys: number[]): string {
   if (xs.length === 0) return "";
-  if (xs.length < 3) return xs.map((x, i) => `${i === 0 ? "M" : "L"}${x},${ys[i]}`).join(" ");
+  if (xs.length < 3)
+    return xs.map((x, i) => `${i === 0 ? "M" : "L"}${x},${ys[i]}`).join(" ");
 
   let d = `M${xs[0]},${ys[0]}`;
   for (let i = 0; i < xs.length - 1; i++) {
