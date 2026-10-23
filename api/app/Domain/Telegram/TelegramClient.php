@@ -234,14 +234,32 @@ class TelegramClient
     private function call(string $method, array $params, array $files = []): array
     {
         $request = $this->request();
+        $relayed = $this->relayUrl() !== '';
+
+        // پشت واسط، آپلود حجیم از ایران قطع می‌شود: به‌جای خود فایل، لینک
+        // موقتش را می‌دهیم تا تلگرام خودش بردارد. فایلی که لینک ندارد همان آپلود.
+        if ($relayed) {
+            foreach ($files as $field => $path) {
+                $link = app(TelegramFileLink::class)->forLocalPath($path);
+
+                if ($link !== null) {
+                    $params[$field] = $link;
+                    unset($files[$field]);
+                }
+            }
+        }
 
         foreach ($files as $field => $path) {
             $request = $request->attach($field, (string) file_get_contents($path), basename($path));
         }
 
-        $response = $files === []
-            ? $request->asForm()->post($method, $params)
-            : $request->post($method, $params);
+        $response = match (true) {
+            $files !== [] => $request->post($method, $params),
+            // متن فارسی در فرم urlencode حدود شش برابر می‌شود (هر حرف ۶ تا ۱۲ بایت)
+            // و خودش از سقف آپلود می‌گذرد؛ JSON همان UTF-8 خام است.
+            $relayed => $request->asJson()->post($method, $this->asJsonParams($params)),
+            default => $request->asForm()->post($method, $params),
+        };
 
         /** @var array<string, mixed> $body */
         $body = $response->json() ?? [];
@@ -256,6 +274,25 @@ class TelegramClient
 
         /** @var array<string, mixed> */
         return is_array($body['result'] ?? null) ? $body['result'] : [];
+    }
+
+    /**
+     * فیلدهایی که برای فرم به رشتهٔ JSON تبدیل شده‌اند (دکمه‌ها، تنظیم پیش‌نمایش)
+     * در بدنهٔ JSON باید خود شیء باشند، نه رشته.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function asJsonParams(array $params): array
+    {
+        foreach (['reply_markup', 'link_preview_options', 'allowed_updates'] as $field) {
+            if (is_string($params[$field] ?? null)) {
+                $decoded = json_decode($params[$field], true);
+                $params[$field] = is_array($decoded) ? $decoded : $params[$field];
+            }
+        }
+
+        return $params;
     }
 
     /**

@@ -6,10 +6,12 @@ namespace App\Domain\Telegram\Bot;
 
 use App\Domain\Payments\PaymentStatus;
 use App\Domain\Telegram\TelegramClient;
+use App\Domain\Telegram\TelegramException;
 use App\Models\Payment;
 use App\Models\TicketMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * اعلان‌های خودکار به مدیر: فیش تازه، پیام تازه تیکت، و خلاصه صبح چک‌ها.
@@ -102,12 +104,24 @@ class BotNotifier
     public function sendCard(string $chatId, array $card): int
     {
         if ($card['photo'] !== null) {
-            return $this->client->sendPhotoTo(
-                $chatId,
-                $card['photo'],
-                mb_substr($card['text'], 0, self::CAPTION_LIMIT),
-                $card['keyboard'],
-            );
+            try {
+                return $this->client->sendPhotoTo(
+                    $chatId,
+                    $card['photo'],
+                    mb_substr($card['text'], 0, self::CAPTION_LIMIT),
+                    $card['keyboard'],
+                );
+            } catch (TelegramException $e) {
+                // عکس نرسید (مثلاً تلگرام لینک موقت را باز نکرد): خبر فیش یا تیکت
+                // نباید گم شود؛ همان متن و دکمه‌ها بدون عکس.
+                Log::warning('telegram card photo failed, sending text', ['error' => $e->getMessage()]);
+
+                return $this->client->sendTo(
+                    $chatId,
+                    $card['text']."\n\n🖼 عکس به تلگرام نرسید؛ در پنل مدیریت ببینید.",
+                    $card['keyboard'],
+                );
+            }
         }
 
         return $this->client->sendTo($chatId, $card['text'], $card['keyboard']);

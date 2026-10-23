@@ -51,6 +51,7 @@ use App\Http\Controllers\Api\V1\Shop\ChequeTermsController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
 use App\Http\Controllers\Api\V1\Shop\PriceListController;
 use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
+use App\Http\Controllers\Api\V1\TelegramFileController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -74,6 +75,11 @@ Route::prefix('v1')->group(function (): void {
 
     // سلامت سرویس: اتصال دیتابیس و Redis را چک می‌کند.
     Route::get('health', HealthController::class)->name('health');
+
+    // عکسی که تلگرام خودش برمی‌دارد (لینک امضاشده و چنددقیقه‌ای؛ TelegramFileLink).
+    Route::get('telegram/file', TelegramFileController::class)
+        ->middleware(['signed:relative', 'throttle:60,1,telegram-file'])
+        ->name('telegram.file');
 
     // ─── عمومی ──────────────────────────────────────────────────────
     Route::prefix('shop')->name('shop.')->group(function (): void {
