@@ -285,6 +285,13 @@ class TelegramClient
             $request = $request->withHeaders(['X-Relay-Key' => $key]);
         }
 
+        // از داخل ایران، دست‌دادن TLS با تبادل کلید پساکوانتومی (X25519MLKEM768،
+        // پیش‌فرض OpenSSL 3.5) کامل می‌شود ولی بعدش جوابی نمی‌رسد؛ با X25519 کار
+        // می‌کند. آزموده با curl از داخل کانتینر روی سرور، رو به Cloudflare.
+        if ($relay !== '') {
+            $request = $request->withOptions(['curl' => [CURLOPT_SSL_EC_CURVES => 'X25519:P-256:P-384']]);
+        }
+
         // بات مدیریت پراکسی جدا ندارد؛ همان پراکسی تلگرام.
         $proxy = $this->setting('proxy') ?: (string) config('services.telegram.proxy');
 
