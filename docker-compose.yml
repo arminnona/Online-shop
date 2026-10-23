@@ -165,8 +165,12 @@ services:
       retries: 3
       start_period: 15s
     # تصویر کالاها را برای کانال تلگرام از روی دیسک می‌خواند (shop:telegram-sync)؛
-    # بدون این پوشه، پست‌ها بی‌عکس می‌رفتند.
+    # بدون این پوشه، پست‌ها بی‌عکس می‌رفتند. `volumes` این‌جا فهرست x-api-base را
+    # **جایگزین** می‌کند (ادغام نمی‌شود)، پس storage و لاگ هم باید تکرار شوند؛
+    # وگرنه خلاصهٔ صبح چک‌ها عکس چک را نمی‌بیند و لاگ‌ها جدا می‌مانند.
     volumes:
+      - api_storage:/app/storage/app
+      - api_logs:/app/storage/logs
       - api_public:/app/public/files:ro
     depends_on:
       api:
@@ -184,7 +188,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    # مثل scheduler: فهرست x-api-base را جایگزین می‌کند. بدون storage، «📖 مکالمه»
+    # و کارت فیش/چک/تیکت عکسِ پیوست را پیدا نمی‌کردند و فقط متن می‌رفت.
     volumes:
+      - api_storage:/app/storage/app
+      - api_logs:/app/storage/logs
       - api_public:/app/public/files:ro
     depends_on:
       api:
