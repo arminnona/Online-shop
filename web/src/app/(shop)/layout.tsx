@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { IntroVideo } from "@/components/shop/intro-video";
 import { ShopShell } from "@/components/shop/shop-shell";
 import { AuthProvider } from "@/lib/auth";
 
@@ -16,6 +17,7 @@ import { AuthProvider } from "@/lib/auth";
 export default function ShopLayout({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
+      <IntroVideo />
       <ShopShell>{children}</ShopShell>
     </AuthProvider>
   );

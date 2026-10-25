@@ -1875,3 +1875,20 @@ body:has(.admin-root) {
     animation: none;
   }
 }
+
+/*
+ | ویدیوی خوش‌آمد (components/shop/intro-video.tsx). پنهان است مگر اسکریپت
+ | آن پیش از رنگ‌آمیزی `data-intro` را روی <html> گذاشته باشد؛ تا وقتی
+ | پخش می‌شود صفحه زیرش اسکرول نمی‌خورد.
+ */
+.intro-video {
+  display: none;
+}
+
+:root[data-intro="1"] .intro-video {
+  display: grid;
+}
+
+:root[data-intro="1"] body {
+  overflow: hidden;
+}
