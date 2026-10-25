@@ -32,6 +32,10 @@ const START_TIMEOUT_MS = 3000;
 /** سقف کل، حتی اگر ویدیو گیر کند یا رویداد پایانش نرسد. */
 const HARD_LIMIT_MS = 10000;
 
+/** ویدیو ۵ ثانیه است: از ثانیهٔ ۴ کم‌رنگ می‌شود و در ثانیهٔ ۵ کاملاً رفته است. */
+const FADE_AT_MS = 4000;
+const FADE_MS = 1000;
+
 // تکه‌های مشترک دو اسکریپت: اپ نصب‌شده است؟ امروز چه روزی است (ساعت دستگاه)؟
 const HELPERS = `function pwa(){return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}
 function today(){var d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()}`;
@@ -45,13 +49,13 @@ if(due)document.documentElement.dataset.intro="1"})()}catch(e){}`;
 const PLAY_SCRIPT = `(function(){${HELPERS}
 var root=document.documentElement;if(root.dataset.intro!=="1")return;
 var box=document.getElementById("intro-video"),v=box&&box.querySelector("video");if(!v)return;
-var done=false;
+var done=false,fadeAt=0;
 function finish(){if(done)return;done=true;
 try{if(pwa())sessionStorage.setItem(${JSON.stringify(SESSION_KEY)},"1");else localStorage.setItem(${JSON.stringify(DAY_KEY)},today())}catch(e){}
-box.style.opacity="0";setTimeout(function(){delete root.dataset.intro;try{v.pause();v.removeAttribute("src");v.load()}catch(e){}},400)}
+box.style.opacity="0";setTimeout(function(){delete root.dataset.intro;try{v.pause();v.removeAttribute("src");v.load()}catch(e){}},${FADE_MS})}
 v.addEventListener("ended",finish);v.addEventListener("error",finish);
 var start=setTimeout(finish,${START_TIMEOUT_MS});
-v.addEventListener("playing",function(){clearTimeout(start)});
+v.addEventListener("playing",function(){clearTimeout(start);if(!fadeAt)fadeAt=setTimeout(finish,${FADE_AT_MS})});
 setTimeout(finish,${HARD_LIMIT_MS});
 v.src=${JSON.stringify(VIDEO_SRC)};
 var p=v.play();if(p&&p.catch)p.catch(finish);
@@ -66,7 +70,7 @@ export function IntroVideo() {
         id="intro-video"
         aria-hidden
         suppressHydrationWarning
-        className="intro-video fixed inset-0 z-[100] place-items-center bg-white transition-opacity duration-400"
+        className="intro-video fixed inset-0 z-[100] place-items-center bg-white transition-opacity duration-1000"
       >
         <video
           muted
