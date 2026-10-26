@@ -186,3 +186,15 @@ it('values the stock per partner', function (): void {
     expect($response->json('data.0.value_rial'))->toBe(1_000_000)
         ->and($response->json('data.1.value_rial'))->toBe(1_000_000);
 });
+
+it('serves the inventory value report as JSON and Excel', function (): void {
+    StockLot::factory()->ownedBy(Owner::factory()->create())->holding(3)->create(['unit_cost_rial' => 200_000]);
+
+    $this->getJson('/api/v1/admin/reports/inventory')
+        ->assertOk()
+        ->assertJsonPath('data.0.value_rial', 600_000);
+
+    $this->get('/api/v1/admin/reports/inventory?export=1')
+        ->assertOk()
+        ->assertHeader('content-disposition', 'attachment; filename=inventory-value.xlsx');
+});

@@ -205,3 +205,20 @@ export function useCreditReport(range: DateRange, enabled = true) {
       ).data,
   });
 }
+
+export interface InventoryValueRow {
+  owner_id: number;
+  owner_name: string;
+  on_hand: number;
+  reserved: number;
+  value_rial: number;
+}
+
+/** ارزش موجودی به قیمت خرید، به تفکیک مالک — همین لحظه، بی بازهٔ تاریخ. */
+export function useInventoryValueReport() {
+  return useQuery({
+    queryKey: ["reports", "inventory"],
+    queryFn: async () =>
+      (await api.get<InventoryValueRow[]>("/admin/reports/inventory")).data,
+  });
+}

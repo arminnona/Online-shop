@@ -203,7 +203,7 @@ const NAV: NavGroup[] = [
         href: "/admin/reports",
         label: "گزارش‌ها",
         icon: IconSpark,
-        permission: ["reports.sales", "reports.finance"],
+        permission: ["reports.sales", "reports.finance", "reports.inventory"],
         ready: true,
       },
       {

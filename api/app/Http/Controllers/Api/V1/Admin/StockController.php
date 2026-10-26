@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Excel\SpreadsheetIO;
 use App\Domain\Identity\Permissions;
 use App\Domain\Inventory\AdjustStock;
 use App\Domain\Inventory\StockMovementType;
@@ -16,6 +17,7 @@ use App\Support\Digits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * موجودی: فهرست کالاها، دسته‌های هر کالا، حرکت‌ها و اصلاح.
@@ -223,7 +225,11 @@ class StockController extends Controller
     /**
      * ارزش موجودی به قیمت خرید، به تفکیک مالک — گزارش بخش ۱۹ SPEC.
      */
-    public function byOwner(): JsonResponse
+    /**
+     * ارزش موجودی به قیمت خرید، به تفکیک مالک — همین لحظه، پس بازهٔ تاریخ ندارد.
+     * با `?export=1` اکسل همین جدول (SPEC بخش ۱۹: همهٔ گزارش‌ها خروجی اکسل دارند).
+     */
+    public function byOwner(Request $request): JsonResponse|StreamedResponse
     {
         $rows = DB::table('stock_lots')
             ->join('owners', 'owners.id', '=', 'stock_lots.owner_id')
@@ -236,15 +242,23 @@ class StockController extends Controller
             ->selectRaw('SUM(stock_lots.qty_on_hand * stock_lots.unit_cost_rial) AS value_rial')
             ->get();
 
-        return ApiResponse::ok(
-            $rows->map(fn (object $row): array => [
-                'owner_id' => (int) $row->id,
-                'owner_name' => (string) $row->name,
-                'on_hand' => (int) $row->on_hand,
-                'reserved' => (int) $row->reserved,
-                'value_rial' => (int) $row->value_rial,
-            ])->all(),
-        );
+        $data = $rows->map(fn (object $row): array => [
+            'owner_id' => (int) $row->id,
+            'owner_name' => (string) $row->name,
+            'on_hand' => (int) $row->on_hand,
+            'reserved' => (int) $row->reserved,
+            'value_rial' => (int) $row->value_rial,
+        ])->all();
+
+        if ($request->boolean('export')) {
+            return SpreadsheetIO::download(
+                'inventory-value.xlsx',
+                ['مالک', 'موجودی', 'رزرو', 'ارزش به قیمت خرید (ریال)'],
+                array_map(fn (array $row): array => [$row['owner_name'], $row['on_hand'], $row['reserved'], $row['value_rial']], $data),
+            );
+        }
+
+        return ApiResponse::ok($data);
     }
 
     /** بهای تمام‌شده، ارزش موجودی و نام مالک فقط با inventory.view_costs. */

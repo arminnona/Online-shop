@@ -330,7 +330,7 @@ export default function AdminDashboardPage() {
             href="/admin/partners"
             icon={<IconUser />}
             title="شرکا"
-            body="شریک اصلی و عادی، و ارزش انبار به تفکیک مالک."
+            body="شریک اصلی و عادی، مانده طلب و تسویه‌ها."
             allowed={can("partners.view")}
           />
         </ul>

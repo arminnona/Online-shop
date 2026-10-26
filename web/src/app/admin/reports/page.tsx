@@ -14,6 +14,7 @@ import {
   reportExportRequest,
   useChequeReport,
   useCreditReport,
+  useInventoryValueReport,
   useOutstandingReport,
   usePartnerProfitReport,
   useSalesReport,
@@ -27,16 +28,25 @@ import { formatJalaliShort, formatNumber } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
 type ReportTab =
-  "sales" | "partner-profit" | "vat" | "cheques" | "outstanding" | "credit";
+  "sales" | "partner-profit" | "vat" | "cheques" | "outstanding" | "credit" | "inventory";
 
-const TABS: { id: ReportTab; label: string; permission: string }[] = [
+/** دسترسی هر تب؛ فهرست یعنی **همه** لازم‌اند (همان middleware مسیر API). */
+const TABS: { id: ReportTab; label: string; permission: string | string[] }[] = [
   { id: "sales", label: "فروش", permission: "reports.sales" },
   { id: "partner-profit", label: "سود و کارمزد شرکا", permission: "reports.finance" },
   { id: "vat", label: "ارزش افزوده", permission: "reports.finance" },
   { id: "cheques", label: "چک‌ها", permission: "reports.finance" },
   { id: "outstanding", label: "بدهی سفارش‌ها", permission: "reports.finance" },
   { id: "credit", label: "اعتبار", permission: "reports.finance" },
+  {
+    id: "inventory",
+    label: "ارزش موجودی",
+    permission: ["reports.inventory", "inventory.view_costs"],
+  },
 ];
+
+/** گزارش‌هایی که وضعیت «همین لحظه»اند و بازهٔ تاریخ ندارند. */
+const SNAPSHOT_TABS: ReportTab[] = ["outstanding", "inventory"];
 
 /**
  * گزارش‌ها — SPEC بخش ۱۹.
@@ -47,7 +57,11 @@ const TABS: { id: ReportTab; label: string; permission: string }[] = [
  */
 export default function ReportsPage() {
   const { can } = useAuth();
-  const tabs = TABS.filter((item) => can(item.permission));
+  const tabs = TABS.filter((item) =>
+    Array.isArray(item.permission)
+      ? item.permission.every((one) => can(one))
+      : can(item.permission),
+  );
   const [chosen, setTab] = useState<ReportTab | null>(null);
   // تب انتخاب‌شده اگر دیگر مجاز نیست (یا هنوز چیزی انتخاب نشده)، اولین تب مجاز.
   const tab = tabs.find((item) => item.id === chosen)?.id ?? tabs[0]?.id ?? null;
@@ -85,7 +99,7 @@ export default function ReportsPage() {
 
       {tab === null && <Alert tone="warning">به هیچ‌یک از گزارش‌ها دسترسی ندارید.</Alert>}
 
-      {tab !== null && tab !== "outstanding" && (
+      {tab !== null && !SNAPSHOT_TABS.includes(tab) && (
         <div className="plain-surface flex flex-wrap items-end gap-3 rounded-2xl p-4">
           <label className="text-sm">
             <span className="text-ink-muted mb-1 block text-xs">از تاریخ</span>
@@ -108,6 +122,7 @@ export default function ReportsPage() {
       {!invalidRange && tab === "cheques" && <ChequeReport range={range} />}
       {tab === "outstanding" && <OutstandingReport />}
       {!invalidRange && tab === "credit" && <CreditReportView range={range} />}
+      {tab === "inventory" && <InventoryValueReport />}
     </div>
   );
 }
@@ -313,6 +328,42 @@ function OutstandingReport() {
             <Money key="outstanding_rial" rial={row.outstanding_rial} />,
           ])}
         />
+      )}
+    </section>
+  );
+}
+
+function InventoryValueReport() {
+  const report = useInventoryValueReport();
+  const rows = report.data ?? [];
+  const total = rows.reduce((sum, row) => sum + row.value_rial, 0);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-ink-muted text-sm">موجودی همین لحظه، به قیمت خرید هر دسته.</p>
+        <ExportButton path="inventory" range={{}} />
+      </div>
+
+      {report.isError && <Alert tone="error">{errorMessage(report.error)}</Alert>}
+
+      {report.isLoading ? (
+        <LoadingBlock />
+      ) : (
+        <>
+          <Table
+            head={["مالک", "موجودی", "رزرو", "ارزش به قیمت خرید"]}
+            rows={rows.map((row) => [
+              row.owner_name,
+              formatNumber(row.on_hand),
+              formatNumber(row.reserved),
+              <Money key="value_rial" rial={row.value_rial} />,
+            ])}
+          />
+          {rows.length > 0 && (
+            <Figure label="جمع ارزش انبار" value={<Money rial={total} />} />
+          )}
+        </>
       )}
     </section>
   );
