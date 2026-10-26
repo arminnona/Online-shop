@@ -138,7 +138,7 @@ it('will not let one guest touch another guest cart', function (): void {
 
     $this->withCookie('cart_token', 'mine')
         ->deleteJson("/api/v1/shop/cart/items/{$row->id}")
-        ->assertStatus(422);
+        ->assertNotFound();
 
     expect(CartItem::query()->count())->toBe(1);
 });

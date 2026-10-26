@@ -156,7 +156,7 @@ describe('the customer cart', function (): void {
 
         ($this->fillCart)();
 
-        $this->deleteJson("{$this->base}/cart/items/{$row->id}")->assertUnprocessable();
+        $this->deleteJson("{$this->base}/cart/items/{$row->id}")->assertNotFound();
         expect(CartItem::query()->whereKey($row->id)->exists())->toBeTrue();
     });
 

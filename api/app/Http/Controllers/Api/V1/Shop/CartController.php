@@ -254,10 +254,7 @@ class CartController extends Controller
         $cart = $this->session->find($customer, $request->cookie(self::TOKEN_COOKIE));
 
         if ($cart === null || $item->cart_id !== $cart->id) {
-            throw ApiException::unprocessable(
-                ErrorCode::NOT_FOUND,
-                'این ردیف در سبد شما نیست.',
-            );
+            throw ApiException::notFound('این ردیف در سبد شما نیست.');
         }
 
         return $cart;

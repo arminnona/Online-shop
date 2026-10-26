@@ -604,7 +604,7 @@ class CustomerOrderDeskController extends Controller
         $cart = $this->session->find($customer, null);
 
         if ($cart === null || $item->cart_id !== $cart->id) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این ردیف در سبد این مشتری نیست.');
+            throw ApiException::notFound('این ردیف در سبد این مشتری نیست.');
         }
 
         return $cart;

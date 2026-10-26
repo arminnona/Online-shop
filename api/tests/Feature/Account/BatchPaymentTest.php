@@ -246,7 +246,7 @@ it('does not let another customer use the batch endpoint', function (): void {
         'cheque' => ($this->chequeBody)(),
         'cash' => ($this->cashBody)(),
     ], ['Accept' => 'application/json'])
-        ->assertStatus(422)
+        ->assertNotFound()
         ->assertJsonPath('code', ErrorCode::NOT_FOUND);
 
     expect(Payment::query()->count())->toBe(0);

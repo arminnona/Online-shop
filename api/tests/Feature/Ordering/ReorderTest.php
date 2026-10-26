@@ -72,7 +72,7 @@ it('will not reorder another customers order', function (): void {
 
     $this->actingAs($stranger->user)
         ->postJson("/api/v1/account/orders/{$this->order->id}/reorder")
-        ->assertUnprocessable();
+        ->assertNotFound();
 
     expect(Order::query()->count())->toBe(1)
         ->and(CartItem::query()->count())->toBe(0);

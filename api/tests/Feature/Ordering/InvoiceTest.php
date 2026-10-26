@@ -119,7 +119,7 @@ it('will not serve one customer the invoice of another', function (): void {
     Sanctum::actingAs($stranger->user);
 
     $this->getJson("/api/v1/account/orders/{$this->order->id}/invoice")
-        ->assertStatus(422);
+        ->assertNotFound();
 });
 
 it('keeps the invoice behind the login', function (): void {

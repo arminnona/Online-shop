@@ -51,6 +51,15 @@ class ApiException extends RuntimeException
     }
 
     /**
+     * ۴۰۴ — نبودن، و همین‌طور «مال کس دیگری بودن»: پاسخ جدا برای دومی تأیید
+     * می‌کرد که آن شناسه وجود دارد.
+     */
+    public static function notFound(string $message): self
+    {
+        return new self(ErrorCode::NOT_FOUND, $message, 404);
+    }
+
+    /**
      * @param  array<string, array<int, string>>  $errors
      * @param  array<string, mixed>  $meta
      */

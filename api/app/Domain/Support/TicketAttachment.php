@@ -7,7 +7,6 @@ namespace App\Domain\Support;
 use App\Domain\Media\ImageStore;
 use App\Exceptions\ApiException;
 use App\Models\TicketMessage;
-use App\Support\ErrorCode;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -44,14 +43,14 @@ final class TicketAttachment
         $media = $message->attachment;
 
         if ($media === null) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این پیام عکسی ندارد.');
+            throw ApiException::notFound('این پیام عکسی ندارد.');
         }
 
         $path = $thumb ? ImageStore::thumbPathFor($media->path) : $media->path;
         $disk = Storage::disk(TicketDesk::DISK);
 
         if (! $disk->exists($path)) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'فایل پیدا نشد.');
+            throw ApiException::notFound('فایل پیدا نشد.');
         }
 
         return response()->file($disk->path($path), [

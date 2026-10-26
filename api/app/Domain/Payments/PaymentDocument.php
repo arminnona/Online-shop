@@ -7,7 +7,6 @@ namespace App\Domain\Payments;
 use App\Domain\Media\ImageStore;
 use App\Exceptions\ApiException;
 use App\Models\Payment;
-use App\Support\ErrorCode;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -53,7 +52,7 @@ final class PaymentDocument
         $media = $payment->document;
 
         if ($media === null) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این پرداخت فیشی ندارد.');
+            throw ApiException::notFound('این پرداخت فیشی ندارد.');
         }
 
         $path = $thumb ? ImageStore::thumbPathFor($media->path) : $media->path;
@@ -64,7 +63,7 @@ final class PaymentDocument
             : Storage::disk('media');
 
         if (! $disk->exists($path)) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'فایل فیش پیدا نشد.');
+            throw ApiException::notFound('فایل فیش پیدا نشد.');
         }
 
         return response()->file($disk->path($path), [

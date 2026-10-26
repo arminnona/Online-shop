@@ -3,14 +3,15 @@
 declare(strict_types=1);
 
 use App\Domain\Identity\Roles;
-use App\Models\Customer;
 use App\Models\CustomerGroup;
-use App\Models\Order;
 use App\Models\User;
-use Database\Factories\OrderFactory;
 use Database\Seeders\CustomerGroupSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Database\Seeders\UnitSeeder;
+use Database\Seeders\WarehouseSeeder;
 use Laravel\Sanctum\Sanctum;
+
+use function Tests\Feature\Ordering\placeTestOrder;
 
 /**
  * اطلاعات پرداخت: تنظیم‌ها، اعتبارسنجی هر کلید و endpoint عمومی.
@@ -115,20 +116,33 @@ it('accepts valid values in form-style strings', function (): void {
         ->and($settings['limits.count_package_components'])->toBeTrue();
 });
 
-it('includes payment info in the customer order payload', function (): void {
+it('includes payment info in the customer order payload but no staff-only data', function (): void {
+    $this->seed(UnitSeeder::class);
+    $this->seed(WarehouseSeeder::class);
+
     Sanctum::actingAs($this->admin);
     putSettings(['payment.card_number' => '6037997512345678'])->assertOk();
 
-    $customer = Customer::factory()->create();
-    $order = Order::factory()->create(['customer_id' => $customer->id]);
+    $order = placeTestOrder()['order'];
 
-    Sanctum::actingAs($customer->user);
+    // انگار کارمند به‌جای مشتری و بالاتر از حد استاندارد چک ثبتش کرده.
+    $order->update([
+        'placed_by_user_id' => $this->admin->id,
+        'beyond_standard' => true,
+        'beyond_notes' => ['۱۰۰ تومان بالاتر از اعتبار چکیِ این مشتری.'],
+    ]);
+
+    Sanctum::actingAs($order->customer->user);
 
     $this->getJson("/api/v1/account/orders/{$order->id}")
         ->assertOk()
         ->assertJsonPath('data.order.payment_info.methods.0.method', 'card_transfer')
-        ->assertJsonMissingPath('data.order.lines.0.allocations');
-})->skip(fn () => ! class_exists(OrderFactory::class), 'Order factory is not available.');
+        ->assertJsonMissingPath('data.order.lines.0.allocations')
+        ->assertJsonMissingPath('data.order.lines.0.owner_shares')
+        ->assertJsonMissingPath('data.order.beyond_notes')
+        ->assertJsonMissingPath('data.order.beyond_standard')
+        ->assertJsonMissingPath('data.order.placed_by_name');
+});
 
 it('validates theme colours and exposes them on the public brand endpoint', function (): void {
     Sanctum::actingAs($this->admin);

@@ -282,7 +282,7 @@ it('shows a customer only their own orders', function (): void {
 
     ($this->loginAs)($stranger->user);
 
-    $this->getJson("/api/v1/account/orders/{$this->order->id}")->assertStatus(422);
+    $this->getJson("/api/v1/account/orders/{$this->order->id}")->assertNotFound();
 
     ($this->loginAs)($this->buyer->user);
 
@@ -431,7 +431,7 @@ it('will not let a customer pay for someone else order', function (): void {
     ($this->loginAs)($stranger->user);
 
     $this->postJson("/api/v1/account/orders/{$this->order->id}/payments", [])
-        ->assertStatus(422);
+        ->assertNotFound();
 
     expect(Payment::query()->count())->toBe(0);
 });

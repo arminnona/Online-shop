@@ -19,7 +19,6 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\ApiResponse;
-use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -57,7 +56,7 @@ class OrderController extends Controller
 
         // پرداختی از سفارش دیگر → ۴۰۴، نه ۴۰۳.
         if ($payment->order_id !== $order->id) {
-            throw ApiException::unprocessable(ErrorCode::NOT_FOUND, 'این پرداخت در سفارش شما نیست.');
+            throw ApiException::notFound('این پرداخت در سفارش شما نیست.');
         }
 
         return $this->documents->response($payment, $request->boolean('thumb'));
@@ -101,6 +100,10 @@ class OrderController extends Controller
 
             return $line;
         }, $payload['lines']);
+
+        // یادداشت‌های داخلیِ عبور از حد استاندارد چک («X تومان بالاتر از اعتبار این
+        // مشتری») و نام کارمند ثبت‌کننده هم فقط برای پنل کارمند است.
+        unset($payload['beyond_standard'], $payload['beyond_notes'], $payload['placed_by_name']);
 
         return ApiResponse::ok(['order' => $payload]);
     }
@@ -237,10 +240,7 @@ class OrderController extends Controller
         $customer = $this->customer($request);
 
         if ($order->customer_id !== $customer->id) {
-            throw ApiException::unprocessable(
-                ErrorCode::NOT_FOUND,
-                'این سفارش پیدا نشد.',
-            );
+            throw ApiException::notFound('این سفارش پیدا نشد.');
         }
 
         return $order;
