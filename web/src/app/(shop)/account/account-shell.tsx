@@ -13,6 +13,7 @@ import {
   IconInstall,
   IconLogout,
   IconPin,
+  IconPriceList,
   IconReceipt,
   IconUser,
   IconWallet,
@@ -50,6 +51,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
 const TABS = [
   { href: "/account", label: "داشبورد", icon: IconGrid },
   { href: "/account/orders", label: "سفارش‌ها", icon: IconReceipt },
+  { href: "/account/invoices", label: "فاکتورها", icon: IconPriceList },
   { href: "/account/credit", label: "اعتبار هدیه", icon: IconWallet },
   { href: "/account/cheques", label: "چک‌های من", icon: IconClock },
   { href: "/account/addresses", label: "آدرس‌ها", icon: IconPin },
