@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
 import { api } from "@/lib/api/client";
@@ -104,17 +103,31 @@ export function useLogin() {
 
 export function useLogout() {
   const queryClient = useQueryClient();
-  const router = useRouter();
 
   return useMutation({
-    mutationFn: () => api.post("/shop/auth/logout"),
+    mutationFn: async () => {
+      try {
+        await api.post("/shop/auth/logout");
+      } catch (error) {
+        // نشستِ از پیش تمام‌شده هم یعنی «بیرون»؛ نباید کاربر را با ظاهر حساب قبلی نگه دارد.
+        if (!(
+          error instanceof ApiError &&
+          (error.isUnauthenticated || error.isCsrfMismatch)
+        )) {
+          throw error;
+        }
+      }
+    },
     onSuccess: () => {
-      // کل کش پاک می‌شود، نه فقط کاربر: داده پنل متعلق به همان حساب بود.
-      queryClient.clear();
-      // کش خالی شده؛ کاربر را صریحاً «وارد نشده» می‌گذاریم تا هدر و
-      // صفحه‌های فروشگاه تا رسیدن پاسخ تازه، حساب قبلی را نشان ندهند.
+      // اول روی همان کوئری فعال، تا هدر همین لحظه «وارد نشده» شود.
       queryClient.setQueryData(["auth", "me"], null);
-      router.push("/");
+      queryClient.clear();
+      /*
+       | بارگذاری کامل و نه `router.push`: `clear()` به کامپوننت‌های سوارشده خبر
+       | نمی‌دهد و سبد، کیف اعتبار و صفحه‌های رندرشده با قیمت گروهِ حساب قبلی
+       | (کش روتر نکست) تا رفرش بعدی می‌ماندند.
+       */
+      window.location.replace("/");
     },
   });
 }
