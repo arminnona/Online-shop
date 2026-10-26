@@ -95,6 +95,11 @@ function Guard({ children }: { children: ReactNode }) {
               <Link href="/admin">رفتن به پنل ادمین</Link>
             </Button>
           )}
+          {user.type === "partner" && (
+            <Button asChild className="h-11 rounded-2xl">
+              <Link href="/partner">رفتن به پنل شریک</Link>
+            </Button>
+          )}
           <Button
             variant="secondary"
             className="h-11 rounded-2xl"

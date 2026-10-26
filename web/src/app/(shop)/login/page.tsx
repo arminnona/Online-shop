@@ -55,6 +55,14 @@ function safeNext(raw: string | null, fallback: string): string {
   return raw;
 }
 
+/**
+ * مقصد پس از ورود. شریک پنل مشتری ندارد؛ اگر مقصد خاصی نخواسته بود، به
+ * پنل خودش می‌رود.
+ */
+function destination(user: AuthUser, next: string): string {
+  return user.type === "partner" && next === "/account" ? "/partner" : next;
+}
+
 function LoginCard() {
   const params = useSearchParams();
   const router = useRouter();
@@ -69,7 +77,8 @@ function LoginCard() {
   // کسی که از قبل وارد شده، به مقصد برمی‌گردد و فرم ورود نمی‌بیند.
   const { user: current } = useAuth();
   useEffect(() => {
-    if (current !== null && !finishingRef.current) router.replace(next);
+    if (current !== null && !finishingRef.current)
+      router.replace(destination(current, next));
   }, [current, next, router]);
 
   /**
@@ -93,7 +102,7 @@ function LoginCard() {
     // ورود باید دوباره گرفته شوند، نه از کش مهمان بمانند.
     void queryClient.invalidateQueries({ queryKey: ["cart"] });
     void queryClient.invalidateQueries({ queryKey: ["shop"] });
-    router.push(next);
+    router.push(destination(user, next));
   };
 
   return (

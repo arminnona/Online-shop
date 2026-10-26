@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Domain\Identity\SessionRevoker;
 use App\Domain\Inventory\OwnerType;
+use App\Domain\Ledger\LinkPartnerAccount;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Owner;
@@ -13,6 +15,7 @@ use App\Support\Digits;
 use App\Support\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -34,7 +37,7 @@ class OwnerController extends Controller
 {
     public function index(): JsonResponse
     {
-        $owners = Owner::query()->orderBy('sort')->orderBy('id')->get();
+        $owners = Owner::query()->with('user')->orderBy('sort')->orderBy('id')->get();
 
         $coreTotal = (int) $owners
             ->where('type', OwnerType::Core)
@@ -51,18 +54,68 @@ class OwnerController extends Controller
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, LinkPartnerAccount $link): JsonResponse
     {
-        $owner = Owner::query()->create($this->validated($request, null));
+        $owner = DB::transaction(function () use ($request, $link): Owner {
+            $owner = Owner::query()->create($this->validated($request, null));
+
+            if ($request->has('account_mobile')) {
+                $link($owner, $request->input('account_mobile'));
+            }
+
+            $this->setPassword($request, $owner);
+
+            return $owner;
+        });
 
         return ApiResponse::created(['owner' => $this->payload($owner)]);
     }
 
-    public function update(Request $request, Owner $owner): JsonResponse
+    public function update(Request $request, Owner $owner, LinkPartnerAccount $link): JsonResponse
     {
-        $owner->update($this->validated($request, $owner));
+        DB::transaction(function () use ($request, $owner, $link): void {
+            $owner->update($this->validated($request, $owner));
+
+            // نیامدن فیلد یعنی دست نزن؛ رشتهٔ خالی یعنی حساب را جدا کن.
+            if ($request->has('account_mobile')) {
+                $link($owner, $request->input('account_mobile'));
+            }
+
+            $this->setPassword($request, $owner);
+        });
 
         return ApiResponse::ok(['owner' => $this->payload($owner)]);
+    }
+
+    /**
+     * رمز ورود شریک (اختیاری؛ کنار کد پیامکی). خالی یعنی رمز فعلی دست نخورد.
+     * بی‌حساب، رمز معنی ندارد — اول باید موبایل ورود ثبت شود.
+     */
+    private function setPassword(Request $request, Owner $owner): void
+    {
+        $password = (string) $request->input('account_password', '');
+
+        if ($password === '') {
+            return;
+        }
+
+        $user = $owner->refresh()->user;
+
+        if ($user === null) {
+            $message = 'برای تعیین رمز، اول موبایل ورود را وارد کنید.';
+
+            throw ApiException::unprocessable(ErrorCode::VALIDATION_FAILED, $message, ['account_password' => [$message]]);
+        }
+
+        $user->update(['password' => $password]);
+        SessionRevoker::revoke($user);
+
+        // خود رمز هرگز لاگ نمی‌شود.
+        activity('user')
+            ->causedBy($request->user())
+            ->performedOn($user)
+            ->event('password_changed')
+            ->log('password_changed');
     }
 
     /**
@@ -106,6 +159,9 @@ class OwnerController extends Controller
             'core_share_bp' => $owner->core_share_bp,
             'is_active' => $owner->is_active,
             'sort' => $owner->sort,
+            // حساب ورود به پنل شریک؛ null یعنی ندارد.
+            'account_mobile' => $owner->user?->mobile,
+            'account_has_password' => $owner->user?->canLoginWithPassword() ?? false,
         ];
     }
 
@@ -128,7 +184,10 @@ class OwnerController extends Controller
 
             'is_active' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999999'],
+            'account_mobile' => ['nullable', 'string', 'max:20'],
+            'account_password' => ['nullable', 'string', 'min:8', 'max:200'],
         ], [
+            'account_password.min' => 'رمز باید حداقل ۸ کاراکتر باشد.',
             'name.required' => 'نام شریک را وارد کنید.',
             'name.unique' => 'شریکی با این نام از قبل هست.',
             'type.required' => 'نوع شریک را انتخاب کنید.',

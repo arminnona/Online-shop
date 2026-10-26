@@ -382,6 +382,8 @@ function OwnerForm({ owner, onClose }: { owner: Owner | null; onClose: () => voi
 
   const [name, setName] = useState(owner?.name ?? "");
   const [type, setType] = useState<OwnerType>(owner?.type ?? "regular");
+  const [mobile, setMobile] = useState(owner?.account_mobile ?? "");
+  const [password, setPassword] = useState("");
 
   // درصد در فرم به **درصد** است؛ تبدیل به صدم درصد سمت API انجام می‌شود.
   const [percent, setPercent] = useState(
@@ -428,6 +430,8 @@ function OwnerForm({ owner, onClose }: { owner: Owner | null; onClose: () => voi
                     type,
                     core_share_percent: isCore ? percentValue : null,
                     commission_rate_percent: !isCore ? percentValue : null,
+                    account_mobile: mobile.trim(),
+                    account_password: password,
                   },
                 },
                 { onSuccess: onClose },
@@ -505,6 +509,47 @@ function OwnerForm({ owner, onClose }: { owner: Owner | null; onClose: () => voi
                 ٪
               </span>
             </div>
+          )}
+        </Field>
+
+        <Field
+          label="موبایل ورود به پنل شریک"
+          hint="شریک با همین شماره و کد پیامکی (یا رمز زیر) وارد پنل خودش می‌شود و فقط موجودی، فروش و تسویه‌های خودش را می‌بیند. خالی یعنی پنل ندارد."
+          error={fieldError(save.error, "account_mobile")}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              dir="ltr"
+              inputMode="tel"
+              placeholder="09121234567"
+              value={mobile}
+              onChange={(event) => setMobile(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field
+          label="رمز ورود به پنل شریک"
+          hint={
+            owner?.account_has_password
+              ? "این شریک رمز دارد. برای تغییرش رمز تازه بنویسید؛ خالی بماند، همان رمز قبلی می‌ماند."
+              : "اختیاری، حداقل ۸ کاراکتر. شریک در صفحهٔ ورود، تب «رمز» با موبایل و این رمز وارد می‌شود."
+          }
+          error={fieldError(save.error, "account_password")}
+        >
+          {(props) => (
+            <input
+              {...props}
+              className={inputClass}
+              dir="ltr"
+              type="password"
+              autoComplete="new-password"
+              placeholder={owner?.account_has_password ? "••••••••" : ""}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
           )}
         </Field>
       </div>

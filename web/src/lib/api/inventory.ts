@@ -26,6 +26,9 @@ export interface Owner {
 
   is_active: boolean;
   sort: number;
+  /** موبایل حساب ورود به پنل شریک؛ null یعنی ندارد. */
+  account_mobile: string | null;
+  account_has_password: boolean;
 }
 
 export interface OwnerInput {
@@ -34,6 +37,10 @@ export interface OwnerInput {
   commission_rate_percent?: number | null;
   core_share_percent?: number | null;
   is_active?: boolean;
+  /** خالی یعنی جدا کردن حساب. */
+  account_mobile?: string;
+  /** خالی یعنی رمز فعلی دست نخورد. */
+  account_password?: string;
 }
 
 export interface StockRow {

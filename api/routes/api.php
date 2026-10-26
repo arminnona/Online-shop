@@ -42,6 +42,7 @@ use App\Http\Controllers\Api\V1\Admin\TicketController as AdminTicketController;
 use App\Http\Controllers\Api\V1\Admin\UnitController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Partner\PartnerController;
 use App\Http\Controllers\Api\V1\Shop\AuthController;
 use App\Http\Controllers\Api\V1\Shop\CartController;
 use App\Http\Controllers\Api\V1\Shop\CatalogController;
@@ -355,7 +356,11 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('partner')->name('partner.')
         ->middleware(['auth:sanctum'])
         ->group(function (): void {
-            // فاز ۲: موجودی من، فروش‌های من، سود و کارمزد، تسویه‌ها
+            // فقط خواندنی و فقط داده خود شریک؛ شریک از حساب واردشده پیدا می‌شود.
+            Route::get('statement', [PartnerController::class, 'statement'])
+                ->middleware('throttle:60,1,partner')
+                ->name('statement');
+            Route::get('settlements', [PartnerController::class, 'settlements'])->name('settlements');
         });
 
     // ─── پنل ادمین ──────────────────────────────────────────────────
