@@ -25,8 +25,9 @@ const baseMetadata: Metadata = {
   },
   description:
     "خرید عمده تجهیزات پزشکی با قیمت‌گذاری بر اساس گروه مشتری و پکیج‌های وابسته به موجودی.",
-  // سایت روی سرور ایران است و به منبع خارجی وصل نمی‌شود
-  robots: { index: true, follow: true },
+  // `robots` عمداً اینجا نیست: بی تگ، صفحه قابل ایندکس است. تگ صریح
+  // «index, follow» کنار `noindex`ی می‌نشست که Next برای صفحهٔ ۴۰۴ِ
+  // استریم‌شده (کالای ناموجود) اضافه می‌کند، و دو دستور متضاد می‌شد.
   icons: { apple: "/pwa-icon/180" },
   formatDetection: { telephone: false },
 };

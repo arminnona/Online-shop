@@ -74,7 +74,9 @@ step "انتظار برای آماده شدن API"
 wait_for_api
 
 step "اجرای migration"
-# entrypoint هم این را می‌زند؛ اینجا دوباره می‌زنیم تا خروجی را ببینید.
+# migration اصلی را entrypoint کانتینر api پیش از سرویس دادن می‌زند، و worker و
+# scheduler و بات تا سالم شدن api صبر می‌کنند (docker-compose.yml). اینجا فقط
+# دوباره زده می‌شود تا خروجی‌اش دیده شود؛ کاری نمانده باشد، «Nothing to migrate».
 compose_prod exec -T api php artisan migrate --force --no-interaction
 
 step "پاک کردن ایمیج‌های بی‌استفاده"

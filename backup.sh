@@ -37,11 +37,14 @@ mv "backups/db-$stamp.sql.gz.part" "backups/db-$stamp.sql.gz"
 $quiet || info "backups/db-$stamp.sql.gz ($(du -h "backups/db-$stamp.sql.gz" | cut -f1))"
 
 $quiet || step "پشتیبان فایل‌های آپلودی"
-# فیش‌ها، تصاویر چک و مدارک روی volume هستند، پس از داخل کانتینر آرشیو
-# می‌شوند.
+# دو volume، یک آرشیو با مسیرهای نسبت به /app:
+#   storage/app   فیش، تصویر چک و ضمیمه تیکت (دیسک private)
+#   public/files  تصویر کالا، دسته، برند، بنر، لوگو و مهر (دیسک media)
+# پشتیبان شبانه (deploy/backup-loop.sh) همین چیدمان را می‌سازد و
+# restore.sh هر دو را، و آرشیوهای قدیمی‌تر را هم، برمی‌گرداند.
 # مسیر داخل sh -c می‌آید تا Git Bash روی ویندوز آن را به مسیر ویندوزی
 # تبدیل نکند.
-if compose_prod exec -T api sh -c 'tar -czf - -C /app/storage app' 	>"backups/files-$stamp.tar.gz.part" 2>/dev/null; then
+if compose_prod exec -T api sh -c 'tar -czf - -C /app storage/app public/files' 	>"backups/files-$stamp.tar.gz.part" 2>/dev/null; then
 	mv "backups/files-$stamp.tar.gz.part" "backups/files-$stamp.tar.gz"
 	$quiet || info "backups/files-$stamp.tar.gz ($(du -h "backups/files-$stamp.tar.gz" | cut -f1))"
 else

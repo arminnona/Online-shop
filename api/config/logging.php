@@ -56,7 +56,9 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            // روزانه و نه یک فایل: فایل تکی هیچ‌وقت کوچک نمی‌شد (لاگ توسعه به
+            // ۱۶۰ مگابایت رسید). نگهداری با LOG_DAILY_DAYS، پیش‌فرض ۱۴ روز.
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => false,
         ],
 

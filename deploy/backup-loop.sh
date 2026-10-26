@@ -26,8 +26,9 @@ run_backup() {
 		| gzip -9 > "/backups/db-$stamp.sql.gz.part"
 	mv "/backups/db-$stamp.sql.gz.part" "/backups/db-$stamp.sql.gz"
 
-	if [ -d /data/storage ]; then
-		tar -czf "/backups/files-$stamp.tar.gz.part" -C /data storage
+	# همان چیدمان backup.sh: storage/app (فیش و چک) و public/files (تصاویر).
+	if [ -d /data/storage/app ]; then
+		tar -czf "/backups/files-$stamp.tar.gz.part" -C /data storage/app public/files
 		mv "/backups/files-$stamp.tar.gz.part" "/backups/files-$stamp.tar.gz"
 	fi
 

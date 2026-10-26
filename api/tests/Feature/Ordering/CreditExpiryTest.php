@@ -243,3 +243,45 @@ it('does not let a negative purchase delta inflate what later entries have consu
         ->and($later->fresh()->status)->toBe(CreditStatus::Available)
         ->and(($this->balance)())->toBe(400_000);
 });
+
+/*
+ | اعتبار برگشته از لغو سفارش، تاریخ انقضای خودش را ندارد؛ ولی انقضا آن را
+ | «مصرفِ خنثی‌شده» می‌شمارد، پس ردیف کسب اصلی دوباره مانده پیدا می‌کند و با
+ | همان تاریخ خودش منقضی می‌شود. راه دور زدن انقضا با خرج و لغو بسته است.
+ */
+it('expires credit refunded by a cancelled order on the original date', function (): void {
+    ($this->grant)(500_000, now()->subDay());
+    ($this->spend)(500_000);
+
+    CreditEntry::query()->create([
+        'customer_id' => $this->customer->id,
+        'source' => 'refund',
+        'status' => 'available',
+        'amount_rial' => 500_000,
+    ]);
+
+    expect(($this->balance)())->toBe(500_000);
+
+    $this->expire->__invoke(now());
+
+    expect(($this->balance)())->toBe(0);
+});
+
+it('expires credit refunded after its original date already passed', function (): void {
+    ($this->grant)(500_000, now()->subDays(5));
+    ($this->spend)(500_000);
+
+    // انقضا پیش از لغو اجرا شده و چیزی برای بخشیدن نبود.
+    $this->expire->__invoke(now()->subDays(3));
+
+    CreditEntry::query()->create([
+        'customer_id' => $this->customer->id,
+        'source' => 'refund',
+        'status' => 'available',
+        'amount_rial' => 500_000,
+    ]);
+
+    $this->expire->__invoke(now());
+
+    expect(($this->balance)())->toBe(0);
+});

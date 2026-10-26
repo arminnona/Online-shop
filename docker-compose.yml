@@ -149,9 +149,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    # healthy و نه started: api در entrypoint اول migration می‌زند و بعد سرویس
+    # می‌دهد؛ این سرویس نباید پیش از آن، کد تازه را روی جدول‌های قدیمی اجرا کند.
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
 
   # ─── کارهای زمان‌بندی‌شده ───────────────────────────────────────────
   scheduler:
@@ -172,9 +174,11 @@ services:
       - api_storage:/app/storage/app
       - api_logs:/app/storage/logs
       - api_public:/app/public/files:ro
+    # healthy و نه started: api در entrypoint اول migration می‌زند و بعد سرویس
+    # می‌دهد؛ این سرویس نباید پیش از آن، کد تازه را روی جدول‌های قدیمی اجرا کند.
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
 
   # ─── بات مدیریت تلگرام (فیش، چک، تیکت، گزارش) ──────────────────────
   # long-polling؛ فقط یک نمونه. بدون TELEGRAM_ADMIN_CHAT_ID بیکار می‌ماند.
@@ -194,9 +198,11 @@ services:
       - api_storage:/app/storage/app
       - api_logs:/app/storage/logs
       - api_public:/app/public/files:ro
+    # healthy و نه started: api در entrypoint اول migration می‌زند و بعد سرویس
+    # می‌دهد؛ این سرویس نباید پیش از آن، کد تازه را روی جدول‌های قدیمی اجرا کند.
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
 
   # ─── دیتابیس ───────────────────────────────────────────────────────
   postgres:
@@ -271,7 +277,9 @@ services:
     volumes:
       - ./deploy/backup-loop.sh:/usr/local/bin/backup-loop.sh:ro
       - ./backups:/backups
-      - api_storage:/data/storage:ro
+      # همان مسیرهای داخل کانتینر api، تا آرشیو با backup.sh یکی باشد.
+      - api_storage:/data/storage/app:ro
+      - api_public:/data/public/files:ro
     depends_on:
       postgres:
         condition: service_healthy

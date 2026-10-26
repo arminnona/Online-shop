@@ -462,8 +462,9 @@ class ReportController extends Controller
             $query->where('created_at', '<', $range->to);
         }
 
-        $issued = (clone $query)->where('amount_rial', '>', 0)->sum('amount_rial');
-        $spent = (clone $query)->where('amount_rial', '<', 0)
+        // PostgreSQL جمع را رشته برمی‌گرداند؛ بی تبدیل، `abs()` پایین با strict_types می‌شکند.
+        $issued = (int) (clone $query)->where('amount_rial', '>', 0)->sum('amount_rial');
+        $spent = (int) (clone $query)->where('amount_rial', '<', 0)
             ->where('status', CreditStatus::Available->value)
             ->sum('amount_rial');
 
@@ -486,8 +487,8 @@ class ReportController extends Controller
         $refunded = (int) $refundQuery->sum('amount_rial');
 
         $data = [
-            'issued_rial' => (int) $issued,
-            'spent_rial' => (int) abs($spent),
+            'issued_rial' => $issued,
+            'spent_rial' => abs($spent),
             'balance_rial' => $balance,
             'refunded_rial' => $refunded,
         ];

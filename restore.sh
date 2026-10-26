@@ -55,8 +55,20 @@ if [ -n "$files_file" ]; then
 	step "برگرداندن فایل‌های آپلودی"
 	compose_prod start api >/dev/null
 	wait_for_api
+	# چیدمان آرشیو از اولین مسیرش شناخته می‌شود:
+	#   storage/app/… و public/files/…  چیدمان فعلی (هر دو پشتیبان)
+	#   app/…                           backup.sh قدیمی، فقط storage/app
+	#   storage/…                       پشتیبان شبانه قدیمی، محتوای storage/app
+	first="$(tar -tzf "$files_file" 2>/dev/null | head -n 1 || true)"
+	first="${first#./}"
+	case "$first" in
+		storage/app/*|storage/app|public/files/*|public/files) target='-C /app' ;;
+		app/*|app) target='-C /app/storage' ;;
+		storage/*|storage) target='-C /app/storage/app --strip-components=1' ;;
+		*) die "چیدمان آرشیو فایل‌ها شناخته نشد: $first" ;;
+	esac
 	# مسیر داخل sh -c می‌آید تا Git Bash روی ویندوز آن را دست‌کاری نکند.
-	gunzip -c "$files_file" | compose_prod exec -T api sh -c 'tar -xzf - -C /app/storage'
+	gunzip -c "$files_file" | compose_prod exec -T api sh -c "tar -xzf - $target"
 	info "فایل‌های آپلودی برگشتند."
 fi
 

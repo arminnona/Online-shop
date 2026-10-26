@@ -96,6 +96,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // این API هیچ‌وقت HTML یا ریدایرکت برنمی‌گرداند.
         $exceptions->shouldRenderJsonWhen(fn (): bool => true);
 
+        // خطای قاعده‌ی کسب‌وکار (۴xx) پاسخ عادی به کاربر است، نه خرابی؛
+        // ثبتش در لاگ با سطح ERROR فقط لاگ را پر می‌کرد. ۵xx همچنان ثبت می‌شود.
+        $exceptions->report(function (ApiException $e) {
+            if ($e->status < 500) {
+                return false;
+            }
+        });
+
         $exceptions->render(function (ApiException $e) {
             return ApiResponse::error($e->errorCode, $e->getMessage(), $e->status, $e->errors, $e->meta);
         });

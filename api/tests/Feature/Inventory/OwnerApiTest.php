@@ -102,6 +102,21 @@ it('really deletes a partner that never held stock', function (): void {
     expect(Owner::query()->count())->toBe(0);
 });
 
+it('filters low stock by the same free quantity as the is_low flag', function (): void {
+    // ۱۰ در انبار، همه کنارگذاشته برای پکیج: آزادِ فروش تکی صفر، زیر آستانه ۳.
+    $packed = Product::factory()->create(['reserved_for_packages' => 10, 'low_stock_threshold' => 3]);
+    $plenty = Product::factory()->create(['reserved_for_packages' => 0, 'low_stock_threshold' => 3]);
+    $owner = Owner::factory()->create();
+
+    StockLot::factory()->of($packed)->ownedBy($owner)->holding(10)->create();
+    StockLot::factory()->of($plenty)->ownedBy($owner)->holding(10)->create();
+
+    $rows = collect($this->getJson('/api/v1/admin/stock?low_stock=1')->assertOk()->json('data'));
+
+    expect($rows->pluck('product_id')->all())->toContain($packed->id)->not->toContain($plenty->id)
+        ->and($rows->firstWhere('product_id', $packed->id)['is_low'])->toBeTrue();
+});
+
 it('lists stock per product with the free quantity', function (): void {
     $product = Product::factory()->create(['reserved_for_packages' => 2]);
     $owner = Owner::factory()->create();

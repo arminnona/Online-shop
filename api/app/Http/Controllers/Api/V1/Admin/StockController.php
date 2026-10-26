@@ -52,11 +52,13 @@ class StockController extends Controller
             ->selectRaw('COALESCE(SUM(stock_lots.qty_on_hand * stock_lots.unit_cost_rial), 0) AS stock_value_rial');
 
         // «فقط کمبودها»: آستانه هر محصول خودش تعیین می‌کند، پس مقایسه
-        // باید در SQL و با ستون آستانه باشد، نه با یک عدد ثابت.
+        // باید در SQL و با ستون آستانه باشد، نه با یک عدد ثابت. «آزاد» همان
+        // `free` پایین است (کنارگذاشته برای پکیج هم کم می‌شود)، تا فیلتر و
+        // برچسب `is_low` یک چیز بگویند.
         if ($request->boolean('low_stock')) {
             $query->havingRaw(
-                'COALESCE(SUM(stock_lots.qty_on_hand - stock_lots.qty_reserved), 0) <= products.low_stock_threshold'
-            )->groupBy('products.low_stock_threshold');
+                'GREATEST(COALESCE(SUM(stock_lots.qty_on_hand - stock_lots.qty_reserved), 0) - products.reserved_for_packages, 0) <= products.low_stock_threshold'
+            )->groupBy('products.low_stock_threshold', 'products.reserved_for_packages');
         }
 
         $costs = $this->canSeeCosts($request);

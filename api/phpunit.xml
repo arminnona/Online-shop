@@ -53,6 +53,9 @@
         <server name="MAIL_MAILER" value="array" force="true"/>
         <server name="FILESYSTEM_DISK" value="private" force="true"/>
         <server name="SMS_DRIVER" value="log" force="true"/>
+        <!-- تست در لاگ توسعه (storage/logs) نمی‌نویسد؛ پیش‌تر هر اجرا صدها
+             خط «testing.*» به همان فایل اضافه می‌کرد. -->
+        <server name="LOG_CHANNEL" value="null" force="true"/>
 
         <!-- تست هیچ‌وقت نباید با تلگرام یا بله حرف بزند. کانتینر توسعه توکن و
              شناسه چت واقعی دارد و بدون این خطوط، هر تستی که پرداخت یا تیکت
