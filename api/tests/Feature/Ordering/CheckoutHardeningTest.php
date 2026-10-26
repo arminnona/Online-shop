@@ -21,6 +21,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
 use function Tests\Feature\Ordering\placeTestOrder;
 
 beforeEach(function (): void {
@@ -57,12 +58,12 @@ it('returns the same order for a repeated Idempotency-Key', function (): void {
 
     $first = $this->actingAs($this->customer->user)
         ->withHeader('Idempotency-Key', 'abc-123')
-        ->postJson('/api/v1/shop/checkout')
+        ->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])
         ->assertCreated();
 
     $second = $this->actingAs($this->customer->user)
         ->withHeader('Idempotency-Key', 'abc-123')
-        ->postJson('/api/v1/shop/checkout')
+        ->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])
         ->assertOk();
 
     expect($second->json('data.order.id'))->toBe($first->json('data.order.id'))
@@ -88,7 +89,7 @@ it('sums quantities across cart rows before checking the per-order limit', funct
     ]);
 
     $this->actingAs($this->customer->user)
-        ->postJson('/api/v1/shop/checkout')
+        ->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])
         ->assertUnprocessable();
 });
 

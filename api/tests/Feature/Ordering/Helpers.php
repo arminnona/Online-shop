@@ -9,6 +9,7 @@ use App\Domain\Ordering\PlaceOrder;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\RecordPayment;
 use App\Domain\Payments\ReviewPayment;
+use App\Models\Address;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Customer;
@@ -17,6 +18,23 @@ use App\Models\Owner;
 use App\Models\Product;
 use App\Models\StockLot;
 use App\Models\Unit;
+
+/**
+ * شناسهٔ یک آدرس تحویل برای مشتری؛ ثبت سفارش از فروشگاه بی‌آدرس پذیرفته
+ * نمی‌شود. آدرس پیش‌فرض موجود را برمی‌گرداند، وگرنه یکی می‌سازد.
+ */
+function deliveryAddressId(Customer $customer): int
+{
+    return (int) (Address::query()->where('customer_id', $customer->id)->value('id')
+        ?? Address::query()->create([
+            'customer_id' => $customer->id,
+            'province' => 'تهران',
+            'city' => 'تهران',
+            'address' => 'خیابان آزمون، پلاک ۱',
+            'postal_code' => '1234567890',
+            'is_default' => true,
+        ])->id);
+}
 
 /**
  * یک سفارش آماده، برای تست‌هایی که موضوعشان **ثبت** سفارش نیست.

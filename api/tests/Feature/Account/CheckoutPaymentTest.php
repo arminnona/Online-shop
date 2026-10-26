@@ -25,6 +25,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
+
 /**
  * «رزرو کالا» و بعد «چک و تسویه»: سفارش بی‌چک ثبت (رزرو) می‌شود و چند چک و
  * سهم نقدی در مرحلهٔ بعد با یک درخواست اتمیک می‌آیند.
@@ -61,7 +63,7 @@ beforeEach(function (): void {
     Sanctum::actingAs($this->customer->user);
 
     $this->reserve = fn (): Order => Order::query()->findOrFail(
-        $this->postJson('/api/v1/shop/checkout', [])->assertCreated()->json('data.order.id'),
+        $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])->assertCreated()->json('data.order.id'),
     );
 
     $sayad = 1_000_000_000_000_000;

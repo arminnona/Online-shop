@@ -18,6 +18,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
+
 /**
  * صفحه پرداخت و ثبت سفارش، از دید API.
  *
@@ -99,7 +101,7 @@ it('warns about a blocked line before the button is pressed', function (): void 
 it('places the order and returns its number', function (): void {
     ($this->fillCart)(3);
 
-    $response = $this->actingAs($this->customer->user)->postJson('/api/v1/shop/checkout');
+    $response = $this->actingAs($this->customer->user)->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)]);
 
     $response->assertCreated();
 
@@ -139,7 +141,7 @@ it('refuses an order from an account with no buying profile', function (): void 
 });
 
 it('refuses to place an order from an empty cart', function (): void {
-    $response = $this->actingAs($this->customer->user)->postJson('/api/v1/shop/checkout');
+    $response = $this->actingAs($this->customer->user)->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)]);
 
     expect($response)->toBeApiError('CART_EMPTY', 422);
 });
@@ -148,7 +150,7 @@ it('keeps the customer note on the order', function (): void {
     ($this->fillCart)();
 
     $this->actingAs($this->customer->user)
-        ->postJson('/api/v1/shop/checkout', ['note' => 'لطفاً صبح تحویل دهید'])
+        ->postJson('/api/v1/shop/checkout', ['note' => 'لطفاً صبح تحویل دهید', 'address_id' => deliveryAddressId($this->customer)])
         ->assertCreated();
 
     expect(Order::query()->value('customer_note'))->toBe('لطفاً صبح تحویل دهید');
@@ -159,7 +161,7 @@ it('requires a name at checkout for a nameless account', function (): void {
     ($this->fillCart)();
 
     $this->actingAs($this->customer->user)
-        ->postJson('/api/v1/shop/checkout')
+        ->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('customer_name');
 
@@ -171,7 +173,7 @@ it('saves the checkout name on the account and the order', function (): void {
     ($this->fillCart)();
 
     $this->actingAs($this->customer->user)
-        ->postJson('/api/v1/shop/checkout', ['customer_name' => 'علی رضایی'])
+        ->postJson('/api/v1/shop/checkout', ['customer_name' => 'علی رضایی', 'address_id' => deliveryAddressId($this->customer)])
         ->assertCreated();
 
     expect($this->customer->user->fresh()->name)->toBe('علی رضایی')

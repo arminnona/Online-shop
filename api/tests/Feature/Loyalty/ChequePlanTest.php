@@ -35,6 +35,8 @@ use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
+
 /**
  * قیمت چکی روزشمار، رأس سبد، چند چک در صفحهٔ پرداخت و مراحل بررسی چک.
  *
@@ -95,7 +97,7 @@ beforeEach(function (): void {
     ];
 
     // چک‌ها عکس دارند، پس درخواست multipart است و نه JSON.
-    $this->checkout = fn (array $data) => $this->post('/api/v1/shop/checkout', $data, ['Accept' => 'application/json']);
+    $this->checkout = fn (array $data) => $this->post('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer), ...$data], ['Accept' => 'application/json']);
 
     Storage::fake('media');
     Storage::fake('private');

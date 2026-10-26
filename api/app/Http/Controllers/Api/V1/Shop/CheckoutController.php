@@ -120,7 +120,9 @@ class CheckoutController extends Controller
             'cheques.*.number' => ['nullable', 'string', 'max:32'],
             // عکس چک اجباری است: بررسی مبلغ، تاریخ و صیادی بدون آن ممکن نیست.
             'cheques.*.image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'address_id' => ['nullable', 'integer'],
+            // آدرس تحویل: سفارش بی‌آدرس فرستادنی نیست. فرانت هم اجباری‌اش کرده، ولی
+            // قاعده باید همین‌جا باشد (OPEN_ISSUES S3).
+            'address_id' => ['required', 'integer'],
             'note' => ['nullable', 'string', 'max:1000'],
             // نام خریدار: اگر حساب هنوز نام ندارد الزامی است.
             'customer_name' => [
@@ -131,6 +133,7 @@ class CheckoutController extends Controller
             'buyer_id_type' => [$this->hasBuyerId($customer) ? 'nullable' : 'required', 'in:national,economic'],
             'buyer_id' => [$this->hasBuyerId($customer) ? 'nullable' : 'required', 'string', 'max:20'],
         ], [
+            'address_id.required' => 'آدرس تحویل را انتخاب کنید.',
             'buyer_id_type.required' => 'کد ملی یا کد اقتصادی را انتخاب کنید.',
             'buyer_id.required' => 'کد ملی یا کد اقتصادی را وارد کنید.',
             'cheques.*.amount_rial.required' => 'مبلغ چک را وارد کنید.',
@@ -171,7 +174,7 @@ class CheckoutController extends Controller
             cart: $cart,
             customer: $customer,
             // با multipart (عکس چک) عدد به شکل متن می‌رسد.
-            address: $this->address($customer, isset($validated['address_id']) ? (int) $validated['address_id'] : null),
+            address: $this->address($customer, (int) $validated['address_id']),
             note: $validated['note'] ?? null,
             idempotencyKey: $key === '' ? null : $key,
             // نقدی یا چکی، سهم چک و رأس همه از انتخاب ردیف‌های سبد درمی‌آیند.
@@ -235,12 +238,8 @@ class CheckoutController extends Controller
      * بدون این بررسی، فرستادن یک شناسه دلخواه آدرس غریبه را روی سفارش
      * کپی می‌کرد — و آن کپی در فاکتور می‌نشست.
      */
-    private function address(Customer $customer, ?int $addressId): ?Address
+    private function address(Customer $customer, int $addressId): Address
     {
-        if ($addressId === null) {
-            return null;
-        }
-
         $address = Address::query()
             ->where('customer_id', $customer->id)
             ->find($addressId);

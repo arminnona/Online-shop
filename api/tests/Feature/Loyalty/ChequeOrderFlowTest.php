@@ -33,6 +33,7 @@ use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 use Laravel\Sanctum\Sanctum;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
 use function Tests\Feature\Ordering\makeChequeOrder;
 use function Tests\Feature\Ordering\placeTestOrder;
 
@@ -464,7 +465,7 @@ describe('shop read side', function (): void {
     it('places a cheque order through the checkout endpoint and replays it idempotently', function (): void {
         $headers = ['Idempotency-Key' => 'k-auto'];
 
-        $first = $this->postJson('/api/v1/shop/checkout', [], $headers)->assertCreated();
+        $first = $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)], $headers)->assertCreated();
 
         expect($first->json('data.order.payment_mode'))->toBe('cheque')
             ->and($first->json('data.order.total_rial'))->toBe(2_400_000)
@@ -474,7 +475,7 @@ describe('shop read side', function (): void {
             ->and($first->json('data.order.cheque_term_days'))->toBe(60)
             ->and($first->json('data.order.cheque_max_days'))->toBe(60);
 
-        $replay = $this->postJson('/api/v1/shop/checkout', [], $headers)->assertOk();
+        $replay = $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)], $headers)->assertOk();
 
         expect($replay->json('data.order.id'))->toBe($first->json('data.order.id'))
             ->and(Order::query()->count())->toBe(1);
@@ -501,7 +502,7 @@ describe('shop read side', function (): void {
             ->and($quote['interest_waived_rial'])->toBe(333_330)
             ->and($quote['term_days'])->toBe(60);
 
-        $order = $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
+        $order = $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])->assertCreated();
 
         expect($order->json('data.order.cheque_portion_rial'))->toBe(10_000_000)
             ->and($order->json('data.order.cash_portion_rial'))->toBe(1_666_670)
@@ -511,7 +512,7 @@ describe('shop read side', function (): void {
     it('places a cash order when the cart has only cash lines', function (): void {
         $this->row->update(['payment_type' => 'cash', 'cheque_days' => null]);
 
-        $order = $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
+        $order = $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])->assertCreated();
 
         expect($order->json('data.order.payment_mode'))->toBe('cash')
             ->and($order->json('data.order.total_rial'))->toBe(2_000_000)
@@ -519,7 +520,7 @@ describe('shop read side', function (): void {
     });
 
     it('prices cheque lines as cash for a customer with an unsettled bounced cheque', function (): void {
-        $this->postJson('/api/v1/shop/checkout', [])->assertCreated();
+        $this->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer)])->assertCreated();
 
         $order = Order::query()->sole();
         $payment = ($this->record)($order, PaymentMethod::Cheque, [

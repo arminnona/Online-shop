@@ -17,6 +17,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\UnitSeeder;
 use Database\Seeders\WarehouseSeeder;
 
+use function Tests\Feature\Ordering\deliveryAddressId;
+
 /**
  * کد ملی یا کد اقتصادی خریدار هنگام ثبت سفارش: اجباری است و روی فاکتور می‌آید.
  * اگر قبلاً در حساب ثبت شده باشد دوباره خواسته نمی‌شود.
@@ -46,7 +48,7 @@ beforeEach(function (): void {
     CartItem::query()->create(['cart_id' => $cart->id, 'item_type' => 'product', 'item_id' => $product->id, 'qty' => 2]);
 
     $this->place = fn (array $body = []) => $this->actingAs($this->customer->user)
-        ->postJson('/api/v1/shop/checkout', $body);
+        ->postJson('/api/v1/shop/checkout', ['address_id' => deliveryAddressId($this->customer), ...$body]);
 });
 
 it('knows valid national and economic codes', function (): void {
