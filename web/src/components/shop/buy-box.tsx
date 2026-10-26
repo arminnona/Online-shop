@@ -493,7 +493,7 @@ function MobileBuyBar({
                 href="/cheque/terms"
                 className="text-brand-fg mt-0.5 block text-xs font-medium underline"
               >
-                شرایط خرید چکی
+                شرایط خرید اعتباری
               </Link>
             ) : (
               <ChequePriceLine

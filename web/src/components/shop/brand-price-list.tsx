@@ -186,7 +186,9 @@ function PriceTable({ groups }: { groups: Group[] }) {
             <th className="w-24 px-4 py-4 text-center font-semibold">عکس کالا</th>
             <th className="px-4 py-4 text-start font-semibold">نام کالا</th>
             <th className="px-4 py-4 text-start font-semibold">قیمت</th>
-            <th className="w-40 px-4 py-4 text-center font-semibold">امکان خرید چکی</th>
+            <th className="w-40 px-4 py-4 text-center font-semibold">
+              امکان خرید اعتباری
+            </th>
           </tr>
         </thead>
 
