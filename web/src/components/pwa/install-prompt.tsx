@@ -366,7 +366,7 @@ function En({ children }: { children: ReactNode }) {
 function AppIcon({ className }: { className: string }) {
   return (
     <Image
-      src="/pwa-icon/192"
+      src="/pwa/icon-192.png"
       alt=""
       width={192}
       height={192}

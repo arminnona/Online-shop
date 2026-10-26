@@ -28,7 +28,7 @@ const baseMetadata: Metadata = {
   // `robots` عمداً اینجا نیست: بی تگ، صفحه قابل ایندکس است. تگ صریح
   // «index, follow» کنار `noindex`ی می‌نشست که Next برای صفحهٔ ۴۰۴ِ
   // استریم‌شده (کالای ناموجود) اضافه می‌کند، و دو دستور متضاد می‌شد.
-  icons: { apple: "/pwa-icon/180" },
+  icons: { apple: "/pwa/icon-180.png" },
   formatDetection: { telephone: false },
 };
 

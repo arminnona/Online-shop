@@ -7,7 +7,7 @@ import { shopColor } from "@/lib/shop-color";
  * مانیفست PWA: «افزودن به صفحهٔ اصلی» روی گوشی، با نام و رنگ فروشگاه از تنظیمات.
  *
  * اگر API در دسترس نباشد، نام پیش‌فرض می‌آید و مانیفست خراب نمی‌شود.
- * نمادها را `app/pwa-icon/[size]` می‌سازد (بدون فایل ثابت و بدون متن، که نیاز به قلم ندارد).
+ * نمادها فایل ثابت‌اند در `public/pwa/` (لوگوی برنامه، با ۲۰٪ حاشیهٔ امن برای maskable).
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const brand = await serverGet<{
@@ -39,9 +39,14 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
       { name: "سبد خرید", url: "/cart" },
     ],
     icons: [
-      { src: "/pwa-icon/192", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/pwa-icon/512", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/pwa-icon/512", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/pwa/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/pwa/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      {
+        src: "/pwa/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
     ],
   };
 }
