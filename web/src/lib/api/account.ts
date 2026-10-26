@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiUrl, type ApiMeta } from "@/lib/api/client";
 import type { OrderDetail, OrderLine, OrderRow } from "@/lib/api/orders";
+import type { PlaceCheque } from "@/lib/api/cart";
 
 /* ─── نوع‌ها ─────────────────────────────────────────────────────────── */
 
@@ -280,6 +281,8 @@ export function usePayOrder(orderId: number) {
 }
 
 export interface PayBatchInput {
+  /** چند چک یک‌جا، مرحلهٔ «چک و تسویه» (به‌جای `cheque`). */
+  cheques?: PlaceCheque[];
   /** سهم چکی؛ برای سفارش چکی که چکش باز است. */
   cheque?: {
     cheque_number: string;
@@ -302,6 +305,7 @@ export interface PayBatchInput {
 
 export interface PayBatchResult {
   cheque_payment: PaymentOutcome | null;
+  cheque_payments: PaymentOutcome[];
   credit_payment: PaymentOutcome | null;
   cash_payment: PaymentOutcome | null;
 }
@@ -319,6 +323,15 @@ export function usePayOrderBatch(orderId: number) {
   return useMutation({
     mutationFn: async (input: PayBatchInput) => {
       const body = new FormData();
+
+      (input.cheques ?? []).forEach((cheque, index) => {
+        body.append(`cheques[${index}][amount_rial]`, String(cheque.amount_rial));
+        body.append(`cheques[${index}][due_date]`, cheque.due_date);
+        body.append(`cheques[${index}][sayad_id]`, cheque.sayad_id);
+        body.append(`cheques[${index}][bank]`, cheque.bank);
+        if (cheque.number) body.append(`cheques[${index}][number]`, cheque.number);
+        if (cheque.image) body.append(`cheques[${index}][image]`, cheque.image);
+      });
 
       for (const side of ["cheque", "cash"] as const) {
         const fields: Record<string, string | boolean | File | undefined> | undefined =

@@ -146,10 +146,12 @@ class OrderController extends Controller
             cheque: $request->chequeSide(),
             cash: $request->cashSide(),
             userId: $request->user()?->id,
+            cheques: $request->chequeList(),
         );
 
         return ApiResponse::created([
             'cheque_payment' => $this->paymentPayload($result['cheque_payment']),
+            'cheque_payments' => array_map($this->paymentPayload(...), $result['cheque_payments']),
             'credit_payment' => $this->paymentPayload($result['credit_payment']),
             'cash_payment' => $this->paymentPayload($result['cash_payment']),
         ]);

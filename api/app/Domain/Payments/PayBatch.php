@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments;
 
+use App\Domain\Ordering\OrderStage;
 use App\Exceptions\ApiException;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderStageChange;
 use App\Models\Payment;
 use App\Support\ErrorCode;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -27,31 +30,43 @@ use Throwable;
  *
  * ترتیب قفل: مشتری، بعد سفارش — همان ترتیب بقیه‌ی دامنه.
  *
+ * `$cheques` (به‌جای `$cheque`): چند چکِ مرحلهٔ «چک و تسویه» برای سفارشی که
+ * تازه رزرو شده، با همان قاعده‌های صفحهٔ پرداخت (`SubmitCheques`): جمع برابر
+ * سهم چکی، رأس از تاریخ ثبت سفارش. خطاهایشان همان کلیدهای `cheques.*` را دارند.
+ *
  * @see PayOutstanding
  */
 final class PayBatch
 {
-    public function __construct(private readonly PayOutstanding $payOutstanding) {}
+    public function __construct(
+        private readonly PayOutstanding $payOutstanding,
+        private readonly SubmitCheques $submitCheques,
+    ) {}
 
     /**
      * @param  array{data: array<string, mixed>, document: ?UploadedFile}|null  $cheque
      * @param  array{use_credit: bool, method: ?PaymentMethod, data: array<string, mixed>, document: ?UploadedFile}|null  $cash
-     * @return array{cheque_payment: Payment|null, credit_payment: Payment|null, cash_payment: Payment|null}
+     * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques
+     * @return array{cheque_payment: Payment|null, cheque_payments: list<Payment>, credit_payment: Payment|null, cash_payment: Payment|null}
      */
-    public function __invoke(Order $order, Customer $customer, ?array $cheque, ?array $cash, ?int $userId): array
+    public function __invoke(Order $order, Customer $customer, ?array $cheque, ?array $cash, ?int $userId, array $cheques = []): array
     {
         $written = [];
 
         try {
-            return DB::transaction(function () use ($order, $customer, $cheque, $cash, $userId, &$written): array {
+            return DB::transaction(function () use ($order, $customer, $cheque, $cash, $userId, $cheques, &$written): array {
                 Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
                 $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-                $this->assertSides($order, $cheque, $cash);
+                $this->assertSides($order, $cheque !== null || $cheques !== [], $cash);
 
                 $chequePayment = null;
+                $chequePayments = [];
 
-                if ($cheque !== null) {
+                if ($cheques !== []) {
+                    $chequePayments = $this->chequeList($order, $cheques, $userId, $written);
+                    $order = $order->fresh();
+                } elseif ($cheque !== null) {
                     $result = $this->side('cheque', fn (): array => ($this->payOutstanding)(
                         order: $order,
                         customer: $customer,
@@ -88,6 +103,7 @@ final class PayBatch
 
                 return [
                     'cheque_payment' => $chequePayment,
+                    'cheque_payments' => $chequePayments,
                     'credit_payment' => $credit,
                     'cash_payment' => $cashPayment,
                 ];
@@ -100,13 +116,56 @@ final class PayBatch
     }
 
     /**
+     * چند چک یک‌جا، فقط برای سفارشی که هنوز هیچ چکی ندارد؛ روزها از تاریخ
+     * ثبت سفارش شمرده می‌شوند تا رأس همان رأسِ لحظهٔ رزرو بماند.
+     *
+     * @param  list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number?: string|null, image?: UploadedFile|null}>  $cheques
+     * @param  list<string>  $written
+     * @return list<Payment>
+     */
+    private function chequeList(Order $order, array $cheques, ?int $userId, array &$written): array
+    {
+        if ($order->cheque_term_days === null || $order->cheque_max_days === null) {
+            throw ApiException::conflict('چک این سفارش را از صفحهٔ سفارش ثبت کنید.', ErrorCode::CONFLICT);
+        }
+
+        if ($order->chequeDueRial() !== $order->cheque_portion_rial) {
+            throw ApiException::conflict('بخشی از چک‌های این سفارش قبلاً ثبت شده؛ بقیه را از صفحهٔ سفارش ثبت کنید.', ErrorCode::CONFLICT);
+        }
+
+        $placedDay = CarbonImmutable::parse($order->placed_at)
+            ->setTimezone((string) config('shop.timezone', 'Asia/Tehran'))
+            ->startOfDay();
+
+        $this->submitCheques->validate(
+            $cheques, $order->cheque_portion_rial, $order->cheque_term_days, $order->cheque_max_days, $placedDay,
+        );
+
+        $payments = $this->submitCheques->create($order, $cheques, $userId, $written);
+
+        if ($order->stage->canMoveTo(OrderStage::PaymentReview)) {
+            $from = $order->stage;
+            $order->update(['stage' => OrderStage::PaymentReview]);
+
+            OrderStageChange::query()->create([
+                'order_id' => $order->id,
+                'from_stage' => $from,
+                'to_stage' => OrderStage::PaymentReview,
+                'note' => 'ثبت چک‌ها در مرحلهٔ چک و تسویه',
+                'user_id' => $userId,
+            ]);
+        }
+
+        return $payments;
+    }
+
+    /**
      * طرف‌های باز سفارش باید دقیقاً همان‌هایی باشند که فرستاده شده؛ برای
      * سفارش مختلطِ دوطرف‌باز هر دو الزامی‌اند.
      *
-     * @param  array<string, mixed>|null  $cheque
      * @param  array<string, mixed>|null  $cash
      */
-    private function assertSides(Order $order, ?array $cheque, ?array $cash): void
+    private function assertSides(Order $order, bool $cheque, ?array $cash): void
     {
         $chequeOpen = $order->chequeDueRial() > 0;
         $cashOpen = $order->cashDueRial() > 0;
@@ -117,7 +176,7 @@ final class PayBatch
 
         $errors = [];
 
-        if ($chequeOpen && $cheque === null) {
+        if ($chequeOpen && ! $cheque) {
             $errors['cheque'] = ['اطلاعات چک را هم وارد کنید.'];
         }
 
@@ -125,7 +184,7 @@ final class PayBatch
             $errors['cash'] = ['اطلاعات پرداخت نقدی را هم وارد کنید.'];
         }
 
-        if (! $chequeOpen && $cheque !== null) {
+        if (! $chequeOpen && $cheque) {
             $errors['cheque'] = ['سهم چکی این سفارش پر شده است.'];
         }
 

@@ -19,6 +19,7 @@ use App\Models\OrderStageChange;
 use App\Models\Payment;
 use App\Models\User;
 use App\Support\PaymentInfo;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 
 /**
@@ -169,6 +170,11 @@ final class OrderResource
             // اگر چکی رد شده و باید جایش چک تازه آمد: باقی‌مانده و دیرترین تاریخ
             'cheque_window' => self::chequeWindow($order),
             'cash_due_rial' => $order->cashDueRial(),
+            // قاعده‌های فرم چند چکی (صفر = بی‌محدودیت)؛ همان‌های صفحهٔ پرداخت.
+            'cheque_rules' => $order->isChequeOrder() ? [
+                'max_count' => app(Settings::class)->int('cheque.max_count'),
+                'min_amount_rial' => app(Settings::class)->int('cheque.min_amount_rial'),
+            ] : null,
             'cheque_approved_rial' => $order->approvedRial(true),
             'cash_approved_rial' => $order->approvedRial(false),
 

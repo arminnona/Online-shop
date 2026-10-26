@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Domain\Payments\PayBatch;
 use App\Domain\Payments\PaymentMethod;
+use App\Http\Controllers\Api\V1\Concerns\ReadsChequeInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
@@ -19,10 +20,20 @@ use Illuminate\Validation\Validator;
  * اینکه کدام طرف‌ها الزامی‌اند به بدهی واقعی سفارش بستگی دارد و در
  * `PayBatch` زیر قفل سنجیده می‌شود، نه اینجا.
  *
+ * `cheques` (فهرست، همان شکل صفحهٔ پرداخت) به‌جای `cheque`: چند چک یک‌جا در
+ * مرحلهٔ «چک و تسویه» پس از رزرو.
+ *
  * @see PayBatch
  */
 class AccountBatchPaymentRequest extends FormRequest
 {
+    use ReadsChequeInput;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeCheques($this);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -36,6 +47,14 @@ class AccountBatchPaymentRequest extends FormRequest
             'cheque.cheque_due_date' => ['nullable', 'date'],
             'cheque.note' => ['nullable', 'string', 'max:500'],
             'cheque.document' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+
+            'cheques' => ['nullable', 'array', 'max:100', 'prohibits:cheque'],
+            'cheques.*.amount_rial' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'cheques.*.due_date' => ['required', 'date_format:Y-m-d'],
+            'cheques.*.sayad_id' => ['required', 'string', 'size:16'],
+            'cheques.*.bank' => ['required', 'string', 'max:64'],
+            'cheques.*.number' => ['nullable', 'string', 'max:32'],
+            'cheques.*.image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
 
             'cash' => ['nullable', 'array'],
             'cash.use_credit' => ['nullable', 'boolean'],
@@ -60,6 +79,14 @@ class AccountBatchPaymentRequest extends FormRequest
             'cash.document.image' => 'فقط تصویر JPG و PNG و WebP پذیرفته می‌شود.',
             'cheque.document.max' => 'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.',
             'cash.document.max' => 'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.',
+            'cheques.*.amount_rial.required' => 'مبلغ چک را وارد کنید.',
+            'cheques.*.due_date.required' => 'تاریخ چک را وارد کنید.',
+            'cheques.*.sayad_id.required' => 'شناسهٔ صیادی را وارد کنید.',
+            'cheques.*.sayad_id.size' => 'شناسهٔ صیادی ۱۶ رقم است.',
+            'cheques.*.bank.required' => 'بانک را انتخاب کنید.',
+            'cheques.*.image.required' => 'عکس چک را بارگذاری کنید.',
+            'cheques.*.image.image' => 'فقط تصویر JPG و PNG و WebP پذیرفته می‌شود.',
+            'cheques.*.image.max' => 'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.',
         ];
     }
 
@@ -70,7 +97,7 @@ class AccountBatchPaymentRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (! is_array($this->input('cheque')) && ! is_array($this->input('cash'))) {
+                if (! is_array($this->input('cheque')) && ! is_array($this->input('cheques')) && ! is_array($this->input('cash'))) {
                     $validator->errors()->add('cheque', 'اطلاعات پرداخت را وارد کنید.');
 
                     return;
@@ -105,6 +132,16 @@ class AccountBatchPaymentRequest extends FormRequest
         if ($this->filled("{$side}.{$field}") === false) {
             $validator->errors()->add("{$side}.{$field}", $message);
         }
+    }
+
+    /**
+     * @return list<array{amount_rial: int, due_date: string, sayad_id: string, bank: string, number: string|null, image: UploadedFile|null}>
+     */
+    public function chequeList(): array
+    {
+        $cheques = $this->validated('cheques');
+
+        return is_array($cheques) ? $this->cheques($this, $cheques) : [];
     }
 
     /**

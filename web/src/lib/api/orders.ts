@@ -211,6 +211,8 @@ export interface OrderDetail extends OrderRow {
   cheque_due_rial: number;
   /** سفارش رأس‌دار با چکِ مانده: مبلغ باقی‌مانده و دیرترین تاریخ اگر در یک چک بیاید. */
   cheque_window?: { remaining_rial: number; latest_date: string } | null;
+  /** قاعده‌های فرم چند چکی (صفر = بی‌محدودیت)؛ فقط سفارش چکی. */
+  cheque_rules?: { max_count: number; min_amount_rial: number } | null;
   /** تاریخ تسویه (رأس چک‌ها)؛ خالی برای سفارش‌های پیش از رأس. */
   cheque_term_days?: number | null;
   cash_due_rial: number;
