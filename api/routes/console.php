@@ -86,10 +86,11 @@ Schedule::command('shop:prune-otp-codes --days=7')
 
 /*
  | لغو خودکار سفارش‌های پرداخت‌نشده — فقط اگر `orders.auto_cancel_hours`
- | بیشتر از صفر باشد (پیش‌فرض خاموش).
+ | بیشتر از صفر باشد (پیش‌فرض خاموش). هر دقیقه: مهلت گروه‌ها می‌تواند فقط
+ | یک ساعت باشد و مشتری تایمرش را می‌بیند؛ رزرو باید سر وقت آزاد شود.
  */
 Schedule::command('shop:cancel-unpaid-orders')
-    ->hourly()
+    ->everyMinute()
     ->withoutOverlapping();
 
 /*
