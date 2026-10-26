@@ -22,22 +22,22 @@
 
 ## ۲. امنیت و داده
 
-- [ ] **S1 — یادداشت داخلی به مشتری می‌رسد.** پاسخ API سفارش در پنل مشتری `beyond_notes`، `beyond_standard` و نام کارمند ثبت‌کننده را دارد (در رابط نشان داده نمی‌شود). `api/app/Http/Resources/OrderResource.php:141`
-- [ ] **S2 — پاسخ ۴۲۲ به‌جای ۴۰۴ برای مال دیگری.** سفارش/پرداخت/فیش غریبه ۴۲۲ می‌دهد و ناموجود ۴۰۴؛ وجود شناسه لو می‌رود. کامنت‌ها ادعای ۴۰۴ دارند. `Account/OrderController.php:237`، `Shop/CartController.php:252`، `PaymentDocument`، `TicketAttachment`
-- [ ] **S3 — API سفارش بی‌آدرس را می‌پذیرد**؛ فقط فرانت آدرس را اجباری کرده. `Shop/CheckoutController.php:123`
+- [x] **S1 — یادداشت داخلی به مشتری می‌رسد.** پاسخ API سفارش در پنل مشتری `beyond_notes`، `beyond_standard` و نام کارمند ثبت‌کننده را دارد (در رابط نشان داده نمی‌شود). `api/app/Http/Resources/OrderResource.php:141` — ✔ ۱۴۰۵/۰۸/۰۴: `beyond_standard`، `beyond_notes` و `placed_by_name` از پاسخ پنل مشتری حذف شدند؛ تست در `PaymentInfoTest`.
+- [x] **S2 — پاسخ ۴۲۲ به‌جای ۴۰۴ برای مال دیگری.** سفارش/پرداخت/فیش غریبه ۴۲۲ می‌دهد و ناموجود ۴۰۴؛ وجود شناسه لو می‌رود. کامنت‌ها ادعای ۴۰۴ دارند. `Account/OrderController.php:237`، `Shop/CartController.php:252`، `PaymentDocument`، `TicketAttachment` — ✔ ۱۴۰۵/۰۸/۰۴: `ApiException::notFound()`؛ سفارش، پرداخت، فیش، ردیف سبد (فروشگاه و میز سفارش) و ضمیمهٔ تیکتِ دیگری حالا ۴۰۴ می‌دهند. ورودی‌های فرم (کالای ناموجود در افزودن به سبد) عمداً ۴۲۲ ماندند. تست `OwnershipNotFoundTest`.
+- [x] **S3 — API سفارش بی‌آدرس را می‌پذیرد**؛ فقط فرانت آدرس را اجباری کرده. `Shop/CheckoutController.php:123` — ✔ ۱۴۰۵/۰۸/۰۴: `address_id` در `POST shop/checkout` اجباری است؛ تست‌ها با `deliveryAddressId()` آدرس می‌فرستند.
 - [ ] **S4 — کارهای بات تلگرام به نام «اولین مدیر کل» ثبت می‌شوند**، نه کسی که واقعاً انجام داده. `api/app/Domain/Telegram/Bot/AdminBot.php:379`
 - [ ] **S5 — محافظ فقط-درج نیست.** ARCHITECTURE بخش ۶ trigger و محافظ مدل وعده می‌دهد؛ trigger نیست و فقط `PointsEntry` محافظ دارد (`StockMovement` و `Settlement` نه).
-- [ ] **S6 — تست «مشتری دفتر مالکیت را نمی‌بیند» همیشه skip است** (`OrderFactory` وجود ندارد). `api/tests/Feature/Settings/PaymentInfoTest.php:131`
-- [ ] **S7 — فایل اشتباه در گیت:** `api/C:/Users/ARMIN~1.DES/AppData/Local/Temp/psysh/psysh_history` (ساخته tinker روی ویندوز). حذف و افزودن `/C:` به `api/.gitignore`.
+- [x] **S6 — تست «مشتری دفتر مالکیت را نمی‌بیند» همیشه skip است** (`OrderFactory` وجود ندارد). `api/tests/Feature/Settings/PaymentInfoTest.php:131` — ✔ ۱۴۰۵/۰۸/۰۴: تست با `placeTestOrder` بازنویسی شد و اجرا می‌شود (دیگر هیچ تستی skip نیست).
+- [x] **S7 — فایل اشتباه در گیت:** `api/C:/Users/ARMIN~1.DES/AppData/Local/Temp/psysh/psysh_history` (ساخته tinker روی ویندوز). حذف و افزودن `/C:` به `api/.gitignore`. — ✔ ۱۴۰۵/۰۸/۰۴: فایل از گیت حذف و پوشه‌اش به `api/.gitignore` اضافه شد.
 - [ ] **S8 — ویرایش ردیف سبد:** `qty` غیرعددی به صفر تبدیل و ردیف حذف می‌شود؛ تغییر نوع پرداخت پیش از اعتبارسنجی `qty` ذخیره می‌شود. `Shop/CartController.php:140` (کم‌اهمیت)
 
 ## ۳. متن‌های اشتباه
 
 **فروشگاه و پیامک (مشتری می‌بیند)**
 - [ ] **T1 — صفحه `/partner`** هم «فاز ۱» دارد هم «فاز ۲» و ارجاع «SPEC بخش ۱۸ — ACCOUNTING بخش ۸» به کاربر نشان داده می‌شود. `web/src/app/partner/page.tsx`، `web/src/components/ui/panel-placeholder.tsx:33`
-- [ ] **T2 — پیام‌های خطا مبلغ را به ریال می‌گویند** (سایت تومان است)؛ بعضی بی‌جداکننده هزارگان. حدود ۱۲ مورد: `SpendCredit.php:58,73`، `PlaceOrder.php:379,575`، `RecordPayment.php:153,183,273,358`، `ReviewPayment.php:138`، `SubmitCheques.php:87,127`، `RecordSettlement.php:72`
+- [x] **T2 — پیام‌های خطا مبلغ را به ریال می‌گویند** (سایت تومان است)؛ بعضی بی‌جداکننده هزارگان. حدود ۱۲ مورد: `SpendCredit.php:58,73`، `PlaceOrder.php:379,575`، `RecordPayment.php:153,183,273,358`، `ReviewPayment.php:138`، `SubmitCheques.php:87,127`، `RecordSettlement.php:72` — ✔ ۱۴۰۵/۰۸/۰۴: همهٔ این پیام‌ها حالا تومان با رقم فارسی‌اند؛ دو پیام سررسید چک هم تاریخ شمسی گرفتند. قالب‌بند `Fa` از بات تلگرام به `App\Support\Fa` رفت تا همه‌جا یکی باشد.
 - [ ] **T3 — پیامک یادآوری چک تاریخ میلادی دارد** (`2026-11-05`) و پیامک معوق مبلغ ریالی. `RemindChequeDueCommand.php:76`، `NotifyOverdueOrdersCommand.php:76`
-- [ ] **T4 — «خرید اعتباری» و «خرید چکی»** در فروشگاه هر دو برای یک چیز آمده‌اند (`buy-box.tsx:483`، `brand-price-list.tsx:189`).
+- [x] **T4 — «خرید اعتباری» و «خرید چکی»** در فروشگاه هر دو برای یک چیز آمده‌اند (`buy-box.tsx:483`، `brand-price-list.tsx:189`). — ✔ ۱۴۰۵/۰۸/۰۴: فروشگاه یکدست «خرید اعتباری» (نامی که منو، نوار پایین و manifest دارند)؛ پنل ادمین عمداً «خرید چکی» می‌ماند.
 - [ ] **T5 — پیامک کد ورود** نام را از `APP_NAME` می‌گیرد، نه نام فروشگاه در تنظیمات. `api/app/Domain/Identity/OtpService.php:232`
 - [ ] **T6 — پابرگ:** «قوانین و شرایط (به‌زودی)». `web/src/components/shop/shop-shell.tsx:864` (با P2 حل می‌شود)
 
@@ -71,7 +71,7 @@
 - [ ] **P2 — صفحه‌های حقوقی و اطلاعاتی:** قوانین و شرایط، حریم خصوصی، شرایط مرجوعی، درباره ما، تماس با ما، پرسش‌های پرتکرار (اینماد لازمشان دارد).
 - [ ] **P3 — تنظیمات پیامک و قالب پیام‌ها** در پنل ادمین (SPEC بخش ۱۸).
 - [ ] **P4 — گزارش ارزش موجودی به تفکیک مالک** (SPEC بخش ۱۹): API آماده (`admin/reports/inventory`)، رابط ندارد.
-- [ ] **P5 — `/admin/tickets` در منو نیست**؛ فقط از زنگوله می‌شود رسید.
+- [x] **P5 — `/admin/tickets` در منو نیست**؛ فقط از زنگوله می‌شود رسید. — ✔ ۱۴۰۵/۰۸/۰۴: **لازم نیست** (تصمیم کاربر): زنگولهٔ تیکت بالای پنل کافی است.
 - [ ] **P6 — فهرست فاکتورها در پنل مشتری** (SPEC)؛ اختیاری، الان از داخل هر سفارش.
 
 ## ۶. تصمیم‌های باز (با کاربر)
