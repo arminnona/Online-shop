@@ -2,10 +2,21 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ChequeStepper } from "@/components/admin/cheque-review";
 import { OrderTimeline } from "@/components/shop/order-timeline";
+import { PaymentTimer } from "@/components/shop/payment-timer";
+import {
+  CashPaymentFields,
+  DocumentField,
+  MAX_DOCUMENT_BYTES,
+  cashReady,
+  cashRemaining as remainingCash,
+  effectiveMethod,
+  emptyCashDraft,
+  type CashDraft,
+} from "@/components/shop/cash-payment-fields";
 import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { ReorderButton } from "@/components/shop/reorder-button";
 import { Alert } from "@/components/ui/alert";
@@ -37,12 +48,6 @@ import {
 } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
-/** سقف حجم عکس مدرک؛ همان ۵ مگابایتِ AccountPaymentRequest. */
-const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-
-/** روش‌های پرداختِ باقیمانده — اعتبار دیگر یک انتخاب نیست، خودکار است. */
-type RemainderMethod = "receipt" | "card_transfer";
-
 /**
  * صفحه یک سفارش در پنل مشتری.
  *
@@ -162,8 +167,17 @@ export default function AccountOrderPage() {
         )}
       </header>
 
-      {data.outstanding_rial > 0 && data.stage !== "cancelled" && (
-        <PaySections order={data} />
+      {awaitingFirstPayment(data) ? (
+        // رزرو تازه که هنوز پرداختی ندارد: همان مرحلهٔ «چک و تسویه» با فرم چند چکی.
+        <section className="space-y-3">
+          {data.payment_due_at !== null && <PaymentTimer dueAt={data.payment_due_at} />}
+          <Button asChild className="h-12 w-full justify-center rounded-2xl">
+            <Link href={`/checkout/pay/${data.id}`}>تکمیل پرداخت</Link>
+          </Button>
+        </section>
+      ) : (
+        data.outstanding_rial > 0 &&
+        data.stage !== "cancelled" && <PaySections order={data} />
       )}
 
       <Payments order={data} />
@@ -172,6 +186,15 @@ export default function AccountOrderPage() {
 
       <Timeline order={data} />
     </div>
+  );
+}
+
+/** سفارش رزروشده‌ای که هنوز هیچ پرداختی (حتی در انتظار) ندارد. */
+function awaitingFirstPayment(order: OrderDetail): boolean {
+  return (
+    order.stage === "awaiting_payment" &&
+    (order.cheque_due_rial > 0 || order.cash_due_rial > 0) &&
+    !order.payments.some((payment) => payment.status !== "rejected")
   );
 }
 
@@ -247,11 +270,7 @@ function PaySections({ order }: { order: OrderDetail }) {
   const cashOpen = cashDue > 0;
   const chequeLatest = chequeLatestDate(order);
 
-  const [pickedMethod, setMethod] = useState<RemainderMethod>("receipt");
-  const [reference, setReference] = useState("");
-  const [cardLast4, setCardLast4] = useState("");
-  const [cashFile, setCashFile] = useState<File | null>(null);
-  const [useCredit, setUseCredit] = useState(false);
+  const [cash, setCash] = useState<CashDraft>(emptyCashDraft);
 
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDueDate, setChequeDueDate] = useState("");
@@ -265,31 +284,15 @@ function PaySections({ order }: { order: OrderDetail }) {
   );
 
   const availableCredit = cashOpen ? (wallet.data?.available_rial ?? 0) : 0;
-  const creditToApply = useCredit ? Math.min(cashDue, availableCredit) : 0;
-  const cashRemaining = cashDue - creditToApply;
-
-  // فهرست روش‌های نقدی را سرور می‌دهد؛ چک هیچ‌وقت جزو آن نیست.
-  const methods: { value: RemainderMethod; label: string }[] = [
-    { value: "receipt" as const, label: "فیش بانکی" },
-    { value: "card_transfer" as const, label: "کارت‌به‌کارت" },
-  ].filter((one) => order.allowed_methods.includes(one.value));
-
-  const method: RemainderMethod = methods.some((one) => one.value === pickedMethod)
-    ? pickedMethod
-    : (methods[0]?.value ?? "receipt");
+  const cashRemaining = remainingCash(cash, cashDue, availableCredit);
+  const method = effectiveMethod(cash, order.allowed_methods);
 
   // کامل‌بودن هر بخش (همان چیزی که سرور الزامی می‌داند).
   const chequeComplete =
     chequeNumber.trim() !== "" &&
     jalaliIsoToGregorianIso(chequeDueDate) !== null &&
     chequeFile !== null;
-  const cashComplete =
-    cashRemaining === 0 ||
-    (method === "receipt"
-      ? cashFile !== null
-      : method === "card_transfer"
-        ? cardLast4.length === 4
-        : false);
+  const cashComplete = cashReady(cash, cashDue, availableCredit, order.allowed_methods);
 
   const incomplete = [
     ...(chequeOpen && !chequeComplete ? ["چک"] : []),
@@ -305,7 +308,7 @@ function PaySections({ order }: { order: OrderDetail }) {
   const submit = () => {
     for (const [file, field] of [
       [chequeOpen ? chequeFile : null, "cheque_document"],
-      [cashOpen ? cashFile : null, "cash_document"],
+      [cashOpen ? cash.file : null, "cash_document"],
     ] as const) {
       if (file !== null && file.size > MAX_DOCUMENT_BYTES) {
         setLocalError({ field, message: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد." });
@@ -344,18 +347,18 @@ function PaySections({ order }: { order: OrderDetail }) {
 
     if (!isChequeOrder) {
       const body: PayOrderInput = {
-        use_credit: useCredit,
+        use_credit: cash.useCredit,
         note: trimmedNote,
-        document: cashFile ?? undefined,
+        document: cash.file ?? undefined,
       };
 
       // بدهی کامل با اعتبار پوشانده شده؛ روشی لازم نیست.
       if (cashRemaining > 0) {
         body.method = method;
-        body.reference = reference === "" ? undefined : reference;
+        body.reference = cash.reference === "" ? undefined : cash.reference;
 
         if (method === "card_transfer") {
-          body.card_last4 = cardLast4;
+          body.card_last4 = cash.cardLast4;
         }
       }
 
@@ -378,17 +381,17 @@ function PaySections({ order }: { order: OrderDetail }) {
 
     if (cashOpen) {
       body.cash = {
-        use_credit: useCredit,
+        use_credit: cash.useCredit,
         note: trimmedNote,
-        document: cashFile ?? undefined,
+        document: cash.file ?? undefined,
       };
 
       if (cashRemaining > 0) {
-        body.cash.method = method === "card_transfer" ? "card_transfer" : "receipt";
-        body.cash.reference = reference === "" ? undefined : reference;
+        body.cash.method = method;
+        body.cash.reference = cash.reference === "" ? undefined : cash.reference;
 
         if (method === "card_transfer") {
-          body.cash.card_last4 = cardLast4;
+          body.cash.card_last4 = cash.cardLast4;
         }
       }
     }
@@ -399,9 +402,7 @@ function PaySections({ order }: { order: OrderDetail }) {
   const reset = () => {
     pay.reset();
     setChequeFile(null);
-    setCashFile(null);
-    setReference("");
-    setCardLast4("");
+    setCash(emptyCashDraft);
     setChequeNumber("");
     setChequeSayad("");
     setNote("");
@@ -560,121 +561,23 @@ function PaySections({ order }: { order: OrderDetail }) {
       )}
 
       {cashOpen && (
-        <div className={`space-y-4 ${chequeOpen ? "border-line border-t pt-6" : ""}`}>
-          <h3 className="font-bold">{isChequeOrder ? "پرداخت نقدی" : "ثبت پرداخت"}</h3>
-
-          {availableCredit > 0 && (
-            <label className="border-line flex items-center gap-2 rounded-xl border p-3 text-sm">
-              <input
-                type="checkbox"
-                checked={useCredit}
-                onChange={(event) => setUseCredit(event.target.checked)}
-              />
-              استفاده از اعتبار (<Money rial={availableCredit} />)
-              {useCredit && (
-                <span className="text-brand ms-auto font-medium" data-numeric>
-                  <Money rial={creditToApply} /> کسر می‌شود
-                </span>
-              )}
-            </label>
-          )}
-
-          {cashRemaining === 0 ? (
-            <p className="text-sm">
-              اعتبار هدیهٔ شما کل این بخش را می‌پوشاند؛ نیازی به روش دیگری نیست.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm">
-                {isChequeOrder ? "مبلغ نقدی:" : "مبلغ باقیمانده برای پرداخت:"}{" "}
-                <span className="font-bold" data-numeric>
-                  <Money rial={cashRemaining} />
-                </span>
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                {methods.map((one) => (
-                  <button
-                    key={one.value}
-                    type="button"
-                    aria-pressed={method === one.value}
-                    onClick={() => setMethod(one.value)}
-                    className={cn(
-                      "rounded-xl border px-3 py-1.5 text-sm transition",
-                      method === one.value
-                        ? "bg-brand border-brand text-white"
-                        : "border-line hover:bg-page-tint",
-                    )}
-                  >
-                    {one.label}
-                  </button>
-                ))}
-              </div>
-
-              <PaymentInfoCard
-                method={method}
-                allowedMethods={order.allowed_methods}
-                title="اطلاعات پرداخت این روش"
-              />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {method === "card_transfer" && (
-                  <Field
-                    label="چهار رقم آخر کارت"
-                    required
-                    error={fieldError(
-                      pay.error,
-                      isChequeOrder ? "cash.card_last4" : "card_last4",
-                    )}
-                  >
-                    {(props) => (
-                      <input
-                        {...props}
-                        className={inputClass}
-                        dir="ltr"
-                        inputMode="numeric"
-                        maxLength={4}
-                        value={cardLast4}
-                        onChange={(event) =>
-                          setCardLast4(toEnglishDigits(event.target.value))
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-
-                <Field
-                  label="شماره پیگیری"
-                  error={fieldError(
-                    pay.error,
-                    isChequeOrder ? "cash.reference" : "reference",
-                  )}
-                >
-                  {(props) => (
-                    <input
-                      {...props}
-                      className={inputClass}
-                      dir="ltr"
-                      value={reference}
-                      onChange={(event) => setReference(event.target.value)}
-                    />
-                  )}
-                </Field>
-
-                <DocumentField
-                  label={method === "receipt" ? "عکس فیش" : "عکس مدرک پرداخت (اختیاری)"}
-                  required={method === "receipt"}
-                  file={cashFile}
-                  onChange={(file) => {
-                    setCashFile(file);
-                    setLocalError(null);
-                  }}
-                  error={documentError("cash")}
-                />
-              </div>
-            </>
-          )}
-        </div>
+        <CashPaymentFields
+          className={chequeOpen ? "border-line border-t pt-6" : undefined}
+          title={isChequeOrder ? "پرداخت نقدی" : "ثبت پرداخت"}
+          amountLabel={isChequeOrder ? "مبلغ نقدی:" : "مبلغ باقیمانده برای پرداخت:"}
+          due={cashDue}
+          availableCredit={availableCredit}
+          allowedMethods={order.allowed_methods}
+          draft={cash}
+          onChange={(next) => {
+            setCash(next);
+            setLocalError(null);
+          }}
+          error={(field) =>
+            fieldError(pay.error, isChequeOrder ? `cash.${field}` : field)
+          }
+          documentError={documentError("cash")}
+        />
       )}
 
       <div className="border-line space-y-4 border-t pt-6">
@@ -706,57 +609,6 @@ function PaySections({ order }: { order: OrderDetail }) {
         </p>
       </div>
     </section>
-  );
-}
-
-/** انتخاب عکس مدرک، با پیش‌نمایش. */
-function DocumentField({
-  label,
-  required,
-  file,
-  onChange,
-  error,
-}: {
-  label: string;
-  required: boolean;
-  file: File | null;
-  onChange: (file: File | null) => void;
-  error: string | undefined;
-}) {
-  const previewUrl = useMemo(
-    () => (file === null ? null : URL.createObjectURL(file)),
-    [file],
-  );
-  useEffect(
-    () => () => {
-      if (previewUrl !== null) URL.revokeObjectURL(previewUrl);
-    },
-    [previewUrl],
-  );
-
-  return (
-    <>
-      <Field label={label} required={required} className="sm:col-span-2" error={error}>
-        {(props) => (
-          <input
-            {...props}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className={inputClass}
-            onChange={(event) => onChange(event.target.files?.[0] ?? null)}
-          />
-        )}
-      </Field>
-
-      {previewUrl !== null && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={previewUrl}
-          alt="پیش‌نمایش مدرک"
-          className="border-line max-h-48 rounded-xl border sm:col-span-2"
-        />
-      )}
-    </>
   );
 }
 
