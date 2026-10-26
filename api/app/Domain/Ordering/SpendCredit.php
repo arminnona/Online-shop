@@ -9,6 +9,7 @@ use App\Models\CreditEntry;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -55,7 +56,7 @@ final class SpendCredit
 
             if ($amountRial > $available) {
                 throw ApiException::conflict(
-                    sprintf('اعتبار کافی نیست؛ %s ریال قابل استفاده است.', $available),
+                    sprintf('اعتبار کافی نیست؛ %s قابل استفاده است.', Fa::toman($available)),
                     ErrorCode::CREDIT_INSUFFICIENT,
                     ['available_rial' => $available],
                 );
@@ -70,8 +71,8 @@ final class SpendCredit
                 throw ApiException::unprocessable(
                     ErrorCode::PAYMENT_AMOUNT_MISMATCH,
                     sprintf(
-                        'مبلغ از بدهی سفارش (%s ریال) بیشتر است.',
-                        $outstanding,
+                        'مبلغ از بدهی سفارش (%s) بیشتر است.',
+                        Fa::toman($outstanding),
                     ),
                 );
             }

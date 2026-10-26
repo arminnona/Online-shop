@@ -13,6 +13,7 @@ use App\Models\OrderStageChange;
 use App\Models\Payment;
 use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -150,7 +151,7 @@ final class RecordPayment
             throw ApiException::unprocessable(
                 ErrorCode::PAYMENT_AMOUNT_MISMATCH,
                 $payable > 0
-                    ? sprintf('مبلغ از بدهی قابل پرداخت سفارش (%s ریال) بیشتر است.', $payable)
+                    ? sprintf('مبلغ از بدهی قابل پرداخت سفارش (%s) بیشتر است.', Fa::toman($payable))
                     : 'این سفارش بدهی قابل پرداختی ندارد (بدهی صفر است یا فیش‌های در انتظار بررسی آن را پوشانده‌اند).',
                 ['amount_rial' => ['مبلغ بیشتر از بدهی است.']],
             );
@@ -180,9 +181,9 @@ final class RecordPayment
             $cap === 0
                 ? 'این سفارش فقط با چک پرداخت می‌شود؛ پرداخت با فیش، کارت‌به‌کارت یا اعتبار روی آن ممکن نیست.'
                 : sprintf(
-                    'سهم نقدی این سفارش %s ریال است و بیش از آن را نمی‌شود با فیش، کارت‌به‌کارت یا اعتبار پرداخت کرد (حداکثر %s ریال)؛ باقی را با چک بپردازید.',
-                    number_format($cap),
-                    number_format($room),
+                    'سهم نقدی این سفارش %s است و بیش از آن را نمی‌شود با فیش، کارت‌به‌کارت یا اعتبار پرداخت کرد (حداکثر %s)؛ باقی را با چک بپردازید.',
+                    Fa::toman($cap),
+                    Fa::toman($room),
                 ),
             ['amount_rial' => ['مبلغ از سهم نقدی باقی‌مانده بیشتر است.']],
             ['cash_room_rial' => $room],
@@ -270,7 +271,7 @@ final class RecordPayment
 
             throw ApiException::unprocessable(
                 ErrorCode::PAYMENT_AMOUNT_MISMATCH,
-                sprintf('جمع چک‌ها از سهم چکی سفارش (%s ریال) بیشتر می‌شود؛ حداکثر %s ریال.', number_format($order->cheque_portion_rial), number_format($room)),
+                sprintf('جمع چک‌ها از سهم چکی سفارش (%s) بیشتر می‌شود؛ حداکثر %s.', Fa::toman($order->cheque_portion_rial), Fa::toman($room)),
                 ['amount_rial' => ['مبلغ چک از سهم چکی باقی‌مانده بیشتر است.']],
                 ['cheque_room_rial' => $room],
             );
@@ -296,7 +297,7 @@ final class RecordPayment
         if (CarbonImmutable::parse($due)->startOfDay()->greaterThan($latest)) {
             throw ApiException::unprocessable(
                 ErrorCode::VALIDATION_FAILED,
-                sprintf('سررسید چک نباید از %s (%s روز پس از ثبت سفارش) دیرتر باشد.', $latest->toDateString(), $order->cheque_max_days),
+                sprintf('سررسید چک نباید از %s (%s روز پس از ثبت سفارش) دیرتر باشد.', Fa::date($latest), Fa::digits($order->cheque_max_days)),
                 ['cheque_due_date' => ['سررسید از مدت مجاز چک بیشتر است.']],
             );
         }
@@ -355,10 +356,10 @@ final class RecordPayment
             $window === null
                 ? 'جمع چک‌ها کامل است.'
                 : sprintf(
-                    'با این تاریخ، رأس چک‌ها از %d روز دیرتر می‌شود. اگر کل %s ریال باقی‌مانده را در یک چک بدهید، تاریخش حداکثر %s است.',
-                    $order->cheque_term_days,
-                    number_format($window['remaining']),
-                    $placed->addDays(max(0, $window['latest_day']))->toDateString(),
+                    'با این تاریخ، رأس چک‌ها از %s روز دیرتر می‌شود. اگر کل %s باقی‌مانده را در یک چک بدهید، تاریخش حداکثر %s است.',
+                    Fa::digits($order->cheque_term_days),
+                    Fa::toman($window['remaining']),
+                    Fa::date($placed->addDays(max(0, $window['latest_day']))),
                 ),
             ['cheque_due_date' => ['رأس چک‌ها از تاریخ تسویه دیرتر می‌شود.']],
             ['next_window' => $window],

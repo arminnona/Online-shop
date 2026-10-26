@@ -19,6 +19,7 @@ use App\Models\Payment;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
+use App\Support\Fa;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 

@@ -8,6 +8,7 @@ use App\Exceptions\ApiException;
 use App\Models\Owner;
 use App\Models\Settlement;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,7 +70,7 @@ final class RecordSettlement
 
             if ($amountRial > $balance) {
                 throw ApiException::conflict(
-                    sprintf('مبلغ تسویه از مانده طلب شریک (%s ریال) بیشتر است.', max(0, $balance)),
+                    sprintf('مبلغ تسویه از مانده طلب شریک (%s) بیشتر است.', Fa::toman(max(0, $balance))),
                     ErrorCode::CONFLICT,
                     ['balance_rial' => $balance],
                 );

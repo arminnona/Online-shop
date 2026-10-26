@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 
@@ -135,8 +136,8 @@ final class ReviewPayment
         if ($alreadyPaid + $payment->amount_rial > $order->total_rial) {
             throw ApiException::conflict(
                 sprintf(
-                    'با تأیید این پرداخت، مبلغ پرداخت‌شده از مبلغ سفارش بیشتر می‌شود (%s ریال بدهی مانده است).',
-                    max(0, $order->total_rial - $alreadyPaid),
+                    'با تأیید این پرداخت، مبلغ پرداخت‌شده از مبلغ سفارش بیشتر می‌شود (%s بدهی مانده است).',
+                    Fa::toman(max(0, $order->total_rial - $alreadyPaid)),
                 ),
                 ErrorCode::PAYMENT_AMOUNT_MISMATCH,
             );

@@ -2,14 +2,18 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Telegram\Bot;
+namespace App\Support;
 
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Morilog\Jalali\Jalalian;
 
 /**
- * قالب‌بندی فارسی برای پیام‌های بات: رقم، تومان و تاریخ شمسی.
+ * قالب‌بندی فارسی برای متن‌هایی که بک‌اند خودش می‌سازد (پیام خطا، بات،
+ * پیامک): رقم فارسی، تومان و تاریخ شمسی — همان چیزی که مشتری در سایت می‌بیند.
+ *
+ * مبلغ در API همچنان ریال و عدد صحیح است (ARCHITECTURE بخش ۵)؛ این فقط برای
+ * متن است. کسر زیر یک تومان به پایین گرد می‌شود.
  */
 final class Fa
 {

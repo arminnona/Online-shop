@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentChequeEvent;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -84,7 +85,7 @@ final class SubmitCheques
             if ($amount < 1) {
                 $errors["cheques.{$index}.amount_rial"][] = 'مبلغ چک را وارد کنید.';
             } elseif ($minAmount > 0 && $amount < $minAmount) {
-                $errors["cheques.{$index}.amount_rial"][] = sprintf('مبلغ هر چک دست‌کم %s ریال است.', number_format($minAmount));
+                $errors["cheques.{$index}.amount_rial"][] = sprintf('مبلغ هر چک دست‌کم %s است.', Fa::toman($minAmount));
             }
 
             if ($day < 0) {
@@ -124,7 +125,7 @@ final class SubmitCheques
 
         if ($sum !== $portionRial) {
             throw $this->fail(
-                sprintf('جمع چک‌ها باید %s ریال باشد؛ الان %s ریال است.', number_format($portionRial), number_format($sum)),
+                sprintf('جمع چک‌ها باید %s باشد؛ الان %s است.', Fa::toman($portionRial), Fa::toman($sum)),
                 ['cheques' => ['جمع چک‌ها با مبلغ چکی سفارش برابر نیست.']],
                 ['portion_rial' => $portionRial, 'sum_rial' => $sum],
             );

@@ -29,6 +29,7 @@ use App\Models\Product;
 use App\Models\StockLot;
 use App\Models\User;
 use App\Support\ErrorCode;
+use App\Support\Fa;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -376,8 +377,8 @@ final class PlaceOrder
             throw ApiException::unprocessable(
                 ErrorCode::VALIDATION_FAILED,
                 sprintf(
-                    'حداقل مبلغ سفارش %s ریال است.',
-                    number_format((int) $totals['min_total_rial']),
+                    'حداقل مبلغ سفارش %s است.',
+                    Fa::toman((int) $totals['min_total_rial']),
                 ),
             );
         }
@@ -572,7 +573,7 @@ final class PlaceOrder
         if ($portion < 1 || $portion > $max) {
             throw ApiException::unprocessable(
                 $portion < 1 ? ErrorCode::VALIDATION_FAILED : ErrorCode::CHEQUE_LIMIT_EXCEEDED,
-                sprintf('سهم چکی باید بین ۱ و %s ریال باشد.', number_format($max)),
+                sprintf('سهم چکی باید بیشتر از صفر و حداکثر %s باشد.', Fa::toman($max)),
                 ['cheque_portion_rial' => ['سهم چکی خارج از بازه مجاز است.']],
                 ['max_cheque_portion_rial' => $max, 'available_limit_rial' => $result->availableLimitRial],
             );
@@ -580,9 +581,9 @@ final class PlaceOrder
 
         if ($portion > $available) {
             $notes[] = sprintf(
-                'شما %s تومان بالاتر از اعتبار چکیِ این مشتری چک می‌دهید (اعتبار باقی‌مانده: %s تومان).',
-                number_format(intdiv($portion - $available, 10)),
-                number_format(intdiv($available, 10)),
+                'شما %s بالاتر از اعتبار چکیِ این مشتری چک می‌دهید (اعتبار باقی‌مانده: %s).',
+                Fa::toman($portion - $available),
+                Fa::toman($available),
             );
         }
 
