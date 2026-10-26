@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { serverGet, siteUrl } from "@/lib/api/server";
-import type { ShopCard, ShopCategory } from "@/lib/api/shop";
+import type { ShopBrand, ShopCard, ShopCategory } from "@/lib/api/shop";
 
 export const revalidate = 3600;
 
@@ -15,6 +15,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/`, changeFrequency: "daily", priority: 1 },
     { url: `${base}/categories`, changeFrequency: "weekly", priority: 0.6 },
   ];
+
+  // صفحه‌های اطلاعاتیِ دارای متن (درباره ما، قوانین، …).
+  const brand = await serverGet<{ brand: ShopBrand }>("/shop/brand");
+  for (const page of brand?.data?.brand.pages ?? []) {
+    entries.push({
+      url: `${base}/${page.slug}`,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    });
+  }
 
   const categories = await serverGet<{ categories: ShopCategory[] }>("/shop/categories");
   if (categories?.data == null) return entries;

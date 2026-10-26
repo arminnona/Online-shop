@@ -28,7 +28,13 @@ import { SiteMark } from "@/components/shop/site-mark";
 import { MobileTabBar } from "@/components/shop/mobile/mobile-tab-bar";
 import { SearchBox } from "@/components/shop/search-box";
 import { useCart, type CartLine } from "@/lib/api/cart";
-import { useBrand, useShopCategories, type ShopCategory } from "@/lib/api/shop";
+import { InfoLinks } from "@/components/shop/info-links";
+import {
+  useBrand,
+  useShopCategories,
+  type ShopCategory,
+  type ShopPageLink,
+} from "@/lib/api/shop";
 import { useAuth, useLogout, type AuthUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -125,6 +131,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
         phone={brandData?.phone ?? null}
         address={brandData?.address ?? null}
         categories={categoryList}
+        pages={brandData?.pages ?? []}
       />
 
       <MobileFooter
@@ -132,6 +139,7 @@ export function ShopShell({ children }: { children: ReactNode }) {
         logoUrl={logoUrl}
         phone={brandData?.phone ?? null}
         address={brandData?.address ?? null}
+        pages={brandData?.pages ?? []}
       />
 
       <MobileTabBar cartCount={lines.length} signedIn={user !== null} />
@@ -743,12 +751,14 @@ function ShopFooter({
   phone,
   address,
   categories,
+  pages,
 }: {
   name: string;
   logoUrl: string | null;
   phone: string | null;
   address: string | null;
   categories: ShopCategory[];
+  pages: ShopPageLink[];
 }) {
   const roots = categories.filter((one) => one.parent_id === null).slice(0, 6);
 
@@ -860,8 +870,6 @@ function ShopFooter({
                   آدرس‌ها
                 </Link>
               </li>
-              {/* این‌ها هنوز صفحه ندارند؛ تا ساخته شوند لینک نمی‌شوند. */}
-              <li className="text-sm text-white/40">قوانین و شرایط (به‌زودی)</li>
             </ul>
           </div>
 
@@ -897,6 +905,7 @@ function ShopFooter({
             <span className="flex-1">
               © {toPersianDigits(todayJalali().jy)} {name}
             </span>
+            <InfoLinks pages={pages} className="text-white/70 hover:text-white" />
           </div>
         </div>
       </div>

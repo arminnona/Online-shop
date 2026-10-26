@@ -91,6 +91,19 @@ export interface ShopBrand {
   /** رنگ تم فروشگاه؛ خالی یعنی پیش‌فرض. */
   shop_color: string | null;
   admin_color: string | null;
+  /** صفحه‌های اطلاعاتیِ دارای متن (درباره ما، قوانین، …)، برای پابرگ. */
+  pages?: ShopPageLink[];
+}
+
+export interface ShopPageLink {
+  slug: string;
+  title: string;
+}
+
+export interface ShopPage extends ShopPageLink {
+  body: string;
+  /** فقط «تماس با ما»: اطلاعات تماس فروشگاه. */
+  contact: { phone: string; email: string; address: string } | null;
 }
 
 export interface ShopFilter {

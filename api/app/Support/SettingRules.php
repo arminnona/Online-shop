@@ -23,6 +23,10 @@ final class SettingRules
      */
     public static function for(string $key): array
     {
+        if (str_starts_with($key, 'pages.')) {
+            return ['nullable', 'string', 'max:'.ShopPages::MAX_LENGTH];
+        }
+
         if (str_starts_with($key, 'payment.instructions.')) {
             return ['nullable', 'string', 'max:500'];
         }
@@ -44,6 +48,7 @@ final class SettingRules
             'brand.phone' => ['nullable', 'string', 'max:20'],
             'brand.postal_code' => ['nullable', 'string', 'max:20'],
             'brand.website' => ['nullable', 'string', 'max:120'],
+            'brand.email' => ['nullable', 'email', 'max:120'],
             'invoice.stamp_path' => ['nullable', 'string', 'max:200'],
             'invoice.footer_note' => ['nullable', 'string', 'max:500'],
             'payment.bank_name' => ['nullable', 'string', 'max:60'],

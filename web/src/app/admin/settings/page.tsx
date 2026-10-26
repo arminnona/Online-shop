@@ -23,6 +23,7 @@ import {
   IconClose,
   IconGrid,
   IconHome,
+  IconInfo,
   IconPhone,
   IconReceipt,
   IconSpark,
@@ -80,6 +81,7 @@ type SectionId =
   | "catalog"
   | "post"
   | "invoice"
+  | "pages"
   | "other";
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[] = [
@@ -98,6 +100,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[
   { id: "catalog", label: "کالا و انبار", hint: "پیش‌فرض کالای تازه", icon: <IconBox /> },
   { id: "post", label: "برچسب پست", hint: "فرستنده و لوگو", icon: <IconReceipt /> },
   { id: "invoice", label: "فاکتور", hint: "مهر، سایت و توضیحات", icon: <IconReceipt /> },
+  { id: "pages", label: "صفحه‌ها", hint: "درباره ما، قوانین، …", icon: <IconInfo /> },
 ];
 
 /** هر کلید به کدام بخش تعلق دارد. کلیدِ بی‌بخش به «سایر» می‌رود. */
@@ -109,6 +112,7 @@ function sectionOf(key: string): SectionId | null {
   if (key.startsWith("cheque.")) return "cheque";
   if (key.startsWith("post.")) return "post";
   if (key.startsWith("invoice.")) return "invoice";
+  if (key.startsWith("pages.")) return "pages";
   if (
     key.startsWith("catalog.") ||
     key.startsWith("inventory.") ||
@@ -308,6 +312,18 @@ function SettingsWorkspace({
                     dir="ltr"
                     value={text("brand.phone")}
                     onChange={(v) => set("brand.phone", v)}
+                  />,
+                )}
+                {item(
+                  "brand.email",
+                  "ایمیل",
+                  "در صفحهٔ «تماس با ما».",
+                  <TextControl
+                    label="ایمیل"
+                    dir="ltr"
+                    placeholder="info@example.com"
+                    value={text("brand.email")}
+                    onChange={(v) => set("brand.email", v)}
                   />,
                 )}
                 {item(
@@ -1014,6 +1030,93 @@ function SettingsWorkspace({
                 فقط روی پیش‌فاکتور چاپ می‌شود.
               </Alert>
             </>
+          )}
+
+          {section === "pages" && (
+            <SettingCard
+              icon={<IconInfo />}
+              title="صفحه‌های اطلاعاتی"
+              description="صفحهٔ خالی در سایت نشان داده نمی‌شود. خط خالی پاراگراف را جدا می‌کند و خطی که با «## » شروع شود عنوان است."
+            >
+              {item(
+                "pages.about",
+                "درباره ما",
+                "معرفی فروشگاه.",
+                <TextControl
+                  label="درباره ما"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.about")}
+                  onChange={(v) => set("pages.about", v)}
+                />,
+              )}
+              {item(
+                "pages.contact",
+                "تماس با ما",
+                "تلفن، ایمیل و نشانی خودکار می‌آیند؛ اینجا فقط متن اضافه، مثل ساعت کاری.",
+                <TextControl
+                  label="تماس با ما"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.contact")}
+                  onChange={(v) => set("pages.contact", v)}
+                />,
+              )}
+              {item(
+                "pages.faq",
+                "پرسش‌های پرتکرار",
+                "هر پرسش یک خط «## پرسش» و جوابش زیر آن.",
+                <TextControl
+                  label="پرسش‌های پرتکرار"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.faq")}
+                  onChange={(v) => set("pages.faq", v)}
+                />,
+              )}
+              {item(
+                "pages.terms",
+                "قوانین و شرایط",
+                "شرایط خرید، ارسال و پرداخت.",
+                <TextControl
+                  label="قوانین و شرایط"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.terms")}
+                  onChange={(v) => set("pages.terms", v)}
+                />,
+              )}
+              {item(
+                "pages.returns",
+                "شرایط مرجوعی",
+                "مهلت و شرایط برگشت کالا.",
+                <TextControl
+                  label="شرایط مرجوعی"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.returns")}
+                  onChange={(v) => set("pages.returns", v)}
+                />,
+              )}
+              {item(
+                "pages.privacy",
+                "حریم خصوصی",
+                "چه اطلاعاتی از مشتری نگه داشته می‌شود و برای چه.",
+                <TextControl
+                  label="حریم خصوصی"
+                  long
+                  rows={8}
+                  maxLength={20000}
+                  value={text("pages.privacy")}
+                  onChange={(v) => set("pages.privacy", v)}
+                />,
+              )}
+            </SettingCard>
           )}
 
           {section === "other" && (

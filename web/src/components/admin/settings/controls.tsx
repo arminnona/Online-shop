@@ -358,11 +358,14 @@ export function TextControl({
   placeholder,
   dir,
   maxLength,
+  rows = 3,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   long?: boolean;
+  /** ارتفاع کادر متن بلند. */
+  rows?: number;
   placeholder?: string;
   dir?: "ltr" | "rtl";
   maxLength?: number;
@@ -384,7 +387,7 @@ export function TextControl({
       {long ? (
         <textarea
           aria-label={label}
-          rows={3}
+          rows={rows}
           className={cn(inputClass, FIELD, "w-full max-w-xl rounded-2xl")}
           value={value}
           placeholder={placeholder}

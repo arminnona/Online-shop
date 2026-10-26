@@ -31,6 +31,7 @@ use App\Support\Digits;
 use App\Support\Money;
 use App\Support\PaymentInfo;
 use App\Support\Settings;
+use App\Support\ShopPages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -145,6 +146,8 @@ class CatalogController extends Controller
                 'primary_color' => $this->settings->get('brand.primary_color'),
                 'shop_color' => $this->settings->get('theme.shop_color') ?: ($this->settings->get('brand.primary_color') ?: ''),
                 'admin_color' => $this->settings->get('theme.admin_color') ?: '',
+                // صفحه‌های اطلاعاتیِ دارای متن، برای لینک‌های پابرگ.
+                'pages' => app(ShopPages::class)->available(),
             ],
         ]);
     }

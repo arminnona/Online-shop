@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\V1\Shop\CheckoutController;
 use App\Http\Controllers\Api\V1\Shop\ChequeShopController;
 use App\Http\Controllers\Api\V1\Shop\ChequeTermsController;
 use App\Http\Controllers\Api\V1\Shop\FestivalController;
+use App\Http\Controllers\Api\V1\Shop\PageController;
 use App\Http\Controllers\Api\V1\Shop\PriceListController;
 use App\Http\Controllers\Api\V1\Shop\ReviewController as ShopReviewController;
 use App\Http\Controllers\Api\V1\TelegramFileController;
@@ -184,6 +185,10 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('shop.cache:30,guest')->name('packages.reviews');
             Route::get('payment-info', [CatalogController::class, 'paymentInfo'])
                 ->middleware('shop.cache:60,group')->name('payment-info');
+
+            // درباره ما، قوانین و … — متنشان از تنظیمات (ShopPages).
+            Route::get('pages/{slug}', [PageController::class, 'show'])
+                ->middleware('shop.cache:60,any')->whereAlpha('slug')->name('page');
         });
 
         // «لیست کالا»: همهٔ کالاها با قیمت نقد و چکیِ ماهانه، موجودی و پیوند.

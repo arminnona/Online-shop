@@ -1,7 +1,9 @@
 import Link from "next/link";
 
+import { InfoLinks } from "@/components/shop/info-links";
 import { SiteMark } from "@/components/shop/site-mark";
 import { IconPhone, IconPin } from "@/components/shop/icons";
+import type { ShopPageLink } from "@/lib/api/shop";
 import { toPersianDigits } from "@/lib/format";
 import { todayJalali } from "@/lib/jalali";
 
@@ -11,29 +13,27 @@ import { todayJalali } from "@/lib/jalali";
  * پابرگ دسکتاپ چهار ستون است که روی گوشی زیر هم، یک صفحهٔ کامل
  * اسکرول می‌شد — برای فهرستی از لینک که بیشترش در نوار پایین و منوی
  * دسته‌ها هم هست. اینجا فقط چیزی می‌ماند که جای دیگری نیست: تماس،
- * نشانی، و چند لینک حساب، در یک کارت برندی.
+ * نشانی، چهار لینک حساب، و صفحه‌های اطلاعاتی در یک ردیف متن کوچک.
+ * «خرید اعتباری» و «لیست قیمت» در نوار پایین‌اند و دسته‌ها و برندها در منو.
  */
 export function MobileFooter({
   name,
   logoUrl,
   phone,
   address,
+  pages,
 }: {
   name: string;
   logoUrl: string | null;
   phone: string | null;
   address: string | null;
+  pages: ShopPageLink[];
 }) {
   const links = [
     { href: "/account/orders", label: "پیگیری سفارش" },
     { href: "/account/cheques", label: "چک‌های من" },
     { href: "/account/credit", label: "اعتبار هدیه" },
-    { href: "/cheque", label: "خرید اعتباری" },
-    { href: "/price-list", label: "لیست کالا" },
-    { href: "/cheque/terms", label: "شرایط خرید اعتباری" },
     { href: "/account/tickets", label: "پشتیبانی" },
-    { href: "/categories", label: "همه دسته‌ها" },
-    { href: "/brands", label: "برندها" },
   ];
 
   return (
@@ -82,6 +82,8 @@ export function MobileFooter({
             </li>
           ))}
         </ul>
+
+        <InfoLinks pages={pages} className="text-white/75 active:text-white" />
 
         <p className="text-center text-[11px] text-white/55">
           © {toPersianDigits(todayJalali().jy)} {name}
