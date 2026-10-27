@@ -7,6 +7,7 @@ use App\Domain\Catalog\PriceListPdf;
 use App\Domain\Catalog\ProductStatus;
 use App\Domain\Loyalty\ChequeEligibility;
 use App\Models\Brand;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\Owner;
@@ -32,6 +33,8 @@ beforeEach(function (): void {
     $this->seed(WarehouseSeeder::class);
 
     $this->owner = Owner::factory()->core(100)->create();
+    // همه در یک دسته، تا ترتیب نام و برند درون دسته سنجیده شود.
+    $this->category = Category::factory()->create(['name' => 'ب دستهٔ اصلی', 'sort' => 1]);
 
     $this->make = function (string $name, array $attributes = [], int $stock = 40): Product {
         $product = Product::factory()->create([
@@ -39,6 +42,7 @@ beforeEach(function (): void {
             'unit_id' => Unit::query()->value('id'),
             'status' => ProductStatus::Active,
             'base_price_rial' => 1_000_000,
+            'category_id' => $this->category->id,
             ...$attributes,
         ]);
 
@@ -205,7 +209,7 @@ describe('who sees the cheque prices', function (): void {
 });
 
 describe('the PDF', function (): void {
-    it('renders the rows grouped by brand, like the page, with the shop header', function (): void {
+    it('renders the rows grouped by category then brand, like the page, with the shop header', function (): void {
         app(Settings::class)->set('brand.name', 'فروشگاه آزمون');
         $brand = Brand::factory()->create(['name' => 'امرن']);
         ($this->make)('ج فشارسنج', ['brand_id' => $brand->id, 'sku' => 'BP-1']);
@@ -214,10 +218,10 @@ describe('the PDF', function (): void {
 
         expect($html)->toContain('لیست قیمت')
             ->and($html)->toContain('فروشگاه آزمون')
-            ->and($html)->toContain('امکان خرید چکی')
+            ->and($html)->toContain('اعتباری')
             ->and($html)->toContain('امرن')
-            ->and($html)->toContain('BP-1')
-            ->and($html)->toContain('سایر کالاها')
+            ->and($html)->not->toContain('BP-1')
+            ->and($html)->toContain('ب دستهٔ اصلی')
             ->and($html)->toContain('الف کالای چکی‌دار')
             ->and(mb_strpos($html, 'ج فشارسنج'))->toBeLessThan(mb_strpos($html, 'الف کالای چکی‌دار'))
             ->and($html)->not->toContain('ماهه');
@@ -234,8 +238,8 @@ describe('the PDF', function (): void {
 
         $html = app(PriceListPdf::class)->html(null, '', false, false);
 
-        expect($html)->toContain('دارد')
-            ->and($html)->toContain('ندارد')
+        expect($html)->toContain('✓')
+            ->and($html)->toContain('✗')
             ->and($html)->not->toContain('سقف مدت');
     });
 
@@ -268,4 +272,29 @@ it('groups the rows by brand, in brand order, with each brand count and logo slo
         ->and($items[2]['brand']['count'])->toBe(1)
         ->and($items[3]['brand'])->toBeNull()
         ->and($items[0])->toHaveKey('image');
+});
+
+it('groups the rows by category first, in category order, and lists the brands for the strip', function (): void {
+    $first = Category::factory()->create(['name' => 'الف فشارسنج', 'sort' => 0]);
+    $omron = Brand::factory()->create(['name' => 'امرون']);
+    ($this->make)('ی فشارسنج بازویی', ['category_id' => $first->id, 'brand_id' => $omron->id]);
+
+    $data = $this->getJson('/api/v1/shop/price-list')->assertOk()->json('data');
+
+    expect(collect($data['items'])->pluck('name')->all())->toBe(['ی فشارسنج بازویی', 'الف کالای چکی‌دار', 'ب کالای نقدی'])
+        ->and($data['items'][0]['category'])->toBe(['id' => $first->id, 'name' => 'الف فشارسنج'])
+        ->and($data['items'][1]['category']['name'])->toBe('ب دستهٔ اصلی')
+        ->and($data['brands'])->toHaveCount(1)
+        ->and($data['brands'][0]['name'])->toBe('امرون')
+        ->and($data['brands'][0]['count'])->toBe(1);
+});
+
+it('shows the list note under the product, set from the admin product form', function (): void {
+    $product = ($this->make)('ه کالای توضیح‌دار', ['price_list_note' => 'بستهٔ ۵۰ عددی']);
+
+    $item = collect($this->getJson('/api/v1/shop/price-list')->json('data.items'))->firstWhere('id', $product->id);
+
+    expect($item['note'])->toBe('بستهٔ ۵۰ عددی')
+        ->and(($this->rows)($this->getJson('/api/v1/shop/price-list'))['ب کالای نقدی']['note'])->toBeNull()
+        ->and(app(PriceListPdf::class)->html(null, '', false, true))->toContain('بستهٔ ۵۰ عددی');
 });

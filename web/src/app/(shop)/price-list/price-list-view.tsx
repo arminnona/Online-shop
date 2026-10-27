@@ -8,8 +8,8 @@ import { BrandPriceList } from "@/components/shop/brand-price-list";
 import { usePriceList } from "@/lib/api/shop";
 
 /**
- * لیست قیمت با فیلتر: جستجو، دسته، برند، موجودی، چکی و حداقل مدت چک؛ جدول
- * گروه‌گروه بر اساس برند (`BrandPriceList`).
+ * لیست قیمت با فیلتر: جستجو، دسته، برند، موجودی، چکی و حداقل مدت چک؛ نوار
+ * برندها و جدول گروه‌گروه بر اساس دسته (`BrandPriceList`).
  *
  * **قیمت فیلتر نمی‌شود:** این فهرست همهٔ کالاهاست و قیمت فقط برای ردیف‌های
  * همان صفحه حساب می‌شود (`PriceListService`)، پس پخش قیمت همه در دست نیست؛
@@ -47,6 +47,7 @@ function Filtered() {
         filters={filters}
         perPage={50}
         onPage={(page) => change({ page })}
+        onBrands={(brands) => change({ brands })}
       />
     </FilterLayout>
   );

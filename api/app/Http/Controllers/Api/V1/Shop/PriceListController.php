@@ -36,18 +36,24 @@ class PriceListController extends Controller
     ) {}
 
     /**
-     * لیست قیمت PDF با همان فیلترهای صفحه (`q`، `only_cheque`)؛ همان قاعدهٔ دیدن
-     * قیمت چکی. بدون صفحه‌بندی: کل فهرست (تا سقف ۱۰۰۰ ردیف).
+     * لیست قیمت PDF با **همهٔ** فیلترهای صفحه (جستجو، دسته، برند، موجودی، چکی، …)
+     * و همان چیدمان دسته‌به‌دسته؛ همان قاعدهٔ دیدن قیمت چکی. بدون صفحه‌بندی: کل
+     * فهرست (تا سقف ۱۰۰۰ ردیف).
      */
     public function pdf(Request $request): Response
     {
         $customer = $request->user()?->customer;
+        $canView = $this->eligibility->canViewChequePrices($customer);
+        $term = mb_substr(trim($request->string('q')->toString()), 0, 100);
+
+        [$light] = $this->filtered($request, $customer?->group_id, $canView);
 
         $content = $this->pdf->render(
             $customer?->group_id,
-            mb_substr(trim($request->string('q')->toString()), 0, 100),
+            $term,
             $request->boolean('only_cheque'),
-            $this->eligibility->canViewChequePrices($customer),
+            $canView,
+            $light,
         );
 
         return response($content, 200, [
@@ -64,6 +70,46 @@ class PriceListController extends Controller
 
         $perPage = min(max(1, $request->integer('per_page', self::DEFAULT_PER_PAGE)), self::MAX_PER_PAGE);
         $page = max(1, $request->integer('page', 1));
+
+        [$light, $facetPayload] = $this->filtered($request, $groupId, $canView);
+
+        $total = count($light);
+        $slice = array_slice($light, ($page - 1) * $perPage, $perPage);
+        $items = $this->list->withBrands($this->list->present($slice, $groupId, $canView), $slice, $light);
+
+        // دستهٔ هر ردیف، برای عنوان سرِ هر دسته در جدول.
+        foreach ($items as $index => $item) {
+            $category = $slice[$index]['category'];
+            $items[$index]['category'] = $category === null ? null : ['id' => $category['id'], 'name' => $category['name']];
+        }
+
+        return ApiResponse::ok([
+            'items' => $items,
+            // فرانت ستون‌های ماه را از همین می‌سازد؛ ۰ یعنی هیچ کالایی چکی نیست.
+            'max_months' => $this->list->maxMonths($light),
+            'can_view_cheque_prices' => $canView,
+            // خرید واقعی چکی برای این بیننده فعال است؟ (گروه مجاز و بدون چک برگشتی)
+            'can_buy_cheque' => $this->eligibility->canSeeChequePrices($customer),
+            'signed_in' => $customer !== null,
+            'facets' => $facetPayload,
+            // نوار دایره‌ای برندها بالای جدول.
+            'brands' => $this->list->brandStrip($facetPayload['brands'] ?? []),
+        ], [
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+        ]);
+    }
+
+    /**
+     * فهرست سبکِ فیلترشده با فیلترهای صفحه، گروه‌گروه بر اساس دسته و درون آن
+     * برند، همراه فست‌ها؛ صفحه و PDF هر دو از همین می‌خوانند تا یکی باشند.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>}
+     */
+    private function filtered(Request $request, ?int $groupId, bool $canView): array
+    {
         $term = mb_substr(trim($request->string('q')->toString()), 0, 100);
         $onlyCheque = $request->boolean('only_cheque');
 
@@ -93,28 +139,7 @@ class PriceListController extends Controller
             static fn (array $row): bool => isset($kept[$row['type'].':'.$row['id']]),
         ));
 
-        // گروه‌گروه بر اساس برند (ترتیب برندها، بعد نام)، بعد کالاهای بی‌برند و آخر
-        // پکیج‌ها؛ تا گروه یک برند در صفحه‌ها پشت هم بماند.
-        $light = $this->list->groupByBrand($light);
-
-        $total = count($light);
-        $slice = array_slice($light, ($page - 1) * $perPage, $perPage);
-        $items = $this->list->withBrands($this->list->present($slice, $groupId, $canView), $slice, $light);
-
-        return ApiResponse::ok([
-            'items' => $items,
-            // فرانت ستون‌های ماه را از همین می‌سازد؛ ۰ یعنی هیچ کالایی چکی نیست.
-            'max_months' => $this->list->maxMonths($light),
-            'can_view_cheque_prices' => $canView,
-            // خرید واقعی چکی برای این بیننده فعال است؟ (گروه مجاز و بدون چک برگشتی)
-            'can_buy_cheque' => $this->eligibility->canSeeChequePrices($customer),
-            'signed_in' => $customer !== null,
-            'facets' => $facetPayload,
-        ], [
-            'page' => $page,
-            'per_page' => $perPage,
-            'total' => $total,
-            'last_page' => max(1, (int) ceil($total / $perPage)),
-        ]);
+        // گروه‌گروه بر اساس دسته و درون آن برند؛ تا گروه یک دسته در صفحه‌ها پشت هم بماند.
+        return [$this->list->groupByCategory($light), $facetPayload];
     }
 }

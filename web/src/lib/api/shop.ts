@@ -86,6 +86,8 @@ export interface ShopBrand {
   logo_url?: string | null;
   tagline: string | null;
   phone: string | null;
+  /** آدرس سایت فروشنده (تنظیمات)؛ برای سرتیتر PDF. */
+  website?: string | null;
   address: string | null;
   primary_color: string | null;
   /** رنگ تم فروشگاه؛ خالی یعنی پیش‌فرض. */
@@ -568,6 +570,14 @@ export function useChequeItems(page = 1, perPage = 12, filters?: ListFilters) {
   });
 }
 
+/** یک برند در نوار بالای «لیست کالا». */
+export interface PriceListBrand {
+  name: string;
+  slug: string | null;
+  logo: { url: string; thumb_url: string } | null;
+  count: number;
+}
+
 /** یک ردیف «لیست کالا». */
 export interface PriceListRow {
   id: number;
@@ -586,6 +596,10 @@ export interface PriceListRow {
     /** تعداد کالاهای این برند در کل فهرست فیلترشده */
     count: number;
   } | null;
+  /** «توضیحات لیست» کالا (از فرم کالا)؛ null یعنی ندارد. */
+  note: string | null;
+  /** دستهٔ ردیف، برای عنوان سرِ هر دسته؛ null برای پکیج و کالای بی‌دسته. */
+  category: { id: number; name: string } | null;
   unit_name: string | null;
   /** موجودی قابل فروش؛ ۰ یعنی ناموجود. */
   stock: number;
@@ -634,6 +648,8 @@ export function usePriceList(params: {
         can_buy_cheque: boolean;
         signed_in: boolean;
         facets?: ListFacets;
+        /** نوار دایره‌ای برندها بالای جدول. */
+        brands: PriceListBrand[];
       }>("/shop/price-list", { query });
 
       return { ...result.data, meta: result.meta ?? ({} as ApiMeta) };

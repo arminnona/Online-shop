@@ -75,6 +75,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# Chromium برای PDF «لیست کالا»: همان صفحهٔ سایت چاپ می‌شود
+# (`app/(shop)/price-list/pdf/route.ts`)، پس PDF دقیقاً شکل جدول سایت است.
+RUN apk add --no-cache chromium
+ENV CHROMIUM_PATH=/usr/bin/chromium-browser
+
 # خروجی standalone خودش node_modules لازم را همراه دارد.
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static

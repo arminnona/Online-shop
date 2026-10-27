@@ -142,6 +142,7 @@ class CatalogController extends Controller
                     : Storage::disk('media')->url($logo),
                 'tagline' => $this->settings->get('brand.tagline'),
                 'phone' => $this->settings->get('brand.phone'),
+                'website' => $this->settings->get('brand.website') ?: null,
                 'address' => $this->settings->get('brand.address'),
                 'primary_color' => $this->settings->get('brand.primary_color'),
                 'shop_color' => $this->settings->get('theme.shop_color') ?: ($this->settings->get('brand.primary_color') ?: ''),

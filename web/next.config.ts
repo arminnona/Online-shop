@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
   // برای ایمیج داکر: خروجی standalone فقط فایل‌های لازم را می‌برد.
   output: "standalone",
 
+  // PDF «لیست کالا» با Chromium سرور (`price-list/pdf/route.ts`)؛ بسته‌بندی نشود.
+  serverExternalPackages: ["puppeteer-core"],
+
   // نسخه Next در هدر پاسخ فاش نشود.
   poweredByHeader: false,
 
