@@ -49,6 +49,7 @@ import {
 interface FormState {
   name: string;
   description: string;
+  price_list_note: string;
   category_id: string;
   brand_id: string;
   unit_id: string;
@@ -66,6 +67,7 @@ interface FormState {
 const EMPTY: FormState = {
   name: "",
   description: "",
+  price_list_note: "",
   category_id: "",
   brand_id: "",
   unit_id: "",
@@ -126,6 +128,7 @@ function toFormState(product: Product | undefined): FormState {
   return {
     name: product.name,
     description: product.description ?? "",
+    price_list_note: product.price_list_note ?? "",
     category_id: String(product.category_id ?? ""),
     brand_id: String(product.brand_id ?? ""),
     unit_id: String(product.unit_id ?? ""),
@@ -185,6 +188,8 @@ function ProductFormFields({
       {
         name: state.name,
         description: state.description === "" ? null : state.description,
+        price_list_note:
+          state.price_list_note.trim() === "" ? null : state.price_list_note.trim(),
         category_id: state.category_id === "" ? null : Number(state.category_id),
         brand_id: state.brand_id === "" ? null : Number(state.brand_id),
         unit_id: state.unit_id === "" ? null : Number(state.unit_id),
@@ -399,6 +404,22 @@ function ProductFormFields({
               className={inputClass}
               value={state.description}
               onChange={(event) => set("description", event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field
+          label="توضیحات لیست"
+          hint="یک خط کوتاه که زیر نام کالا در «لیست کالا» و PDF آن می‌آید؛ مثلاً «بستهٔ ۵۰ عددی»."
+          error={fieldError(save.error, "price_list_note")}
+        >
+          {(props) => (
+            <input
+              {...props}
+              maxLength={300}
+              className={inputClass}
+              value={state.price_list_note}
+              onChange={(event) => set("price_list_note", event.target.value)}
             />
           )}
         </Field>

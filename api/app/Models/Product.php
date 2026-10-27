@@ -36,6 +36,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string $name
  * @property string $slug
  * @property string|null $description
+ * @property string|null $price_list_note
  * @property int|null $category_id
  * @property ProductStatus $status
  * @property OutOfStockBehavior $out_of_stock_behavior
@@ -93,6 +94,7 @@ class Product extends Model
         'name',
         'slug',
         'description',
+        'price_list_note',
         'category_id',
         'status',
         'out_of_stock_behavior',

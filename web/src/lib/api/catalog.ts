@@ -72,6 +72,8 @@ export interface Product {
   name: string;
   slug: string;
   description: string | null;
+  /** یک خط زیر نام کالا در «لیست کالا». */
+  price_list_note: string | null;
   category_id: number | null;
   category_name?: string;
   status: ItemStatus;

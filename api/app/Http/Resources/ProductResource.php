@@ -36,6 +36,7 @@ class ProductResource extends JsonResource
             'name' => $product->name,
             'slug' => $product->slug,
             'description' => $product->description,
+            'price_list_note' => $product->price_list_note,
 
             'category_id' => $product->category_id,
             'category_name' => $this->whenLoaded('category', fn (): string => $product->category->name),
