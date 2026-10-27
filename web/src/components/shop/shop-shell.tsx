@@ -28,7 +28,6 @@ import { SiteMark } from "@/components/shop/site-mark";
 import { MobileTabBar } from "@/components/shop/mobile/mobile-tab-bar";
 import { SearchBox } from "@/components/shop/search-box";
 import { useCart, type CartLine } from "@/lib/api/cart";
-import { InfoLinks } from "@/components/shop/info-links";
 import {
   useBrand,
   useShopCategories,
@@ -809,7 +808,7 @@ function ShopFooter({
       </div>
 
       <div className="brand-footer">
-        <div className="shop-wrap grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="shop-wrap grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <SiteMark
@@ -836,6 +835,24 @@ function ShopFooter({
                       className="text-sm text-white/70 hover:text-white"
                     >
                       {one.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+
+          {pages.length > 0 && (
+            <nav aria-label="اطلاعات فروشگاه">
+              <h3 className="mb-3 text-sm font-bold">راهنما و اطلاعات</h3>
+              <ul className="space-y-2">
+                {pages.map((page) => (
+                  <li key={page.slug}>
+                    <Link
+                      href={`/${page.slug}`}
+                      className="text-sm text-white/70 hover:text-white"
+                    >
+                      {page.title}
                     </Link>
                   </li>
                 ))}
@@ -905,7 +922,6 @@ function ShopFooter({
             <span className="flex-1">
               © {toPersianDigits(todayJalali().jy)} {name}
             </span>
-            <InfoLinks pages={pages} className="text-white/70 hover:text-white" />
           </div>
         </div>
       </div>

@@ -83,7 +83,7 @@ export function MobileFooter({
           ))}
         </ul>
 
-        <InfoLinks pages={pages} className="text-white/75 active:text-white" />
+        <InfoLinks pages={pages} compact className="text-white/75 active:text-white" />
 
         <p className="text-center text-[11px] text-white/55">
           © {toPersianDigits(todayJalali().jy)} {name}
