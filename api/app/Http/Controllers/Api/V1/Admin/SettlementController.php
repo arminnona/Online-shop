@@ -33,7 +33,7 @@ class SettlementController extends Controller
 
         return ApiResponse::ok(
             $owners->map(function (Owner $owner) use ($balances): array {
-                $balance = $balances[$owner->id] ?? ['earned_rial' => 0, 'settled_rial' => 0, 'balance_rial' => 0];
+                $balance = $balances[$owner->id] ?? OwnerBalance::EMPTY;
 
                 return [
                     'owner_id' => $owner->id,

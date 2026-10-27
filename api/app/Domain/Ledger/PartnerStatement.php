@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 final class PartnerStatement
 {
     /**
-     * @return array{owner: array<string, mixed>, balance: array{earned_rial: int, settled_rial: int, balance_rial: int}, totals: array<string, int>, remaining_stock: list<array<string, mixed>>, invoices: list<array<string, mixed>>}
+     * @return array{owner: array<string, mixed>, balance: array{earned_rial: int, settled_rial: int, balance_rial: int, pending_rial: int}, totals: array<string, int>, remaining_stock: list<array<string, mixed>>, invoices: list<array<string, mixed>>}
      */
     public function for(Owner $owner, JalaliDateRange $range): array
     {

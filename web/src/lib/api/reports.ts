@@ -103,7 +103,12 @@ export interface PartnerProfitDetail {
     type: "core" | "regular";
     commission_rate_bp: number;
   };
-  balance: { earned_rial: number; settled_rial: number; balance_rial: number };
+  balance: {
+    earned_rial: number;
+    settled_rial: number;
+    balance_rial: number;
+    pending_rial: number;
+  };
   totals: {
     invoice_count: number;
     qty: number;

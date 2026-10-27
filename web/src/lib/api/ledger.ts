@@ -21,6 +21,8 @@ export interface OwnerBalance {
   earned_rial: number;
   settled_rial: number;
   balance_rial: number;
+  /** سود سفارش‌های کامل‌پرداخت‌شده که هنوز چک پاس‌نشده دارند؛ جزء مانده نیست. */
+  pending_rial: number;
 }
 
 export interface Settlement {
@@ -55,7 +57,12 @@ export function useOwnerSettlements(ownerId: number | null) {
       (
         await api.get<{
           owner: { id: number; name: string };
-          balance: { earned_rial: number; settled_rial: number; balance_rial: number };
+          balance: {
+            earned_rial: number;
+            settled_rial: number;
+            balance_rial: number;
+            pending_rial: number;
+          };
           settlements: Settlement[];
         }>(`/admin/settlements/${ownerId}`)
       ).data,

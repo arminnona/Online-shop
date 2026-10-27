@@ -77,16 +77,21 @@ export function PartnerStatementView({
       </div>
 
       {/* مانده طلب — همیشه «الان» است، بی‌ربط به بازه بالا. */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Figure
           label="سود ساخته‌شده (کل تاریخچه)"
           value=<Money rial={data.balance.earned_rial} />
         />
         <Figure label="تسویه‌شده" value=<Money rial={data.balance.settled_rial} /> />
         <Figure
-          label="مانده طلب"
+          label="مانده طلب (قابل تسویه)"
           value=<Money rial={data.balance.balance_rial} />
           emphasize
+        />
+        {/* سود سفارش‌هایی که پولشان کامل است ولی چکشان هنوز پاس نشده. */}
+        <Figure
+          label="در انتظار نقد شدن چک"
+          value=<Money rial={data.balance.pending_rial} />
         />
       </div>
 

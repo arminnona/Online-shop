@@ -102,6 +102,11 @@ it('recognises profit and credit only once the cheque has cleared', function ():
         ->and(OwnerBalance::of($this->owner->id)['earned_rial'])->toBe(0)
         ->and(CreditEntry::query()->count())->toBe(0);
 
+    // دیده می‌شود ولی قابل تسویه نیست: «در انتظار نقد شدن چک».
+    $pending = OwnerBalance::of($this->owner->id)['pending_rial'];
+    expect($pending)->toBeGreaterThan(0)
+        ->and(OwnerBalance::of($this->owner->id)['balance_rial'])->toBe(0);
+
     app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Deposited);
 
     expect($this->order->fresh()->profit_recognized_at)->toBeNull()
@@ -110,7 +115,8 @@ it('recognises profit and credit only once the cheque has cleared', function ():
     app(UpdateChequeStatus::class)($cheque->fresh(), ChequeStatus::Cleared);
 
     expect($this->order->fresh()->profit_recognized_at)->not->toBeNull()
-        ->and(OwnerBalance::of($this->owner->id)['earned_rial'])->toBeGreaterThan(0)
+        ->and(OwnerBalance::of($this->owner->id)['earned_rial'])->toBe($pending)
+        ->and(OwnerBalance::of($this->owner->id)['pending_rial'])->toBe(0)
         ->and(CreditEntry::query()->where('status', CreditStatus::Pending)->count())->toBe(1);
 });
 

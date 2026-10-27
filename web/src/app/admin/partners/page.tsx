@@ -244,7 +244,7 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
           <LoadingBlock />
         ) : (
           detail.data !== undefined && (
-            <div className="grid grid-cols-3 gap-3 text-center text-sm">
+            <div className="grid grid-cols-2 gap-3 text-center text-sm sm:grid-cols-4">
               <div className="plain-surface rounded-xl p-3">
                 <div className="text-ink-muted text-xs">سود کسب‌شده</div>
                 <div className="mt-1 font-bold">
@@ -258,9 +258,15 @@ function SettlementModal({ owner, onClose }: { owner: Owner; onClose: () => void
                 </div>
               </div>
               <div className="plain-surface rounded-xl p-3">
-                <div className="text-ink-muted text-xs">مانده طلب</div>
+                <div className="text-ink-muted text-xs">مانده طلب (قابل تسویه)</div>
                 <div className="mt-1 font-bold">
                   <Money rial={detail.data.balance.balance_rial} />
+                </div>
+              </div>
+              <div className="plain-surface rounded-xl p-3">
+                <div className="text-ink-muted text-xs">در انتظار نقد شدن چک</div>
+                <div className="mt-1 font-bold">
+                  <Money rial={detail.data.balance.pending_rial} />
                 </div>
               </div>
             </div>
