@@ -11,11 +11,13 @@ use App\Domain\Ordering\OrderStage;
 use App\Domain\Ordering\PickingListPdf;
 use App\Domain\Ordering\PostLabelPdf;
 use App\Domain\Ordering\ReturnOrderLine;
+use App\Domain\Ordering\ReturnRefund;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Models\OrderLine;
+use App\Models\OrderRefund;
 use App\Support\ApiResponse;
 use App\Support\ErrorCode;
 use Illuminate\Database\Eloquent\Collection;
@@ -353,6 +355,35 @@ class OrderController extends Controller
         return ApiResponse::created([
             'return_id' => $return->id,
             'returned_qty' => $line->refresh()->returned_qty,
+        ]);
+    }
+
+    /** ثبت پولی که بابت مرجوعی به مشتری برگردانده شد (`ReturnRefund`). */
+    public function refund(Request $request, Order $order, ReturnRefund $refund): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount_rial' => ['required', 'integer', 'min:1'],
+            'method' => ['required', 'string', 'in:'.implode(',', array_keys(OrderRefund::METHODS))],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'amount_rial.required' => 'مبلغ استرداد را وارد کنید.',
+            'method.required' => 'روش استرداد را انتخاب کنید.',
+            'method.in' => 'روش استرداد معتبر نیست.',
+        ]);
+
+        $record = $refund(
+            $order,
+            (int) $validated['amount_rial'],
+            $validated['method'],
+            $validated['reference'] ?? null,
+            $validated['note'] ?? null,
+            $request->user()?->id,
+        );
+
+        return ApiResponse::created([
+            'refund_id' => $record->id,
+            'refund' => ReturnRefund::summary($order->refresh()),
         ]);
     }
 

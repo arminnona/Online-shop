@@ -42,6 +42,16 @@ enum CreditSource: string
     case Refund = 'refund';
 
     /**
+     * جبرانِ اعتبار هدیهٔ خرج‌شده‌ای که مرجوعی پس گرفت، از محل مبلغ استرداد
+     * (`ReturnRefund::offsetSpentCredit`). مثبت است و ماندهٔ منفی را صاف می‌کند؛
+     * همان مبلغ از پولی که به مشتری برمی‌گردد کم شده است.
+     */
+    case ReturnOffset = 'return_offset';
+
+    /** سهمی از مرجوعی که با اعتبار هدیه پرداخت شده بود و به کیف برگشت (`ReturnRefund`). */
+    case ReturnRefund = 'return_refund';
+
+    /**
      * ردیف‌های قدیمیِ «اعتبار دستی» که با حذف آن، به این منبع تبدیل شدند
      * (مهاجرت `convert_manual_credit_and_dedupe_expiry`) تا خواندنی بمانند.
      * کد جدیدی این منبع را نمی‌سازد.
@@ -55,6 +65,8 @@ enum CreditSource: string
             self::Spend => 'مصرف',
             self::Expire => 'انقضا',
             self::Refund => 'بازگشت از لغو سفارش',
+            self::ReturnOffset => 'جبران از مبلغ استرداد مرجوعی',
+            self::ReturnRefund => 'برگشت سهم اعتبار مرجوعی',
             self::Adjustment => 'تعدیل دستی (قدیمی)',
         };
     }

@@ -21,6 +21,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $net_rial
  * @property int $vat_rial
  * @property int $credit_reversed_rial
+ * @property int $credit_refunded_rial
+ * @property int $credit_deducted_rial
  */
 class OrderLineReturn extends Model
 {
@@ -36,6 +38,8 @@ class OrderLineReturn extends Model
         'net_rial',
         'vat_rial',
         'credit_reversed_rial',
+        'credit_refunded_rial',
+        'credit_deducted_rial',
         'created_by',
     ];
 

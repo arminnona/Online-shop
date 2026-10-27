@@ -18,13 +18,14 @@ import { Modal } from "@/components/ui/modal";
 import { PaymentInfoCard } from "@/components/shop/payment-info-card";
 import { useStockLots } from "@/lib/api/inventory";
 import { LoadingBlock } from "@/components/ui/spinner";
-import { errorMessage } from "@/lib/api/errors";
+import { errorMessage, fieldError } from "@/lib/api/errors";
 import { useReassignAllocation, useReturnOrderLine } from "@/lib/api/ledger";
 import {
   invoiceUrl,
   useAdvanceStage,
   useApprovePayment,
   useOrder,
+  useRecordRefund,
   useRejectPayment,
   useUpdateBouncedAt,
   useUpdateChequeStatus,
@@ -33,7 +34,10 @@ import {
   type OrderDetail,
   type OrderLine,
   type OrderPayment,
+  type OrderRefundBlock,
   type OrderStage,
+  type RefundMethod,
+  REFUND_METHODS,
 } from "@/lib/api/orders";
 import { useAuth } from "@/lib/auth";
 import { durationLabel, formatPercent } from "@/lib/cheque-math";
@@ -42,6 +46,8 @@ import { parseNumberInput } from "@/lib/number-input";
 import { formatJalaliShort, formatNumber, formatToman } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
+import { MoneyInput } from "@/components/ui/money-input";
+import { RefundSummary } from "@/components/shop/refund-summary";
 /**
  * صفحه یک سفارش.
  *
@@ -69,6 +75,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
       <Header order={order} />
       <StageActions order={order} />
       <Lines order={order} />
+      {order.refund !== null && <Refund order={order} refund={order.refund} />}
       <Payments order={order} />
       <Timeline order={order} />
     </div>
@@ -87,6 +94,9 @@ function Header({ order }: { order: OrderDetail }) {
         {order.has_uncleared_cheque && <Badge tone="warning">چک نقد نشده</Badge>}
         {order.awaiting_cheque_settlement && (
           <Badge tone="warning">در انتظار تسویه چک</Badge>
+        )}
+        {order.refund !== null && order.refund.due_rial > 0 && (
+          <Badge tone="danger">در انتظار استرداد</Badge>
         )}
         <Badge tone={order.payment_mode === "cheque" ? "brand" : "neutral"}>
           {order.payment_mode === "cheque" ? "سفارش چکی" : "سفارش نقدی"}
@@ -837,6 +847,107 @@ function ReturnModal({
 }
 
 /* ─── پرداخت‌ها ──────────────────────────────────────────────────────── */
+
+/**
+ * استرداد پول مرجوعی: خلاصه، و برای حسابدار فرم ثبت پولی که برگرداند. فرم
+ * فقط همان عدد «باید برگردانده شود» را می‌گیرد؛ سهم اعتبار هدیه خودکار به
+ * کیف مشتری برگشته و اینجا کاری ندارد.
+ */
+function Refund({ order, refund }: { order: OrderDetail; refund: OrderRefundBlock }) {
+  const { can } = useAuth();
+  const record = useRecordRefund(order.id);
+  const [amount, setAmount] = useState<number | null>(null);
+  const [method, setMethod] = useState<RefundMethod>("bank");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+
+  const value = amount ?? refund.due_rial;
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-medium">استرداد مرجوعی</h3>
+
+      <div className="plain-surface space-y-4 rounded-2xl p-4">
+        <RefundSummary refund={refund} />
+
+        {can("payments.review") && refund.due_rial > 0 && (
+          <div className="border-line space-y-3 border-t pt-4">
+            {record.isError && <Alert tone="error">{errorMessage(record.error)}</Alert>}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="مبلغ" error={fieldError(record.error, "amount_rial")}>
+                {(props) => (
+                  <MoneyInput {...props} valueRial={value} onChangeRial={setAmount} />
+                )}
+              </Field>
+              <Field label="روش" error={fieldError(record.error, "method")}>
+                {(props) => (
+                  <select
+                    {...props}
+                    className={inputClass}
+                    value={method}
+                    onChange={(event) => setMethod(event.target.value as RefundMethod)}
+                  >
+                    {REFUND_METHODS.map((one) => (
+                      <option key={one.value} value={one.value}>
+                        {one.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label="شماره پیگیری (اختیاری)">
+                {(props) => (
+                  <input
+                    {...props}
+                    dir="ltr"
+                    className={inputClass}
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="یادداشت (اختیاری)">
+                {(props) => (
+                  <input
+                    {...props}
+                    className={inputClass}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+
+            <Button
+              loading={record.isPending}
+              disabled={value <= 0}
+              onClick={() =>
+                record.mutate(
+                  {
+                    amount_rial: value,
+                    method,
+                    reference: reference.trim() || undefined,
+                    note: note.trim() || undefined,
+                  },
+                  {
+                    onSuccess: () => {
+                      setAmount(null);
+                      setReference("");
+                      setNote("");
+                    },
+                  },
+                )
+              }
+            >
+              ثبت استرداد
+            </Button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function Payments({ order }: { order: OrderDetail }) {
   const { can } = useAuth();

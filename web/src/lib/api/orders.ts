@@ -247,6 +247,59 @@ export interface OrderDetail extends OrderRow {
     status_label: string;
     source: string;
   }[];
+  /** استرداد پول مرجوعی؛ null یعنی مرجوعی ندارد. */
+  refund: OrderRefundBlock | null;
+}
+
+/** استرداد پول مرجوعی (`ReturnRefund` در API). */
+export interface OrderRefundBlock {
+  /** ارزش کالاهای مرجوعی (با مالیات). */
+  returned_rial: number;
+  /** چقدر بیش از جمع مؤثر پرداخت شده؛ سفارش ناقص‌پرداخت کمتر از ارزش مرجوعی. */
+  owed_rial: number;
+  /** سهمی که با اعتبار هدیه پرداخت شده بود؛ خودکار به کیف اعتبار برگشته. */
+  credit_refunded_rial: number;
+  /** اعتبار هدیهٔ خرج‌شده که با مرجوعی پس گرفته شد و از استرداد کم شد. */
+  credit_deducted_rial: number;
+  refunded_rial: number;
+  /** مبلغی که حسابدار هنوز باید برگرداند. */
+  due_rial: number;
+  refunds: {
+    id: number;
+    amount_rial: number;
+    method: RefundMethod;
+    method_label: string;
+    reference: string | null;
+    note: string | null;
+    created_at: string;
+  }[];
+}
+
+export type RefundMethod = "bank" | "card" | "cash";
+
+export const REFUND_METHODS: { value: RefundMethod; label: string }[] = [
+  { value: "bank", label: "واریز بانکی" },
+  { value: "card", label: "کارت‌به‌کارت" },
+  { value: "cash", label: "نقدی" },
+];
+
+/** ثبت استرداد پول مرجوعی. */
+export function useRecordRefund(orderId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: {
+      amount_rial: number;
+      method: RefundMethod;
+      reference?: string;
+      note?: string;
+    }) =>
+      (await api.post<{ refund_id: number }>(`/admin/orders/${orderId}/refunds`, input))
+        .data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) });
+    },
+  });
 }
 
 export interface PaymentRow {

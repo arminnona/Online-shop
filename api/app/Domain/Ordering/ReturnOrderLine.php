@@ -36,7 +36,8 @@ use Illuminate\Support\Facades\DB;
  * (`OrderStage::hasShipped`)؛ پیش از آن، راه درست «لغو» است.
  *
  * امتیاز وفاداریِ سفارش هم به مبلغ خالصِ تازه می‌رسد (`OrderPoints::applyReturn`)،
- * اگر پیش‌تر داده شده باشد.
+ * اگر پیش‌تر داده شده باشد. پولی که باید برگردد و کسر اعتبار خرج‌شده در
+ * `ReturnRefund` است.
  *
  * @see docs/SPEC.md بخش ۱۳ — docs/ACCOUNTING.md بخش ۵ و ۶
  */
@@ -168,6 +169,9 @@ final class ReturnOrderLine
             ]);
 
             app(OrderPoints::class)->applyReturn($order, $return->id);
+
+            // سهم اعتبار به کیف برمی‌گردد و اعتبار خرج‌شده از مبلغ استرداد کم می‌شود.
+            ReturnRefund::settle($order, $return);
 
             return $return;
         });

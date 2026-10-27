@@ -7,6 +7,7 @@ namespace App\Http\Resources;
 use App\Domain\Identity\Permissions;
 use App\Domain\Loyalty\ChequeExposure;
 use App\Domain\Ordering\ChequeTerms;
+use App\Domain\Ordering\ReturnRefund;
 use App\Domain\Payments\PaymentDocument;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentStatus;
@@ -15,6 +16,7 @@ use App\Models\Order;
 use App\Models\OrderAllocation;
 use App\Models\OrderLine;
 use App\Models\OrderLineShare;
+use App\Models\OrderRefund;
 use App\Models\OrderStageChange;
 use App\Models\Payment;
 use App\Models\User;
@@ -183,6 +185,9 @@ final class OrderResource
             'timeline' => $order->stageChanges->map(
                 fn (OrderStageChange $change): array => self::stageChange($change)
             )->all(),
+            // استرداد پول مرجوعی (`ReturnRefund`): طلب مشتری، کسر اعتبار خرج‌شده و
+            // استردادهای ثبت‌شده؛ مرجوعی نباشد، null.
+            'refund' => self::refund($order),
             'credit_entries' => $order->creditEntries->map(fn (CreditEntry $entry): array => [
                 'id' => $entry->id,
                 'amount_rial' => $entry->amount_rial,
@@ -190,6 +195,36 @@ final class OrderResource
                 'status_label' => $entry->status->label(),
                 'source' => $entry->source->value,
             ])->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function refund(Order $order): ?array
+    {
+        $summary = ReturnRefund::summary($order);
+
+        if ($summary['returned_rial'] === 0) {
+            return null;
+        }
+
+        return [
+            ...$summary,
+            'refunds' => OrderRefund::query()
+                ->where('order_id', $order->id)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (OrderRefund $refund): array => [
+                    'id' => $refund->id,
+                    'amount_rial' => $refund->amount_rial,
+                    'method' => $refund->method,
+                    'method_label' => $refund->methodLabel(),
+                    'reference' => $refund->reference,
+                    'note' => $refund->note,
+                    'created_at' => $refund->created_at->toIso8601String(),
+                ])
+                ->all(),
         ];
     }
 

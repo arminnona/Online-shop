@@ -48,6 +48,7 @@ import {
 } from "@/lib/format";
 
 import { Money } from "@/components/ui/money";
+import { RefundSummary } from "@/components/shop/refund-summary";
 /**
  * صفحه یک سفارش در پنل مشتری.
  *
@@ -178,6 +179,15 @@ export default function AccountOrderPage() {
       ) : (
         data.outstanding_rial > 0 &&
         data.stage !== "cancelled" && <PaySections order={data} />
+      )}
+
+      {data.refund !== null && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-bold">استرداد کالاهای مرجوعی</h2>
+          <div className="glass-card rounded-2xl p-4">
+            <RefundSummary refund={data.refund} />
+          </div>
+        </section>
       )}
 
       <Payments order={data} />

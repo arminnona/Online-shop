@@ -1034,6 +1034,11 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('{order}/lines/{line}/return', [OrderController::class, 'returnLine'])
                     ->middleware('permission:orders.return')
                     ->name('lines.return');
+
+                // استرداد پول مرجوعی: کار حسابدار، مثل بررسی پرداخت.
+                Route::post('{order}/refunds', [OrderController::class, 'refund'])
+                    ->middleware('permission:payments.review')
+                    ->name('refunds.store');
             });
 
             // ─── دفتر مالکیت ────────────────────────────────────────
