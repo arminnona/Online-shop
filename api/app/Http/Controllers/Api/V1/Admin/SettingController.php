@@ -140,6 +140,24 @@ class SettingController extends Controller
     }
 
     /**
+     * عکس برای متن صفحه‌های اطلاعاتی (درباره ما، …). فقط ذخیره می‌شود و مسیرش
+     * برمی‌گردد؛ پنل آن را به شکل `![توضیح](مسیر)` در متن صفحه می‌گذارد.
+     */
+    public function uploadPageImage(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:4096'],
+        ], [
+            'file.required' => 'فایل عکس را انتخاب کنید.',
+            'file.max' => 'حجم عکس بیش از ۴ مگابایت است.',
+        ]);
+
+        $stored = $this->images->store($request->file('file'), 'pages');
+
+        return ApiResponse::created(['path' => $stored->path]);
+    }
+
+    /**
      * مهر فروشنده روی فاکتور؛ مثل لوگوی پست فقط با آپلود عوض می‌شود.
      */
     public function uploadInvoiceStamp(Request $request): JsonResponse

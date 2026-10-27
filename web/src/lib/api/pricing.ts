@@ -306,3 +306,15 @@ export function useDeletePostLogo() {
     [pricingKeys.settings],
   );
 }
+
+/** عکس برای متن صفحه‌های اطلاعاتی؛ فقط مسیر برمی‌گردد و پنل آن را در متن می‌گذارد. */
+export function useUploadPageImage() {
+  return useMutation<{ path: string }, unknown, File>({
+    mutationFn: async (file) => {
+      const form = new FormData();
+      form.append("file", file);
+
+      return (await api.post<{ path: string }>("/admin/settings/page-image", form)).data;
+    },
+  });
+}

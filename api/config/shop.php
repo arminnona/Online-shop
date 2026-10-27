@@ -187,15 +187,16 @@ return [
         'brand.email' => '',
 
         /*
-        | متن صفحه‌های اطلاعاتی فروشگاه (App\Support\ShopPages). خالی یعنی آن
-        | صفحه نیست: نه لینک پابرگ و نه آدرس. متن حقوقی را فروشگاه می‌نویسد.
+        | متن صفحه‌های اطلاعاتی فروشگاه (App\Support\ShopPages). پیش‌فرض‌ها
+        | یک متن نمونهٔ عمومی‌اند (resources/pages) تا صفحه خالی نماند؛ ادمین
+        | ویرایششان می‌کند. خالی ذخیره شود یعنی آن صفحه نیست.
         */
-        'pages.about' => '',
-        'pages.contact' => '',
-        'pages.faq' => '',
-        'pages.terms' => '',
-        'pages.returns' => '',
-        'pages.privacy' => '',
+        'pages.about' => (string) file_get_contents(resource_path('pages/about.md')),
+        'pages.contact' => (string) file_get_contents(resource_path('pages/contact.md')),
+        'pages.faq' => (string) file_get_contents(resource_path('pages/faq.md')),
+        'pages.terms' => (string) file_get_contents(resource_path('pages/terms.md')),
+        'pages.returns' => (string) file_get_contents(resource_path('pages/returns.md')),
+        'pages.privacy' => (string) file_get_contents(resource_path('pages/privacy.md')),
 
         /*
         | فاکتور: مهر فروشنده (فقط با آپلود عوض می‌شود، مثل لوگوی پست) و متن پایین فاکتور.

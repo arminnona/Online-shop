@@ -636,6 +636,11 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('permission:settings.manage')
                     ->name('invoice_stamp.delete');
 
+                // عکس داخل متن صفحه‌های اطلاعاتی؛ مسیرش در متن صفحه نوشته می‌شود.
+                Route::post('page-image', [SettingController::class, 'uploadPageImage'])
+                    ->middleware('permission:settings.manage')
+                    ->name('page_image.upload');
+
                 // بنرهای صفحهٔ اصلی. ویرایش با POST است (فرم چندبخشی).
                 Route::middleware('permission:settings.manage')
                     ->prefix('banners')

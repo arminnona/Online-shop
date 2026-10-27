@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { PageTextEditor } from "@/components/admin/settings/page-text-editor";
 import { createPortal } from "react-dom";
 
 import { BannerManager } from "@/components/admin/settings/banner-manager";
@@ -1036,85 +1037,80 @@ function SettingsWorkspace({
             <SettingCard
               icon={<IconInfo />}
               title="صفحه‌های اطلاعاتی"
-              description="صفحهٔ خالی در سایت نشان داده نمی‌شود. خط خالی پاراگراف را جدا می‌کند و خطی که با «## » شروع شود عنوان است."
+              description="هر صفحه یک متن نمونه دارد؛ ویرایشش کنید. عکس و عنوان آیکون‌دار با دکمه‌های بالای کادر اضافه می‌شوند. صفحه‌ای که خالی ذخیره شود در سایت نشان داده نمی‌شود."
             >
               {item(
                 "pages.about",
                 "درباره ما",
                 "معرفی فروشگاه.",
-                <TextControl
+                <PageTextEditor
                   label="درباره ما"
-                  long
-                  rows={8}
                   maxLength={20000}
                   value={text("pages.about")}
                   onChange={(v) => set("pages.about", v)}
                 />,
+                true,
               )}
               {item(
                 "pages.contact",
                 "تماس با ما",
                 "تلفن، ایمیل و نشانی خودکار می‌آیند؛ اینجا فقط متن اضافه، مثل ساعت کاری.",
-                <TextControl
+                <PageTextEditor
                   label="تماس با ما"
-                  long
-                  rows={8}
                   maxLength={20000}
                   value={text("pages.contact")}
                   onChange={(v) => set("pages.contact", v)}
                 />,
+                true,
               )}
               {item(
                 "pages.faq",
                 "پرسش‌های پرتکرار",
                 "هر پرسش یک خط «## پرسش» و جوابش زیر آن.",
-                <TextControl
+                <PageTextEditor
                   label="پرسش‌های پرتکرار"
-                  long
-                  rows={8}
                   maxLength={20000}
+                  accordion
                   value={text("pages.faq")}
                   onChange={(v) => set("pages.faq", v)}
                 />,
+                true,
               )}
               {item(
                 "pages.terms",
                 "قوانین و شرایط",
                 "شرایط خرید، ارسال و پرداخت.",
-                <TextControl
+                <PageTextEditor
                   label="قوانین و شرایط"
-                  long
-                  rows={8}
                   maxLength={20000}
                   value={text("pages.terms")}
                   onChange={(v) => set("pages.terms", v)}
                 />,
+                true,
               )}
               {item(
                 "pages.returns",
                 "شرایط مرجوعی",
                 "مهلت و شرایط برگشت کالا.",
-                <TextControl
+                <PageTextEditor
                   label="شرایط مرجوعی"
-                  long
-                  rows={8}
                   maxLength={20000}
                   value={text("pages.returns")}
                   onChange={(v) => set("pages.returns", v)}
                 />,
+                true,
               )}
               {item(
                 "pages.privacy",
                 "حریم خصوصی",
                 "چه اطلاعاتی از مشتری نگه داشته می‌شود و برای چه.",
-                <TextControl
+                <PageTextEditor
                   label="حریم خصوصی"
-                  long
-                  rows={8}
                   maxLength={20000}
                   value={text("pages.privacy")}
                   onChange={(v) => set("pages.privacy", v)}
                 />,
+                true,
               )}
             </SettingCard>
           )}

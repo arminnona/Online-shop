@@ -1,8 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { Breadcrumbs } from "@/components/shop/breadcrumbs";
-import { IconMail, IconPhone, IconPin } from "@/components/shop/icons";
+import {
+  IconBox,
+  IconHeadset,
+  IconInfo,
+  IconMail,
+  IconPhone,
+  IconPin,
+  IconReceipt,
+  IconShield,
+  IconStar,
+} from "@/components/shop/icons";
+import { PageContent } from "@/components/shop/page-content";
 import { serverGet } from "@/lib/api/server";
 import type { ShopPage } from "@/lib/api/shop";
 import { toPersianDigits } from "@/lib/format";
@@ -10,8 +22,8 @@ import { toPersianDigits } from "@/lib/format";
 /**
  * صفحه‌های اطلاعاتی فروشگاه (درباره ما، قوانین، …) — متن از تنظیمات ادمین.
  *
- * قالب متن ساده است: خط خالی پاراگراف را جدا می‌کند و خطی که با «## »
- * شروع شود عنوان است. صفحهٔ بی‌متن در API نیست و اینجا ۴۰۴ می‌شود.
+ * قالب متن در `PageContent` آمده (عنوان با آیکون، فهرست، عکس). صفحه‌ای که
+ * خالی ذخیره شده در API نیست و اینجا ۴۰۴ می‌شود.
  *
  * @see api/app/Support/ShopPages.php
  */
@@ -27,29 +39,39 @@ export async function infoPageMetadata(slug: string): Promise<Metadata> {
   return page === null ? {} : { title: page.title };
 }
 
+const HERO_ICONS: Record<string, ReactNode> = {
+  about: <IconStar className="size-6" />,
+  contact: <IconHeadset className="size-6" />,
+  faq: <IconInfo className="size-6" />,
+  terms: <IconReceipt className="size-6" />,
+  returns: <IconBox className="size-6" />,
+  privacy: <IconShield className="size-6" />,
+};
+
 export async function InfoPage({ slug }: { slug: string }) {
   const page = await load(slug);
 
   if (page === null) notFound();
 
-  const blocks = page.body
-    .split(/\n\s*\n/)
-    .map((block) => block.trim())
-    .filter((block) => block !== "");
-
   const contact = page.contact;
 
   return (
-    <div className="shop-wrap max-w-3xl space-y-6 pb-10">
+    <div className="shop-wrap max-w-4xl space-y-4 pb-10">
       <Breadcrumbs trail={[{ label: "خانه", href: "/" }, { label: page.title }]} />
 
-      <h1 className="text-xl font-bold sm:text-2xl">{page.title}</h1>
+      <PageContent
+        body={page.body}
+        accordion={slug === "faq"}
+        hero={{
+          title: page.title,
+          icon: HERO_ICONS[slug] ?? <IconInfo className="size-6" />,
+        }}
+      />
 
       {contact !== null && (
-        <ul className="glass-card space-y-3 rounded-3xl p-5 text-sm">
+        <div className="grid gap-3 sm:grid-cols-3">
           {contact.phone !== "" && (
-            <li className="flex items-center gap-2">
-              <IconPhone className="text-ink-muted size-4.5 shrink-0" />
+            <ContactCard icon={<IconPhone className="size-5" />} label="تلفن">
               <a
                 href={`tel:${contact.phone}`}
                 dir="ltr"
@@ -58,49 +80,44 @@ export async function InfoPage({ slug }: { slug: string }) {
               >
                 {toPersianDigits(contact.phone)}
               </a>
-            </li>
+            </ContactCard>
           )}
           {contact.email !== "" && (
-            <li className="flex items-center gap-2">
-              <IconMail className="text-ink-muted size-4.5 shrink-0" />
+            <ContactCard icon={<IconMail className="size-5" />} label="ایمیل">
               <a href={`mailto:${contact.email}`} dir="ltr" className="hover:underline">
                 {contact.email}
               </a>
-            </li>
+            </ContactCard>
           )}
           {contact.address !== "" && (
-            <li className="flex items-start gap-2 leading-7">
-              <IconPin className="text-ink-muted mt-1 size-4.5 shrink-0" />
+            <ContactCard icon={<IconPin className="size-5" />} label="آدرس">
               {contact.address}
-            </li>
+            </ContactCard>
           )}
-        </ul>
+        </div>
       )}
+    </div>
+  );
+}
 
-      {blocks.length > 0 && (
-        <article className="glass-card space-y-4 rounded-3xl p-5 text-sm leading-8 sm:p-7">
-          {blocks.map((block, index) => {
-            const [first, ...rest] = block.split("\n");
-
-            if (first.startsWith("## ")) {
-              return (
-                <section key={index} className="space-y-1.5">
-                  <h2 className="text-base font-bold">{first.slice(3).trim()}</h2>
-                  {rest.length > 0 && (
-                    <p className="whitespace-pre-line">{rest.join("\n")}</p>
-                  )}
-                </section>
-              );
-            }
-
-            return (
-              <p key={index} className="whitespace-pre-line">
-                {block}
-              </p>
-            );
-          })}
-        </article>
-      )}
+function ContactCard({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="glass-card flex items-start gap-3 rounded-3xl p-4">
+      <span className="bg-brand-tint text-brand flex size-10 shrink-0 items-center justify-center rounded-2xl">
+        {icon}
+      </span>
+      <div className="min-w-0 space-y-0.5 text-sm leading-7">
+        <p className="text-ink-muted text-xs">{label}</p>
+        <div className="text-ink font-medium break-words">{children}</div>
+      </div>
     </div>
   );
 }
