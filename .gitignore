@@ -35,3 +35,5 @@ api/bootstrap/cache/*
 /.vscode/
 .DS_Store
 Thumbs.db
+
+.claude/
