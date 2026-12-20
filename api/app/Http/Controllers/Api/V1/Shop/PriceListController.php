@@ -27,7 +27,7 @@ class PriceListController extends Controller
 {
     private const DEFAULT_PER_PAGE = 50;
 
-    private const MAX_PER_PAGE = 100;
+    private const MAX_PER_PAGE = 200;
 
     public function __construct(
         private readonly PriceListService $list,

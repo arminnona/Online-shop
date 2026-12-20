@@ -53,7 +53,7 @@ interface Section {
  */
 export function BrandPriceList({
   filters,
-  perPage = 50,
+  perPage = 200,
   onPage,
   onBrands,
 }: {

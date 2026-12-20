@@ -29,7 +29,7 @@ final class CardFacets
     public const BUCKETS = 28;
 
     /** سقف برندهای فهرست‌شده در فست. */
-    private const MAX_BRANDS = 16;
+    private const MAX_BRANDS = 100;
 
     /** @var array<int, int|null>|null شناسهٔ دسته ← پدر */
     private ?array $parents = null;

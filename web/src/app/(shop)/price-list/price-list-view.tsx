@@ -27,7 +27,7 @@ const NO_SORTS: string[] = [];
 
 function Filtered() {
   const { filters, change, reset } = useListFilters(NO_SORTS);
-  const list = usePriceList({ filters, perPage: 50 });
+  const list = usePriceList({ filters, perPage: 200 });
 
   return (
     <FilterLayout
@@ -45,7 +45,7 @@ function Filtered() {
     >
       <BrandPriceList
         filters={filters}
-        perPage={50}
+        perPage={200}
         onPage={(page) => change({ page })}
         onBrands={(brands) => change({ brands })}
       />
