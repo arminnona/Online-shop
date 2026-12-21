@@ -9,7 +9,6 @@ import { Countdown } from "@/components/shop/countdown";
 import {
   IconArrowLeft,
   IconBox,
-  IconGrid,
   IconHeadset,
   IconPhone,
   IconShield,
@@ -269,7 +268,7 @@ function CategoryCircles({
 
   return (
     <nav aria-label="دسته‌بندی کالاها">
-      <ul className="rail max-md:edge-fade gap-4 max-md:-mx-4 max-md:px-4 md:grid md:grid-cols-5 md:gap-y-7 md:overflow-visible xl:grid-cols-10">
+      <ul className="rail max-md:edge-fade gap-4 max-md:-mx-4 max-md:px-4 md:grid md:grid-cols-5 md:gap-y-7 md:overflow-visible xl:grid-rows-1">
         {categories.map((category, index) => (
           <li key={category.id} className="flex max-md:w-20 max-md:shrink-0">
             <Reveal delay={index * 60} className="flex w-full">
@@ -302,13 +301,6 @@ function CategoryCircles({
           </li>
         ))}
 
-        <li className="flex max-md:w-20 max-md:shrink-0">
-          <Reveal delay={categories.length * 60} className="flex w-full">
-            <CategoryCircle href="/categories" name="همه دسته‌ها">
-              <IconGrid className="text-brand-fg size-7" />
-            </CategoryCircle>
-          </Reveal>
-        </li>
       </ul>
     </nav>
   );
